@@ -1,0 +1,231 @@
+import { SECTS } from './sects';
+
+/**
+ * Vật phẩm: trang bị, thuốc, nguyên liệu, vật phẩm nhiệm vụ.
+ * Trang bị được sinh theo bảng (bậc × ô × môn phái) để thêm bậc mới chỉ cần thêm một dòng TIERS.
+ */
+
+export type EquipSlot = 'weapon' | 'head' | 'body' | 'feet' | 'ring';
+export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'feet', 'ring'];
+export const EQUIP_SLOT_NAMES: Record<EquipSlot, string> = {
+  weapon: 'Vũ khí',
+  head: 'Mũ',
+  body: 'Y phục',
+  feet: 'Giày',
+  ring: 'Nhẫn',
+};
+
+export type ItemKind = 'equip' | 'consumable' | 'material' | 'quest';
+export type Rarity = 'common' | 'fine' | 'rare' | 'epic';
+export const RARITY_NAMES: Record<Rarity, string> = { common: 'Thường', fine: 'Tinh', rare: 'Hiếm', epic: 'Trân phẩm' };
+export const RARITY_COLORS: Record<Rarity, string> = { common: '#e8e2d0', fine: '#6ee07a', rare: '#5fa8ff', epic: '#c58bff' };
+
+/** Chỉ số trang bị cộng thêm. */
+export interface StatBonus {
+  maxHp?: number;
+  maxMp?: number;
+  physAtk?: number;
+  magicAtk?: number;
+  physDef?: number;
+  magicDef?: number;
+  accuracy?: number;
+  evasion?: number;
+  critChance?: number;
+  critDamage?: number;
+}
+export type BonusStat = keyof StatBonus;
+export const BONUS_NAMES: Record<BonusStat, string> = {
+  maxHp: 'Sinh lực',
+  maxMp: 'Linh lực',
+  physAtk: 'Ngoại công',
+  magicAtk: 'Nội công',
+  physDef: 'Ngoại phòng',
+  magicDef: 'Nội phòng',
+  accuracy: 'Chính xác',
+  evasion: 'Né tránh',
+  critChance: 'Bạo kích %',
+  critDamage: 'Sát thương bạo kích %',
+};
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  rarity: Rarity;
+  /** Số lượng tối đa trong một ô túi. */
+  stack: number;
+  /** Giá bán cho NPC (vàng). 0 = không bán được. */
+  sell: number;
+  /** Giá mua từ NPC. */
+  buy: number;
+  description: string;
+  // Trang bị
+  slot?: EquipSlot;
+  level?: number;
+  /** Chỉ môn phái này dùng được (vũ khí). */
+  sectId?: string;
+  bonus?: StatBonus;
+  // Thuốc
+  use?: { hp?: number; mp?: number; cooldownGroup: string; cooldown: number };
+}
+
+// ---------- Trang bị sinh theo bảng ----------
+
+interface Tier {
+  tier: number;
+  level: number;
+  /** Hệ số sức mạnh. */
+  power: number;
+  prefix: string;
+  armor: { head: string; body: string; feet: string; ring: string };
+}
+
+const TIERS: readonly Tier[] = [
+  { tier: 1, level: 1, power: 1, prefix: 'Sơ', armor: { head: 'Khăn Vải', body: 'Áo Vải Thô', feet: 'Giày Cỏ', ring: 'Nhẫn Đồng' } },
+  { tier: 2, level: 6, power: 2.2, prefix: 'Luyện', armor: { head: 'Mũ Da', body: 'Áo Da Thú', feet: 'Ủng Da', ring: 'Nhẫn Bạc' } },
+  { tier: 3, level: 12, power: 3.6, prefix: 'Huyền', armor: { head: 'Quan Thiết Diệp', body: 'Giáp Thiết Diệp', feet: 'Hài Thiết Diệp', ring: 'Nhẫn Ngọc Bích' } },
+];
+
+/** Tên vũ khí theo môn phái và bậc. */
+const WEAPON_NAMES: Record<string, [string, string, string]> = {
+  lang_tieu: ['Mộc Kiếm', 'Thanh Cương Kiếm', 'Lưu Quang Kiếm'],
+  huyen_nham: ['Trúc Trượng', 'Đồng Hoàn Trượng', 'Kim Cang Trượng'],
+  thien_co: ['Phù Giấy Vàng', 'Đồng La Bàn', 'Tinh Bàn Bát Quái'],
+  bich_thuy: ['Trúc Địch', 'Thất Huyền Cầm', 'Bích Ngọc Cầm'],
+  u_minh: ['Hồn Phiên Vải', 'Âm Hồn Châu', 'U Minh Phiên'],
+  huyet_anh: ['Đoản Đao Sắt', 'Song Câu Liêm', 'Huyết Ảnh Song Nhận'],
+};
+
+const r = Math.round;
+
+function weaponBonus(sectId: string, p: number): StatBonus {
+  const sect = SECTS.find((s) => s.id === sectId)!;
+  const atk = r(6 * p);
+  const b: StatBonus = sect.damageType === 'physical' ? { physAtk: atk } : { magicAtk: atk };
+  if (sect.role === 'assassin' || sect.role === 'melee_dps') b.critChance = r(2 * p);
+  if (sect.role === 'tank') b.physDef = r(3 * p);
+  if (sect.role === 'healer') b.maxMp = r(25 * p);
+  if (sect.role === 'ranged_control') b.accuracy = r(3 * p);
+  if (sect.role === 'magic_dps') b.critDamage = r(5 * p);
+  return b;
+}
+
+function buildEquipment(): ItemDef[] {
+  const out: ItemDef[] = [];
+  for (const t of TIERS) {
+    const p = t.power;
+    const price = r(20 * p * p);
+    for (const sect of SECTS) {
+      out.push({
+        id: `w_${sect.id}_${t.tier}`,
+        name: WEAPON_NAMES[sect.id]?.[t.tier - 1] ?? `${t.prefix} ${sect.weapon}`,
+        kind: 'equip',
+        rarity: 'common',
+        stack: 1,
+        slot: 'weapon',
+        level: t.level,
+        sectId: sect.id,
+        bonus: weaponBonus(sect.id, p),
+        sell: r(price / 4),
+        buy: price * 2,
+        description: `Vũ khí bậc ${t.tier} của ${sect.name}.`,
+      });
+    }
+    const armor: [EquipSlot, StatBonus][] = [
+      ['head', { maxHp: r(20 * p), magicDef: r(3 * p) }],
+      ['body', { maxHp: r(35 * p), physDef: r(5 * p), magicDef: r(4 * p) }],
+      ['feet', { physDef: r(2 * p), evasion: r(3 * p) }],
+      ['ring', { maxMp: r(15 * p), accuracy: r(3 * p), critChance: r(1 * p) }],
+    ];
+    for (const [slot, bonus] of armor) {
+      out.push({
+        id: `${slot}_${t.tier}`,
+        name: t.armor[slot as 'head' | 'body' | 'feet' | 'ring'],
+        kind: 'equip',
+        rarity: 'common',
+        stack: 1,
+        slot,
+        level: t.level,
+        bonus,
+        sell: r(price / 5),
+        buy: r((price * 3) / 2),
+        description: `Trang bị bậc ${t.tier}, dùng chung mọi môn phái.`,
+      });
+    }
+  }
+  return out;
+}
+
+const SPECIAL: ItemDef[] = [
+  // Trang bị hiếm từ thủ lĩnh và quái mạnh
+  {
+    id: 'ring_lang_vuong', name: 'Lang Vương Nha Giới', kind: 'equip', rarity: 'epic', stack: 1, slot: 'ring', level: 12,
+    bonus: { maxHp: 120, physAtk: 18, magicAtk: 18, critChance: 6, critDamage: 10 }, sell: 300, buy: 0,
+    description: 'Nhẫn khảm nanh của Hắc Phong Lang Vương. Hơi ấm của dã thú vẫn còn.',
+  },
+  {
+    id: 'body_thach_tam', name: 'Thạch Tâm Giáp', kind: 'equip', rarity: 'rare', stack: 1, slot: 'body', level: 9,
+    bonus: { maxHp: 140, physDef: 22, magicDef: 14 }, sell: 120, buy: 0,
+    description: 'Giáp ghép từ phiến đá lõi Thạch Khôi, nặng nhưng rất chắc.',
+  },
+  {
+    id: 'head_moc_linh', name: 'Linh Diệp Quan', kind: 'equip', rarity: 'fine', stack: 1, slot: 'head', level: 5,
+    bonus: { maxHp: 50, maxMp: 40, magicDef: 8 }, sell: 50, buy: 0,
+    description: 'Mũ kết từ lá Mộc Linh, tỏa hương cỏ cây.',
+  },
+  {
+    id: 'feet_phong_lang', name: 'Phong Lang Ngoa', kind: 'equip', rarity: 'fine', stack: 1, slot: 'feet', level: 3,
+    bonus: { physDef: 4, evasion: 10 }, sell: 30, buy: 0,
+    description: 'Ủng da sói, bước đi nhẹ như gió.',
+  },
+  // Thuốc
+  {
+    id: 'pot_hp_1', name: 'Hồi Xuân Đan', kind: 'consumable', rarity: 'common', stack: 20, sell: 2, buy: 10,
+    use: { hp: 150, cooldownGroup: 'pot_hp', cooldown: 10 }, description: 'Hồi ngay 150 sinh lực.',
+  },
+  {
+    id: 'pot_hp_2', name: 'Đại Hồi Xuân Đan', kind: 'consumable', rarity: 'fine', stack: 20, sell: 6, buy: 30,
+    use: { hp: 450, cooldownGroup: 'pot_hp', cooldown: 10 }, description: 'Hồi ngay 450 sinh lực.',
+  },
+  {
+    id: 'pot_mp_1', name: 'Tụ Linh Đan', kind: 'consumable', rarity: 'common', stack: 20, sell: 2, buy: 10,
+    use: { mp: 80, cooldownGroup: 'pot_mp', cooldown: 10 }, description: 'Hồi ngay 80 linh lực.',
+  },
+  {
+    id: 'pot_mp_2', name: 'Đại Tụ Linh Đan', kind: 'consumable', rarity: 'fine', stack: 20, sell: 6, buy: 30,
+    use: { mp: 240, cooldownGroup: 'pot_mp', cooldown: 10 }, description: 'Hồi ngay 240 linh lực.',
+  },
+  // Nguyên liệu (bán lấy vàng; sau này dùng để chế tạo)
+  { id: 'mat_da_tru', name: 'Da Dã Trư', kind: 'material', rarity: 'common', stack: 50, sell: 3, buy: 0, description: 'Da thô, thợ rèn sẽ mua.' },
+  { id: 'mat_long_soi', name: 'Lông Sói', kind: 'material', rarity: 'common', stack: 50, sell: 5, buy: 0, description: 'Lông sói mềm, dùng lót áo.' },
+  { id: 'mat_moc_dich', name: 'Mộc Linh Dịch', kind: 'material', rarity: 'common', stack: 50, sell: 7, buy: 0, description: 'Nhựa cây có linh khí nhạt.' },
+  { id: 'mat_thach_phien', name: 'Thạch Phiến', kind: 'material', rarity: 'common', stack: 50, sell: 9, buy: 0, description: 'Mảnh đá vỡ từ thân Thạch Khôi.' },
+  { id: 'mat_hac_mao', name: 'Hắc Lang Mao', kind: 'material', rarity: 'common', stack: 50, sell: 10, buy: 0, description: 'Lông sói đen óng ánh.' },
+  // Nguyên liệu luyện khí (Milestone 5)
+  {
+    id: 'mat_luyen_thach', name: 'Luyện Khí Thạch', kind: 'material', rarity: 'fine', stack: 50, sell: 8, buy: 0,
+    description: 'Đá đã tôi qua lửa linh, dùng để cường hóa trang bị. Thợ rèn Hàn Thiết luyện được từ da thú và đá vụn.',
+  },
+  {
+    id: 'mat_ho_phu', name: 'Hộ Mạch Phù', kind: 'material', rarity: 'rare', stack: 20, sell: 20, buy: 0,
+    description: 'Bùa giữ mạch linh của trang bị. Cường hóa thất bại từ +5 trở lên sẽ không bị tụt cấp (mất bùa).',
+  },
+  // Vật phẩm nhiệm vụ (không bán được, chỉ rơi khi đang làm nhiệm vụ tương ứng)
+  { id: 'q_thit_tru', name: 'Thịt Dã Trư', kind: 'quest', rarity: 'common', stack: 20, sell: 0, buy: 0, description: 'Bà Tô cần để nấu thuốc bổ.' },
+  { id: 'q_moc_tinh', name: 'Mộc Linh Tinh', kind: 'quest', rarity: 'common', stack: 20, sell: 0, buy: 0, description: 'Hạt sáng xanh trong thân Mộc Linh.' },
+  { id: 'q_hoa_tam', name: 'Hỏa Thạch Tâm', kind: 'quest', rarity: 'common', stack: 20, sell: 0, buy: 0, description: 'Lõi đá còn nóng của Thạch Khôi.' },
+];
+
+export const ITEMS: readonly ItemDef[] = [...buildEquipment(), ...SPECIAL];
+
+const byId = new Map(ITEMS.map((i) => [i.id, i]));
+export function getItem(id: string): ItemDef | undefined {
+  return byId.get(id);
+}
+
+/** Vũ khí bậc `tier` của môn phái. */
+export function weaponFor(sectId: string, tier: number): string {
+  return `w_${sectId}_${tier}`;
+}
+
+export const ITEM_TIERS = TIERS.length;

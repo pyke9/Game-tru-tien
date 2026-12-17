@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+import { mulberry32 } from '../../../shared/rng';
+import { GLSL_NOISE, globalUniforms } from './shared';
+
+/** Bảng màu bầu trời: chiều muộn trong vắt, chân trời ấm, xa xa sương lam. */
+export const SKY = {
+  top: new THREE.Color(0x2f62b0),
+  mid: new THREE.Color(0x7fb2e0),
+  horizon: new THREE.Color(0xf3dcc0),
+  fog: new THREE.Color(0xc9d6df),
+  sunColor: new THREE.Color(0xffe2b0),
+};
+
+/** Hướng tới mặt trời (đơn vị). Ánh sáng chính chiếu ngược hướng này. */
+export const SUN_DIR = new THREE.Vector3(0.55, 0.42, 0.35).normalize();
+
+/** Vòm trời: gradient + đĩa mặt trời + quầng + mây fbm trôi theo thời gian. Luôn đi theo camera. */
+export function createSkyDome(): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(2400, 48, 24);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTime: globalUniforms.uTime,
+      top: { value: SKY.top },
+      mid: { value: SKY.mid },
+      horizon: { value: SKY.horizon },
+      sunDir: { value: SUN_DIR },
+      sunColor: { value: SKY.sunColor },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor;
+      varying vec3 vDir;
+      ${GLSL_NOISE}
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        vec3 col = mix(horizon, mid, smoothstep(-0.02, 0.18, h));
+        col = mix(col, top, smoothstep(0.18, 0.75, h));
+        col = mix(col, horizon * 0.85, smoothstep(0.0, -0.25, h));
+        float s = max(dot(d, sunDir), 0.0);
+        col += sunColor * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.6);
+        col += vec3(1.0, 0.95, 0.85) * smoothstep(0.9993, 0.9997, s) * 4.0;
+        // Mây: chiếu lên mặt phẳng trời, hai lớp fbm trôi khác tốc độ.
+        if (h > 0.0) {
+          vec2 uv = d.xz / (h + 0.12) * 1.6;
+          float t = uTime * 0.012;
+          float n = fbm(uv * 1.1 + vec2(t, t * 0.4));
+          n = n * 0.7 + fbm(uv * 3.2 - vec2(t * 1.7, 0.0)) * 0.3;
+          float cover = smoothstep(0.48, 0.78, n) * smoothstep(0.0, 0.12, h);
+          vec3 cloudLit = mix(vec3(0.82, 0.86, 0.93), vec3(1.0, 0.97, 0.92), pow(s, 3.0));
+          float shade = smoothstep(0.5, 0.9, n);
+          vec3 cloud = mix(cloudLit, cloudLit * vec3(0.78, 0.8, 0.88), shade * 0.6);
+          col = mix(col, cloud, cover * 0.92);
+        }
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.renderOrder = -10;
+  m.frustumCulled = false;
+  m.name = 'sky';
+  return m;
+}
+
+/**
+ * Dãy núi xa bao quanh thế giới (ngoài vùng chơi): 4 lớp vòng, lớp càng xa càng nhạt và lam,
+ * tự tô màu sương mù (không dùng fog chuẩn để vẫn thấy được ở 1–2 km).
+ */
+export function createDistantMountains(): THREE.Group {
+  const g = new THREE.Group();
+  const rand = mulberry32(4242);
+  const layers = [
+    { r: 760, h: 170, color: 0x56708a, haze: 0.35 },
+    { r: 980, h: 260, color: 0x6b86a3, haze: 0.5 },
+    { r: 1250, h: 380, color: 0x86a0bb, haze: 0.66 },
+    { r: 1600, h: 520, color: 0xa3b8cc, haze: 0.8 },
+  ];
+  layers.forEach((L, li) => {
+    const seg = 220;
+    const pos: number[] = [];
+    const heights: number[] = [];
+    const ph = [rand() * 10, rand() * 10, rand() * 10];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      // Đỉnh nhọn kiểu núi đá vôi: tổng sin + đỉnh sắc (abs) ở tần số cao.
+      let n = 0.45 + 0.3 * Math.sin(a * 3 + ph[0]) + 0.18 * Math.sin(a * 7 + ph[1]);
+      n += 0.35 * Math.pow(Math.abs(Math.sin(a * 13 + ph[2])), 3) + 0.25 * Math.pow(Math.abs(Math.sin(a * 29 + ph[0] * 2)), 4);
+      heights.push(Math.max(0.15, n));
+    }
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2;
+      const a1 = ((i + 1) / seg) * Math.PI * 2;
+      const h0 = heights[i] * L.h;
+      const h1 = heights[i + 1] * L.h;
+      const x0 = Math.cos(a0) * L.r, z0 = Math.sin(a0) * L.r;
+      const x1 = Math.cos(a1) * L.r, z1 = Math.sin(a1) * L.r;
+      pos.push(x0, -40, z0, x1, -40, z1, x1, h1, z1, x0, -40, z0, x1, h1, z1, x0, h0, z0);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const mat = new THREE.ShaderMaterial({
+      fog: false,
+      depthWrite: li === 0,
+      transparent: false,
+      side: THREE.DoubleSide,
+      uniforms: { base: { value: new THREE.Color(L.color) }, haze: { value: SKY.fog }, hz: { value: L.haze }, top: { value: L.h } },
+      vertexShader: /* glsl */ `varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 base; uniform vec3 haze; uniform float hz; uniform float top; varying float vY;
+        void main(){
+          float t = clamp(vY / top, 0.0, 1.0);
+          vec3 c = mix(base * 0.85, base * 1.12, t);
+          // Chân núi chìm trong sương.
+          c = mix(c, haze, hz + (1.0 - hz) * (1.0 - smoothstep(0.0, 0.45, t)) * 0.7);
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = -9 + (3 - li) * 0.1;
+    m.frustumCulled = false;
+    g.add(m);
+  });
+  // Vẽ lớp xa trước.
+  g.children.reverse();
+  g.children.forEach((c, i) => (c.renderOrder = -9 + i));
+  g.name = 'distant-mountains';
+  return g;
+}

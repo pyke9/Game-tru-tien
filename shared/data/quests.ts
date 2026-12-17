@@ -1,0 +1,208 @@
+/**
+ * Nhiệm vụ. Chuỗi chính dẫn người chơi từ quảng trường qua lần lượt các vùng quái.
+ * Mục tiêu: giết quái, thu thập vật phẩm (đếm trực tiếp trong túi), nói chuyện với NPC.
+ */
+
+export type Objective =
+  | { type: 'kill'; monster: string; count: number }
+  | { type: 'collect'; item: string; count: number }
+  | { type: 'talk'; npc: string };
+
+export interface QuestReward {
+  exp: number;
+  gold: number;
+  items?: { id: string; n: number }[];
+  /** Thưởng vũ khí bậc này đúng môn phái của người nhận. */
+  weaponTier?: number;
+}
+
+export interface QuestDef {
+  id: string;
+  name: string;
+  giver: string;
+  turnIn: string;
+  level: number;
+  /** Nhiệm vụ phải xong trước. */
+  requires?: string;
+  objectives: Objective[];
+  rewards: QuestReward;
+  /** Lời NPC khi giao nhiệm vụ. */
+  offer: string;
+  /** Lời NPC khi chưa xong. */
+  progress: string;
+  /** Lời NPC khi trả nhiệm vụ. */
+  complete: string;
+  /** Mô tả ngắn hiện trong nhật ký nhiệm vụ. */
+  hint: string;
+}
+
+export const QUESTS: readonly QuestDef[] = [
+  {
+    id: 'nhap_mon',
+    name: 'Bái kiến sơn môn',
+    giver: 'van_hac',
+    turnIn: 'han_thiet',
+    level: 1,
+    objectives: [{ type: 'talk', npc: 'han_thiet' }],
+    rewards: { exp: 60, gold: 20, weaponTier: 1 },
+    offer: 'Đệ tử mới nhập môn, việc đầu tiên là có binh khí vừa tay. Đến lò rèn phía đông, Hàn Thiết sẽ lo cho ngươi.',
+    progress: 'Lò rèn của Hàn Thiết ở phía đông quảng trường.',
+    complete: 'Vân Hạc trưởng lão gửi ngươi tới à? Đây, cầm lấy món này. Đừng làm mẻ lưỡi trong tuần đầu là được.',
+    hint: 'Gặp thợ rèn Hàn Thiết ở phía đông quảng trường.',
+  },
+  {
+    id: 'duoc_diem',
+    name: 'Ghé dược điếm',
+    giver: 'han_thiet',
+    turnIn: 'ba_to',
+    level: 1,
+    requires: 'nhap_mon',
+    objectives: [{ type: 'talk', npc: 'ba_to' }],
+    rewards: { exp: 60, gold: 0, items: [{ id: 'pot_hp_1', n: 5 }, { id: 'pot_mp_1', n: 5 }] },
+    offer: 'Binh khí có rồi, còn thiếu thuốc. Ra ngoài kia mà không mang đan dược thì khổ. Bà Tô ở ngay cạnh đây.',
+    progress: 'Dược điếm của Bà Tô ở phía đông nam quảng trường.',
+    complete: 'Lại một đứa nhỏ lên núi. Cầm mấy viên đan này, bị thương thì nhấn phím 7, cạn linh lực thì phím 8.',
+    hint: 'Gặp Bà Tô ở dược điếm.',
+  },
+  {
+    id: 'nan_lon_rung',
+    name: 'Nạn lợn rừng',
+    giver: 'ly_tuan_son',
+    turnIn: 'ly_tuan_son',
+    level: 1,
+    requires: 'nhap_mon',
+    objectives: [{ type: 'kill', monster: 'da_tru', count: 6 }],
+    rewards: { exp: 200, gold: 30, items: [{ id: 'feet_1', n: 1 }] },
+    offer: 'Lợn rừng ở rừng trúc phía tây nam phá hết ruộng rau của sơn môn. Hạ sáu con cho ta.',
+    progress: 'Rừng trúc ở phía tây nam, ra khỏi cổng núi rồi rẽ trái.',
+    complete: 'Tốt lắm. Đôi giày này đi đường núi êm chân hơn.',
+    hint: 'Hạ Dã Trư ở rừng trúc phía tây nam quảng trường.',
+  },
+  {
+    id: 'thit_tru',
+    name: 'Thịt rừng bồi bổ',
+    giver: 'ba_to',
+    turnIn: 'ba_to',
+    level: 1,
+    requires: 'duoc_diem',
+    objectives: [{ type: 'collect', item: 'q_thit_tru', count: 5 }],
+    rewards: { exp: 220, gold: 25, items: [{ id: 'pot_hp_1', n: 5 }] },
+    offer: 'Lão thân muốn nấu nồi canh bổ cho đám đệ tử tuần sơn. Mang về năm miếng thịt Dã Trư nhé.',
+    progress: 'Dã Trư ở rừng trúc phía tây nam. Không phải con nào cũng còn thịt ngon đâu.',
+    complete: 'Thịt tươi lắm. Đây là phần của ngươi.',
+    hint: 'Thu thập Thịt Dã Trư từ Dã Trư.',
+  },
+  {
+    id: 'soi_xanh',
+    name: 'Sói xanh quấy nhiễu',
+    giver: 'ly_tuan_son',
+    turnIn: 'ly_tuan_son',
+    level: 3,
+    requires: 'nan_lon_rung',
+    objectives: [{ type: 'kill', monster: 'thanh_lang', count: 8 }],
+    rewards: { exp: 600, gold: 60, items: [{ id: 'body_1', n: 1 }] },
+    offer: 'Bầy Thanh Lang ở thảo nguyên phía tây đã tấn công người hái thuốc. Chúng chủ động lao vào người, đừng đi một mình khi còn yếu.',
+    progress: 'Thảo nguyên sói ở thẳng phía tây cổng núi.',
+    complete: 'Thảo nguyên yên được ít lâu rồi. Áo này của đội tuần sơn, ngươi mặc đi.',
+    hint: 'Hạ Thanh Lang ở thảo nguyên phía tây.',
+  },
+  {
+    id: 'moc_linh',
+    name: 'Tinh hoa Mộc Linh',
+    giver: 'thanh_y',
+    turnIn: 'thanh_y',
+    level: 5,
+    requires: 'soi_xanh',
+    objectives: [{ type: 'collect', item: 'q_moc_tinh', count: 6 }],
+    rewards: { exp: 1100, gold: 90, items: [{ id: 'head_moc_linh', n: 1 }, { id: 'pot_mp_2', n: 3 }] },
+    offer: 'Mộc Linh trong rừng tây bắc bị tà khí làm cuồng. Lấy Mộc Linh Tinh trong thân chúng về đây, ta sẽ tịnh hóa.',
+    progress: 'Mộc Linh đánh từ xa bằng gai gỗ. Áp sát nhanh thì đỡ khổ.',
+    complete: 'Linh khí trong hạt này vẫn trong. Cảm ơn ngươi, chiếc mũ lá này giúp tâm thần yên tĩnh.',
+    hint: 'Thu thập Mộc Linh Tinh từ Mộc Linh ở rừng phía tây bắc.',
+  },
+  {
+    id: 'thach_tam',
+    name: 'Lõi đá Thạch Khôi',
+    giver: 'han_thiet',
+    turnIn: 'han_thiet',
+    level: 8,
+    requires: 'moc_linh',
+    objectives: [{ type: 'collect', item: 'q_hoa_tam', count: 5 }],
+    rewards: { exp: 2200, gold: 150, weaponTier: 2 },
+    offer: 'Lò rèn cần lửa mạnh hơn. Hỏa Thạch Tâm trong người Thạch Khôi ở thạch cốc phía tây xa là thứ ta cần. Năm viên.',
+    progress: 'Thạch Khôi da dày, chém chậm mà đau. Đừng đứng đỡ đòn.',
+    complete: 'Lửa này đủ rèn binh khí tốt rồi. Đây, món đầu tiên ra lò là của ngươi.',
+    hint: 'Thu thập Hỏa Thạch Tâm từ Thạch Khôi ở thạch cốc phía tây xa.',
+  },
+  {
+    id: 'hac_lang',
+    name: 'Bầy sói Hắc Phong',
+    giver: 'ly_tuan_son',
+    turnIn: 'ly_tuan_son',
+    level: 9,
+    requires: 'thach_tam',
+    objectives: [{ type: 'kill', monster: 'hac_lang', count: 8 }],
+    rewards: { exp: 3000, gold: 200, items: [{ id: 'body_2', n: 1 }] },
+    offer: 'Sói đen ở Hắc Phong Cốc phía tây bắc xa đang tụ thành bầy lớn. Phải chặn trước khi chúng tràn xuống.',
+    progress: 'Hắc Phong Cốc nằm sau rừng Mộc Linh. Cẩn thận con đầu đàn.',
+    complete: 'Ngươi tiến bộ nhanh thật. Trưởng lão Vân Hạc đang muốn gặp ngươi.',
+    hint: 'Hạ Hắc Lang ở Hắc Phong Cốc.',
+  },
+  {
+    id: 'lang_vuong',
+    name: 'Hắc Phong Lang Vương',
+    giver: 'van_hac',
+    turnIn: 'van_hac',
+    level: 10,
+    requires: 'hac_lang',
+    objectives: [{ type: 'kill', monster: 'hac_phong_vuong', count: 1 }],
+    rewards: { exp: 6000, gold: 500, weaponTier: 3 },
+    offer: 'Con sói đầu đàn ở Hắc Phong Cốc đã thành tinh. Nó hống một tiếng là cả vùng xung quanh chấn động. Hạ nó, hoặc rủ thêm đồng môn.',
+    progress: 'Lang Vương hống mỗi mười giây, tránh ra xa khi thấy nó vươn cổ.',
+    complete: 'Quả không phụ kỳ vọng. Binh khí này sơn môn cất giữ đã lâu, nay giao cho ngươi.',
+    hint: 'Hạ Hắc Phong Lang Vương ở giữa Hắc Phong Cốc.',
+  },
+];
+
+const byId = new Map(QUESTS.map((q) => [q.id, q]));
+export function getQuest(id: string): QuestDef | undefined {
+  return byId.get(id);
+}
+
+/** Trạng thái nhiệm vụ của một nhân vật (lưu trong file nhân vật). */
+export interface QuestLog {
+  /** Nhiệm vụ đang làm: id → tiến độ từng mục tiêu (số quái đã giết / đã nói chuyện). */
+  active: Record<string, number[]>;
+  done: string[];
+}
+
+export function emptyQuestLog(): QuestLog {
+  return { active: {}, done: [] };
+}
+
+/** Lý do chưa nhận được nhiệm vụ, hoặc null nếu nhận được. */
+export function questAvailability(q: QuestDef, log: QuestLog, level: number): string | null {
+  if (log.done.includes(q.id)) return 'Đã hoàn thành.';
+  if (log.active[q.id]) return 'Đang làm.';
+  if (q.requires && !log.done.includes(q.requires)) return `Cần hoàn thành "${getQuest(q.requires)?.name}" trước.`;
+  if (level < q.level) return `Cần đạt cấp ${q.level}.`;
+  return null;
+}
+
+/** Tiến độ hiện tại của từng mục tiêu; mục tiêu thu thập đếm trực tiếp trong túi. */
+export function objectiveProgress(q: QuestDef, prog: number[], countInBag: (id: string) => number): number[] {
+  return q.objectives.map((o, i) => {
+    if (o.type === 'collect') return Math.min(o.count, countInBag(o.item));
+    if (o.type === 'talk') return Math.min(1, prog[i] ?? 0);
+    return Math.min(o.count, prog[i] ?? 0);
+  });
+}
+
+export function objectiveTarget(o: Objective): number {
+  return o.type === 'talk' ? 1 : o.count;
+}
+
+export function questComplete(q: QuestDef, prog: number[], countInBag: (id: string) => number): boolean {
+  const p = objectiveProgress(q, prog, countInBag);
+  return q.objectives.every((o, i) => p[i] >= objectiveTarget(o));
+}

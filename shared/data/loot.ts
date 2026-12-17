@@ -1,0 +1,105 @@
+/**
+ * Bảng rơi đồ theo loại quái. Mỗi dòng tung xúc xắc độc lập.
+ * `quest`: chỉ rơi khi người chơi đang làm nhiệm vụ đó và chưa gom đủ.
+ * `weaponTier`: rơi vũ khí bậc đó đúng môn phái người nhận.
+ */
+
+export interface LootEntry {
+  item?: string;
+  weaponTier?: number;
+  chance: number;
+  min?: number;
+  max?: number;
+  quest?: string;
+}
+
+export interface LootTable {
+  gold: [number, number];
+  drops: LootEntry[];
+}
+
+/** Hệ số rơi chung, chỉnh một chỗ cho cả server. Bảng bên dưới giữ tỉ lệ gốc. */
+export const GOLD_DROP_MULT = 2;
+/** Trang bị, nguyên liệu, đan dược. */
+export const ITEM_DROP_MULT = 2;
+/** Vật phẩm nhiệm vụ: tăng nhẹ để đỡ phải cày, không thành rơi chắc chắn. */
+export const QUEST_DROP_MULT = 1.3;
+
+/** Tỉ lệ rơi thực tế của một dòng (đã nhân hệ số, tối đa 100%). */
+export function dropChance(e: LootEntry): number {
+  return Math.min(1, e.chance * (e.quest ? QUEST_DROP_MULT : ITEM_DROP_MULT));
+}
+
+/** Khoảng vàng rơi thực tế (đã nhân hệ số). */
+export function goldRange(t: LootTable): [number, number] {
+  return [Math.round(t.gold[0] * GOLD_DROP_MULT), Math.round(t.gold[1] * GOLD_DROP_MULT)];
+}
+
+export const LOOT: Record<string, LootTable> = {
+  da_tru: {
+    gold: [1, 4],
+    drops: [
+      { item: 'q_thit_tru', chance: 0.55, quest: 'thit_tru' },
+      { item: 'mat_da_tru', chance: 0.45 },
+      { item: 'pot_hp_1', chance: 0.06 },
+      { item: 'head_1', chance: 0.03 },
+      { item: 'feet_1', chance: 0.03 },
+    ],
+  },
+  thanh_lang: {
+    gold: [3, 8],
+    drops: [
+      { item: 'mat_luyen_thach', chance: 0.05 },
+      { item: 'mat_long_soi', chance: 0.45 },
+      { item: 'pot_hp_1', chance: 0.07 },
+      { item: 'feet_phong_lang', chance: 0.03 },
+      { item: 'ring_1', chance: 0.03 },
+      { item: 'body_1', chance: 0.03 },
+    ],
+  },
+  moc_linh: {
+    gold: [5, 12],
+    drops: [
+      { item: 'mat_luyen_thach', chance: 0.07 },
+      { item: 'q_moc_tinh', chance: 0.6, quest: 'moc_linh' },
+      { item: 'mat_moc_dich', chance: 0.45 },
+      { item: 'pot_mp_1', chance: 0.08 },
+      { item: 'head_moc_linh', chance: 0.03 },
+      { item: 'head_2', chance: 0.02 },
+      { item: 'ring_2', chance: 0.02 },
+    ],
+  },
+  thach_khoi: {
+    gold: [8, 18],
+    drops: [
+      { item: 'mat_luyen_thach', chance: 0.1 },
+      { item: 'q_hoa_tam', chance: 0.55, quest: 'thach_tam' },
+      { item: 'mat_thach_phien', chance: 0.5 },
+      { item: 'pot_hp_2', chance: 0.05 },
+      { item: 'body_thach_tam', chance: 0.02 },
+      { item: 'body_2', chance: 0.03 },
+      { item: 'feet_2', chance: 0.03 },
+    ],
+  },
+  hac_lang: {
+    gold: [10, 20],
+    drops: [
+      { item: 'mat_luyen_thach', chance: 0.1 },
+      { item: 'mat_hac_mao', chance: 0.5 },
+      { item: 'pot_hp_2', chance: 0.06 },
+      { item: 'ring_2', chance: 0.03 },
+      { weaponTier: 2, chance: 0.03 },
+      { item: 'head_3', chance: 0.015 },
+      { item: 'feet_3', chance: 0.015 },
+    ],
+  },
+  hac_phong_vuong: {
+    gold: [80, 150],
+    drops: [
+      { item: 'ring_lang_vuong', chance: 0.35 },
+      { weaponTier: 3, chance: 0.5 },
+      { item: 'body_3', chance: 0.3 },
+      { item: 'pot_hp_2', chance: 1, min: 2, max: 4 },
+    ],
+  },
+};

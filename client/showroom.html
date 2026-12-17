@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vân Tiêu Lục · Phòng trưng bày model</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1814; font-family: 'Segoe UI', sans-serif; }
+      #bar { position: fixed; top: 8px; left: 8px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 2; }
+      #bar button { background: #2b241c; color: #f3e6c8; border: 1px solid #7a6440; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+      #bar button.on { background: #7a5a2a; }
+      #info { position: fixed; bottom: 8px; left: 8px; color: #d8c8a8; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div id="bar"></div>
+    <div id="info">Công cụ debug: kéo chuột để xoay, cuộn để thu phóng. Model dựng bằng code — không dùng asset ngoài.</div>
+    <script type="module" src="/src/showroom.ts"></script>
+  </body>
+</html>

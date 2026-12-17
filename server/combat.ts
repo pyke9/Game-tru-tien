@@ -1,0 +1,538 @@
+import { SIM_HZ } from '../shared/constants';
+import {
+  GLOBAL_COOLDOWN,
+  rollDamage,
+  rollHeal,
+  type DamageRoll,
+  type EffectDef,
+  type StatusType,
+} from '../shared/combat';
+import { basicAttack, getSkill, type SkillDef } from '../shared/data/skills';
+import type { CombatEvent } from '../shared/protocol';
+import type { Monster } from './monsters';
+import type { PlayerSession } from './player';
+import {
+  dist3,
+  hasStatus,
+  isBehind,
+  isFriendly,
+  isHostile,
+  secToTicks,
+  statPct,
+  type Status,
+  type Unit,
+  type Vec3,
+} from './units';
+
+/** Phần thế giới mà hệ thống chiến đấu cần biết. */
+export interface CombatWorld {
+  readonly tick: number;
+  getUnit(id: number): Unit | undefined;
+  unitsNear(p: Vec3, radius: number): Iterable<Unit>;
+  onKill(killer: Unit | null, victim: Unit): void;
+  notice(p: PlayerSession, text: string): void;
+}
+
+export interface QueuedEvent {
+  ev: CombatEvent;
+  x: number;
+  z: number;
+}
+
+const MAX_AOE_TARGETS = 10;
+const REGEN_INTERVAL = SIM_HZ; // 1 giây
+const OUT_OF_COMBAT_TICKS = 6 * SIM_HZ;
+
+const isMonster = (u: Unit): u is Monster => u.kind === 'monster';
+const isPlayer = (u: Unit): u is PlayerSession => u.kind === 'player';
+
+/**
+ * Toàn bộ logic chiến đấu phía server: dùng kỹ năng, vận công, đánh thường tự lặp,
+ * sát thương, hồi máu, trạng thái (dot, hot, khiên, choáng, trói, chậm, buff, tàng hình),
+ * chết và hồi máu ngoài giao tranh. Mọi kết quả phát ra dưới dạng sự kiện cho client vẽ.
+ */
+export class CombatSystem {
+  events: QueuedEvent[] = [];
+
+  constructor(
+    private world: CombatWorld,
+    private rng: () => number = Math.random,
+  ) {}
+
+  private get tick(): number {
+    return this.world.tick;
+  }
+
+  emit(ev: CombatEvent, at: Vec3): void {
+    this.events.push({ ev, x: at.x, z: at.z });
+  }
+
+  drainEvents(): QueuedEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  // ======================= Lệnh của người chơi =======================
+
+  /** Trả về lý do thất bại để báo cho người chơi, hoặc null nếu hợp lệ. */
+  useSkill(p: PlayerSession, skillId: string, targetId: number | null): string | null {
+    const sk = getSkill(skillId);
+    if (!sk || sk.sectId !== p.sect.id) return 'Kỹ năng không hợp lệ.';
+    if (sk.slot === 0) return this.setAuto(p, targetId);
+    if (!p.alive) return 'Bạn đã trọng thương, không thể ra chiêu.';
+    if (p.level < sk.unlockLevel) return `${sk.name} cần đạt cấp ${sk.unlockLevel}.`;
+    if (hasStatus(p, 'stun')) return 'Đang bị choáng.';
+    if (p.cast) return 'Đang vận công.';
+    if (this.tick < p.gcdUntil) return 'Chưa hồi chiêu.';
+    if ((p.cooldowns.get(sk.id) ?? 0) > this.tick) return `${sk.name} chưa hồi chiêu.`;
+    if (p.mp < sk.mpCost) return 'Không đủ linh lực.';
+
+    const target = this.resolveTarget(p, sk, targetId);
+    if (typeof target === 'string') return target;
+
+    if (sk.castTime > 0) {
+      const end = this.tick + secToTicks(sk.castTime);
+      p.cast = { skillId: sk.id, targetId: target.id, start: this.tick, end, x: p.state.x, z: p.state.z };
+      p.gcdUntil = this.tick + secToTicks(GLOBAL_COOLDOWN);
+      this.emit({ k: 'cast', s: p.id, sk: sk.id, end }, p.pos());
+      return null;
+    }
+    this.execute(p, sk, target);
+    return null;
+  }
+
+  setAuto(p: PlayerSession, targetId: number | null): string | null {
+    if (targetId === null) {
+      p.auto = null;
+      return null;
+    }
+    if (!p.alive) return 'Bạn đã trọng thương.';
+    const t = this.world.getUnit(targetId);
+    if (!t || !t.alive) return 'Mục tiêu không hợp lệ.';
+    if (!isHostile(p, t)) return 'Không thể tấn công mục tiêu này.';
+    p.auto = t.id;
+    return null;
+  }
+
+  /** Mục tiêu chính của kỹ năng, hoặc lý do không dùng được. */
+  private resolveTarget(p: PlayerSession, sk: SkillDef, targetId: number | null): Unit | string {
+    switch (sk.target) {
+      case 'enemy':
+      case 'enemy_area': {
+        const t = targetId === null ? undefined : this.world.getUnit(targetId);
+        if (!t || !t.alive) return 'Cần chọn mục tiêu.';
+        if (!isHostile(p, t)) return 'Không thể tấn công mục tiêu này.';
+        if (!this.inRange(p, t, sk.range)) return 'Mục tiêu ở quá xa.';
+        return t;
+      }
+      case 'ally': {
+        const t = targetId === null ? undefined : this.world.getUnit(targetId);
+        if (t && t.alive && isFriendly(p, t)) {
+          if (!this.inRange(p, t, sk.range)) return 'Mục tiêu ở quá xa.';
+          return t;
+        }
+        return p; // không chọn đồng minh thì dùng lên chính mình
+      }
+      default:
+        return p;
+    }
+  }
+
+  inRange(a: Unit, b: Unit, range: number): boolean {
+    return dist3(a.pos(), b.pos()) <= range + a.bodyRadius + b.bodyRadius + 0.3;
+  }
+
+  /** Ra chiêu thật: trừ linh lực, đặt hồi chiêu, áp hiệu ứng lên các mục tiêu. */
+  private execute(p: PlayerSession, sk: SkillDef, primary: Unit): void {
+    p.mp -= sk.mpCost;
+    p.cooldowns.set(sk.id, this.tick + secToTicks(sk.cooldown));
+    if (sk.slot !== 0) p.gcdUntil = Math.max(p.gcdUntil, this.tick + secToTicks(GLOBAL_COOLDOWN));
+    p.lastCombatTick = this.tick;
+
+    const opener = this.breakStealth(p, sk);
+    this.emit({ k: 'use', s: p.id, sk: sk.id, d: primary === p ? null : primary.id }, p.pos());
+
+    // Lướt/dịch chuyển trước, rồi mới tính sát thương ở vị trí mới.
+    for (const e of sk.effects) if (e.type === 'dash') this.applyDash(p, e, primary);
+
+    const targets = this.collectTargets(p, sk, primary);
+    const lifesteal = sk.effects.find((e) => e.type === 'lifesteal');
+    let dealt = 0;
+    for (const t of targets) {
+      for (const e of sk.effects) {
+        if (e.type === 'dash' || e.type === 'lifesteal') continue;
+        if (e.type === 'stealth') {
+          this.addStatus(p, p, sk, 'stealth', e.duration, { name: 'Tàng hình' });
+          this.dropThreatOn(p);
+          continue;
+        }
+        dealt += this.applyEffect(p, t, e, sk, opener);
+        if (!t.alive) break;
+      }
+    }
+    if (lifesteal && lifesteal.type === 'lifesteal' && dealt > 0) {
+      this.heal(p, p, Math.round((dealt * lifesteal.pct) / 100), false, false);
+    }
+
+    // Dùng kỹ năng tấn công lên địch thì tự bật đánh thường lên mục tiêu đó.
+    if ((sk.target === 'enemy' || sk.target === 'enemy_area') && primary.alive && sk.slot !== 0) p.auto = primary.id;
+  }
+
+  private collectTargets(p: PlayerSession, sk: SkillDef, primary: Unit): Unit[] {
+    const r = sk.radius ?? 0;
+    switch (sk.target) {
+      case 'enemy':
+      case 'ally':
+      case 'self':
+        return [primary];
+      case 'enemy_area':
+      case 'self_area': {
+        const center = sk.target === 'enemy_area' ? primary.pos() : p.pos();
+        const list: Unit[] = [];
+        for (const u of this.world.unitsNear(center, r + 2)) {
+          if (list.length >= MAX_AOE_TARGETS) break;
+          if (u.alive && isHostile(p, u) && dist3(center, u.pos()) <= r + u.bodyRadius) list.push(u);
+        }
+        // Mục tiêu chính luôn trúng.
+        if (sk.target === 'enemy_area' && !list.includes(primary)) list.unshift(primary);
+        return list;
+      }
+      case 'ally_area': {
+        const list: Unit[] = [p];
+        for (const u of this.world.unitsNear(p.pos(), r + 2)) {
+          if (list.length >= MAX_AOE_TARGETS) break;
+          if (u !== p && u.alive && isFriendly(p, u) && dist3(p.pos(), u.pos()) <= r) list.push(u);
+        }
+        return list;
+      }
+    }
+  }
+
+  /** Dùng chiêu khi đang tàng hình: thoát tàng hình, đòn này được cộng bạo kích. */
+  private breakStealth(p: PlayerSession, sk: SkillDef): boolean {
+    if (sk.effects.some((e) => e.type === 'stealth')) return false;
+    if (!hasStatus(p, 'stealth')) return false;
+    this.removeStatuses(p, (s) => s.type === 'stealth');
+    return true;
+  }
+
+  private applyDash(p: PlayerSession, e: Extract<EffectDef, { type: 'dash' }>, target: Unit): void {
+    const pp = p.pos();
+    const tp = target.pos();
+    switch (e.mode) {
+      case 'forward':
+        p.dash(Math.sin(p.yaw()), Math.cos(p.yaw()), e.distance ?? 8);
+        break;
+      case 'backward':
+        p.dash(-Math.sin(p.yaw()), -Math.cos(p.yaw()), e.distance ?? 8);
+        break;
+      case 'to_target': {
+        const dx = pp.x - tp.x;
+        const dz = pp.z - tp.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const stop = target.bodyRadius + 1.2;
+        p.moveTo(tp.x + (dx / len) * stop, tp.z + (dz / len) * stop);
+        break;
+      }
+      case 'behind_target': {
+        const back = target.bodyRadius + 1;
+        p.moveTo(tp.x - Math.sin(target.yaw()) * back, tp.z - Math.cos(target.yaw()) * back);
+        // Quay mặt về phía mục tiêu.
+        p.state = { ...p.state, yaw: Math.atan2(tp.x - p.state.x, tp.z - p.state.z) };
+        break;
+      }
+    }
+  }
+
+  /** Áp một hiệu ứng; trả về lượng sát thương đã gây (để tính hút máu). */
+  private applyEffect(src: Unit, dst: Unit, e: EffectDef, sk: SkillDef, opener: boolean): number {
+    switch (e.type) {
+      case 'damage': {
+        let total = 0;
+        const bonusCrit = sk.backstabCrit && (opener || isBehind(src, dst)) ? sk.backstabCrit : 0;
+        for (let i = 0; i < (e.hits ?? 1) && dst.alive; i++) {
+          total += this.strike(src, dst, e.coef, sk.damageType, bonusCrit);
+        }
+        return total;
+      }
+      case 'heal': {
+        const r = rollHeal(src.stats.magicAtk, e.coef, src.stats.critChance, this.rng);
+        this.heal(src, dst, r.amount, r.crit, false);
+        return 0;
+      }
+      case 'dot': {
+        const per = this.rollPeriodic(src, dst, e.coef, sk);
+        this.addStatus(src, dst, sk, 'dot', e.duration, { amount: per, interval: e.interval ?? 1, name: sk.name });
+        this.provoke(src, dst, 1);
+        return 0;
+      }
+      case 'hot': {
+        const per = Math.max(1, Math.round(src.stats.magicAtk * e.coef));
+        this.addStatus(src, dst, sk, 'hot', e.duration, { amount: per, interval: e.interval ?? 1, name: sk.name });
+        return 0;
+      }
+      case 'shield':
+        this.addStatus(src, dst, sk, 'shield', e.duration, { amount: Math.round((dst.maxHp * e.pctMaxHp) / 100), name: sk.name });
+        return 0;
+      case 'stun':
+      case 'root':
+        if (isMonster(dst) && dst.def.boss) return 0; // boss miễn khống chế
+        this.addStatus(src, dst, sk, e.type, e.duration, { name: sk.name });
+        if (dst.kind === 'player') (dst as PlayerSession).cast = null;
+        return 0;
+      case 'slow':
+        this.addStatus(src, dst, sk, 'slow', e.duration, { pct: e.pct, name: sk.name });
+        return 0;
+      case 'buff':
+        this.addStatus(src, dst, sk, 'buff', e.duration, { pct: e.pct, stat: e.stat, name: e.name });
+        return 0;
+      case 'taunt':
+        if (isMonster(dst)) dst.taunt(src.id);
+        return 0;
+      case 'cleanse':
+        this.removeStatuses(dst, (s) => s.type === 'dot' || s.type === 'stun' || s.type === 'root' || s.type === 'slow');
+        return 0;
+      default:
+        return 0;
+    }
+  }
+
+  // ======================= Sát thương / hồi máu =======================
+
+  private damageMultiplier(src: Unit, dst: Unit): number {
+    return Math.max(0.1, (1 + statPct(src, 'damageDealt') / 100) * (1 + statPct(dst, 'damageTaken') / 100));
+  }
+
+  /** Một đòn trực tiếp: tính trúng/trượt, bạo kích, rồi trừ máu. */
+  strike(src: Unit, dst: Unit, coef: number, type: 'physical' | 'magic', bonusCrit = 0): number {
+    const pvp = src.kind === 'player' && dst.kind === 'player';
+    const roll = rollDamage(src.stats, dst.stats, { coef, type, pvp, bonusCrit, multiplier: this.damageMultiplier(src, dst) }, this.rng);
+    return this.applyDamage(src, dst, roll, false);
+  }
+
+  private rollPeriodic(src: Unit, dst: Unit, coef: number, sk: SkillDef): number {
+    const pvp = src.kind === 'player' && dst.kind === 'player';
+    return rollDamage(src.stats, dst.stats, { coef, type: sk.damageType, pvp, periodic: true, multiplier: this.damageMultiplier(src, dst) }, this.rng)
+      .amount;
+  }
+
+  /** Trừ máu sau khiên; xử lý thù hận và cái chết. Trả về lượng máu thật bị trừ. */
+  applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean): number {
+    if (!dst.alive) return 0;
+    const sid = src?.id ?? 0;
+    if (src) src.lastCombatTick = this.tick;
+    dst.lastCombatTick = this.tick;
+    if (isMonster(dst) && dst.evading) {
+      this.emit({ k: 'hit', s: sid, d: dst.id, a: 0, h: 'immune' }, dst.pos());
+      return 0;
+    }
+    if (roll.miss) {
+      this.emit({ k: 'hit', s: sid, d: dst.id, a: 0, h: 'miss' }, dst.pos());
+      if (src) this.provoke(src, dst, 1);
+      return 0;
+    }
+    let amount = roll.amount;
+    for (const sh of dst.statuses) {
+      if (sh.type !== 'shield' || amount <= 0) continue;
+      const absorbed = Math.min(sh.amount, amount);
+      sh.amount -= absorbed;
+      amount -= absorbed;
+    }
+    this.removeStatuses(dst, (s) => s.type === 'shield' && s.amount <= 0);
+    if (hasStatus(dst, 'stealth') && !periodic) this.removeStatuses(dst, (s) => s.type === 'stealth');
+    if (amount <= 0) {
+      this.emit({ k: 'hit', s: sid, d: dst.id, a: roll.amount, h: 'absorb' }, dst.pos());
+      if (src) this.provoke(src, dst, roll.amount);
+      return 0;
+    }
+    const dealt = Math.min(amount, dst.hp);
+    dst.hp -= amount;
+    this.emit(
+      { k: 'hit', s: sid, d: dst.id, a: amount, h: 'dmg', ...(roll.crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) },
+      dst.pos(),
+    );
+    if (src) this.provoke(src, dst, amount);
+    if (dst.hp <= 0) this.kill(src, dst);
+    return dealt;
+  }
+
+  heal(src: Unit, dst: Unit, amount: number, crit: boolean, periodic: boolean): void {
+    if (!dst.alive) return;
+    const real = Math.min(amount, dst.maxHp - dst.hp);
+    dst.hp += real;
+    this.emit({ k: 'hit', s: src.id, d: dst.id, a: amount, h: 'heal', ...(crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) }, dst.pos());
+    // Hồi máu cho người đang đánh quái thì quái cũng ghét người hồi máu.
+    if (dst.lastCombatTick > this.tick - OUT_OF_COMBAT_TICKS && src.kind === 'player') {
+      src.lastCombatTick = this.tick;
+      for (const u of this.world.unitsNear(dst.pos(), 30)) {
+        if (isMonster(u) && u.threat.has(dst.id)) u.addThreat(src.id, real * 0.5);
+      }
+    }
+  }
+
+  /** Đánh quái thì quái ghét người đánh. */
+  private provoke(src: Unit, dst: Unit, amount: number): void {
+    if (isMonster(dst) && src.kind === 'player') dst.addThreat(src.id, amount);
+  }
+
+  private dropThreatOn(p: Unit): void {
+    for (const u of this.world.unitsNear(p.pos(), 80)) if (isMonster(u)) u.threat.delete(p.id);
+  }
+
+  kill(killer: Unit | null, victim: Unit): void {
+    victim.alive = false;
+    victim.hp = 0;
+    victim.statuses = [];
+    if (isPlayer(victim)) {
+      victim.cast = null;
+      victim.auto = null;
+      victim.diedTick = this.tick;
+      this.dropThreatOn(victim);
+    }
+    this.emit({ k: 'die', d: victim.id, s: killer?.id ?? null }, victim.pos());
+    // Ai đang đánh thường mục tiêu này thì dừng.
+    for (const u of this.world.unitsNear(victim.pos(), 60)) {
+      if (isPlayer(u) && u.auto === victim.id) u.auto = null;
+    }
+    this.world.onKill(killer, victim);
+  }
+
+  // ======================= Trạng thái =======================
+
+  addStatus(
+    src: Unit,
+    dst: Unit,
+    sk: SkillDef,
+    type: StatusType,
+    duration: number,
+    o: { amount?: number; interval?: number; pct?: number; stat?: Status['stat']; name: string },
+  ): void {
+    const key = `${sk.id}:${type}`;
+    const interval = secToTicks(o.interval ?? 1);
+    const st: Status = {
+      key,
+      type,
+      name: o.name,
+      sourceId: src.id,
+      endTick: this.tick + secToTicks(duration),
+      interval,
+      nextTick: this.tick + interval,
+      amount: o.amount ?? 0,
+      pct: o.pct ?? 0,
+      stat: o.stat,
+      damageType: sk.damageType,
+    };
+    // Dùng lại cùng kỹ năng thì làm mới hiệu ứng thay vì chồng lên.
+    const i = dst.statuses.findIndex((s) => s.key === key && s.sourceId === src.id);
+    if (i >= 0) dst.statuses[i] = st;
+    else dst.statuses.push(st);
+  }
+
+  removeStatuses(u: Unit, pred: (s: Status) => boolean): void {
+    if (u.statuses.some(pred)) u.statuses = u.statuses.filter((s) => !pred(s));
+  }
+
+  // ======================= Mỗi tick =======================
+
+  update(units: Iterable<Unit>, players: Iterable<PlayerSession>): void {
+    const tick = this.tick;
+    for (const u of units) {
+      if (!u.alive) continue;
+      this.updateStatuses(u, tick);
+      if (u.alive && u.kind === 'player' && tick % REGEN_INTERVAL === 0) this.regen(u, tick);
+    }
+    for (const p of players) {
+      if (!p.alive) continue;
+      this.updateCast(p);
+      this.updateAuto(p);
+    }
+  }
+
+  private updateStatuses(u: Unit, tick: number): void {
+    if (u.statuses.length === 0) return;
+    for (const s of [...u.statuses]) {
+      if ((s.type === 'dot' || s.type === 'hot') && tick >= s.nextTick) {
+        s.nextTick += s.interval;
+        const src = this.world.getUnit(s.sourceId) ?? null;
+        if (s.type === 'dot') {
+          this.applyDamage(src, u, { amount: s.amount, crit: false, miss: false }, true);
+          if (!u.alive) return;
+        } else if (src) {
+          this.heal(src, u, s.amount, false, true);
+        }
+      }
+    }
+    this.removeStatuses(u, (s) => tick >= s.endTick);
+  }
+
+  private regen(p: Unit, tick: number): void {
+    const inCombat = tick - p.lastCombatTick < OUT_OF_COMBAT_TICKS;
+    p.hp = Math.min(p.maxHp, p.hp + Math.ceil(p.maxHp * (inCombat ? 0 : 0.03)));
+    p.mp = Math.min(p.maxMp, p.mp + Math.ceil(p.maxMp * (inCombat ? 0.01 : 0.04)));
+  }
+
+  private updateCast(p: PlayerSession): void {
+    const c = p.cast;
+    if (!c) return;
+    const moved = Math.hypot(p.state.x - c.x, p.state.z - c.z) > 0.4;
+    if (moved || hasStatus(p, 'stun')) {
+      p.cast = null;
+      this.emit({ k: 'int', s: p.id }, p.pos());
+      this.world.notice(p, moved ? 'Di chuyển làm gián đoạn vận công.' : 'Bị choáng, vận công thất bại.');
+      return;
+    }
+    if (this.tick < c.end) return;
+    p.cast = null;
+    const sk = getSkill(c.skillId)!;
+    const t = this.world.getUnit(c.targetId);
+    let valid = !!t && t.alive;
+    if (valid && t !== p) {
+      valid = (sk.target === 'ally' ? isFriendly(p, t!) : isHostile(p, t!)) && this.inRange(p, t!, sk.range + 2);
+    }
+    if (!valid || !t) {
+      this.emit({ k: 'int', s: p.id }, p.pos());
+      this.world.notice(p, 'Mục tiêu không còn hợp lệ.');
+      return;
+    }
+    if (p.mp < sk.mpCost) {
+      this.emit({ k: 'int', s: p.id }, p.pos());
+      this.world.notice(p, 'Không đủ linh lực.');
+      return;
+    }
+    this.execute(p, sk, t);
+  }
+
+  private updateAuto(p: PlayerSession): void {
+    if (p.auto === null) return;
+    const t = this.world.getUnit(p.auto);
+    if (!t || !t.alive || !isHostile(p, t)) {
+      p.auto = null;
+      return;
+    }
+    if (p.cast || hasStatus(p, 'stun') || this.tick < p.attackReadyTick) return;
+    const sk = basicAttack(p.sect.id);
+    if (!this.inRange(p, t, sk.range)) return; // chờ người chơi lại gần
+    p.attackReadyTick = this.tick + secToTicks(sk.cooldown);
+    this.execute(p, sk, t);
+  }
+
+  // ======================= Quái ra đòn =======================
+
+  monsterAttack(m: Monster, t: Unit): void {
+    const ranged = m.def.attackRange > 5;
+    this.emit({ k: 'use', s: m.id, sk: ranged ? 'mon_ranged' : 'mon_melee', d: t.id }, m.pos());
+    this.strike(m, t, 1, m.def.damageType);
+  }
+
+  monsterSpecial(m: Monster): void {
+    const sp = m.def.special;
+    if (!sp) return;
+    this.emit({ k: 'use', s: m.id, sk: 'mon_special', d: null }, m.pos());
+    for (const u of this.world.unitsNear(m.pos(), sp.radius + 1)) {
+      if (u.alive && u.kind === 'player' && dist3(u.pos(), m.pos()) <= sp.radius + u.bodyRadius) {
+        this.strike(m, u, sp.coef, m.def.damageType);
+      }
+    }
+  }
+}

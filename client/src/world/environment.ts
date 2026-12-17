@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import type { Heightfield } from '../../../shared/terrain';
+import { Ambient } from './ambient';
+import { buildSanctuary } from './architecture';
+import { GrassField } from './grass';
+import { globalUniforms } from './shared';
+import { SKY, SUN_DIR, createDistantMountains, createSkyDome } from './sky';
+import { createTerrain, createWater } from './terrain';
+import { Vegetation } from './vegetation';
+
+export type GfxQuality = 'high' | 'low';
+
+/**
+ * Môi trường 3D: trời + mây, núi xa, ánh sáng, địa hình, nước, cỏ, cây, sơn môn, đảo bay, hạt bay.
+ * Toàn bộ dựng bằng code (không asset ngoài).
+ */
+export class Environment {
+  readonly sun: THREE.DirectionalLight;
+  private sky: THREE.Mesh;
+  private mountains: THREE.Group;
+  private grass: GrassField;
+  private flowers: GrassField;
+  private vegetation: Vegetation;
+  private ambient: Ambient;
+  private hemi: THREE.HemisphereLight;
+
+  constructor(scene: THREE.Scene, hf: Heightfield) {
+    scene.background = SKY.fog.clone();
+    scene.fog = new THREE.FogExp2(SKY.fog.getHex(), 0.0021);
+
+    this.sky = createSkyDome();
+    this.mountains = createDistantMountains();
+    scene.add(this.sky, this.mountains);
+
+    this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5238, 0.9);
+    scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffe6c4, 3.0);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -60;
+    sc.right = sc.top = 60;
+    sc.near = 1;
+    sc.far = 500;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.5;
+    scene.add(this.sun, this.sun.target);
+
+    scene.add(createTerrain(hf));
+    scene.add(createWater(hf));
+    this.grass = new GrassField(hf, 90000, 70, 'grass');
+    this.flowers = new GrassField(hf, 6000, 70, 'flower');
+    scene.add(this.grass.mesh, this.flowers.mesh);
+    this.vegetation = new Vegetation(hf);
+    scene.add(this.vegetation.group);
+    const sanctuary = buildSanctuary(hf);
+    scene.add(sanctuary.group);
+    this.ambient = new Ambient(sanctuary.incense);
+    scene.add(this.ambient.group);
+  }
+
+  /** Bóng đổ chỉ tính quanh người chơi: dời nguồn sáng theo vị trí nhân vật (bám lưới texel để bóng không rung). */
+  follow(pos: THREE.Vector3): void {
+    const texel = 120 / this.sun.shadow.mapSize.x;
+    const sx = Math.round(pos.x / texel) * texel;
+    const sz = Math.round(pos.z / texel) * texel;
+    this.sun.position.set(sx + SUN_DIR.x * 250, pos.y + SUN_DIR.y * 250, sz + SUN_DIR.z * 250);
+    this.sun.target.position.set(sx, pos.y, sz);
+    this.sky.position.copy(pos);
+    this.mountains.position.set(pos.x * 0.6, 0, pos.z * 0.6);
+    this.grass.setCenter(pos);
+    this.flowers.setCenter(pos);
+    globalUniforms.uPlayer.value.copy(pos);
+  }
+
+  update(time: number, camPos: THREE.Vector3, playerPos: THREE.Vector3): void {
+    globalUniforms.uTime.value = time;
+    // Gió đổi hướng / cường độ chậm theo thời gian.
+    const a = 0.6 + Math.sin(time * 0.05) * 0.5;
+    globalUniforms.uWind.value.set(Math.cos(a), Math.sin(a), 0.8 + Math.sin(time * 0.31) * 0.25 + Math.sin(time * 1.7) * 0.08);
+    this.ambient.update(playerPos, time);
+    void camPos;
+  }
+
+  setQuality(q: GfxQuality): void {
+    const high = q === 'high';
+    this.grass.setDensity(high ? 1 : 0.35);
+    this.flowers.setDensity(high ? 1 : 0.4);
+    this.vegetation.setShadows(high);
+    this.ambient.setParticles(high);
+    const size = high ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+  }
+}

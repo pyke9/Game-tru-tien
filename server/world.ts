@@ -1,0 +1,767 @@
+import type { WebSocket } from 'ws';
+import { IDLE_STEP_AFTER_MS, INPUT_TOKENS_MAX, SNAPSHOT_EVERY_TICKS } from '../shared/constants';
+import { PK_OFF_DELAY_SEC, expForKill, moveModifiers } from '../shared/combat';
+import { PARTY_SHARE_RADIUS, partyExpShare } from '../shared/social';
+import { EQUIP_SLOTS, getItem, type EquipSlot } from '../shared/data/items';
+import { MAX_ENHANCE } from '../shared/forge';
+import { SPAWN_ZONES, getMonster, monsterExp } from '../shared/data/monsters';
+import { visOf, type GearVis } from '../shared/data/visuals';
+import { addItem } from '../shared/inventory';
+import { sanitizeInput, spawnState, stepMovement } from '../shared/movement';
+import { MAX_LEVEL, canFly, expToNext, realmForLevel } from '../shared/progression';
+import {
+  FLAG_CASTING,
+  FLAG_DEAD,
+  FLAG_FLYING,
+  FLAG_GROUNDED,
+  FLAG_PK,
+  FLAG_STEALTH,
+  isMonsterId,
+  type CombatEvent,
+  type PartyTuple,
+  type PlayerTuple,
+  type SelfCombat,
+  type ServerMessage,
+} from '../shared/protocol';
+import type { Heightfield } from '../shared/terrain';
+import type { CharacterRecord, CharacterStore } from './characterStore';
+import type { Account, AccountStore } from './accounts';
+import { Lobby, type LobbyWorld } from './lobby';
+import { CombatSystem, type CombatWorld } from './combat';
+import { ItemSystem, type GameServices } from './items';
+import { QuestSystem } from './quests';
+import { ForgeSystem } from './forge';
+import { GuildSystem, type GuildWorld } from './guild';
+import type { GuildStore } from './guildStore';
+import { ChatSystem, PartySystem, TradeSystem, type SocialWorld } from './social';
+import type { Logger } from './logger';
+import { Monster, MonsterManager, type MonsterWorld } from './monsters';
+import { PlayerSession } from './player';
+import { dist2, hasStatus, secToTicks, statusViews, type Unit, type Vec3 } from './units';
+
+/** Bán kính gửi dữ liệu (interest management): chỉ gửi người, quái, sự kiện ở gần. */
+const AOI_RADIUS = 200;
+const EVENT_RADIUS = 120;
+const RESPAWN_DELAY_TICKS = secToTicks(5);
+
+export interface WorldOptions {
+  dev: boolean;
+  /** Sinh quái theo vùng khi khởi động (kiểm thử có thể tắt). */
+  spawnMonsters?: boolean;
+  rng?: () => number;
+  /** Bang hội (SQLite). */
+  guilds: GuildStore;
+  accounts: AccountStore;
+  /** Mọi tài khoản đều là quản trị (kiểm thử). */
+  adminAll?: boolean;
+}
+
+/** Thế giới do server nắm quyền: nhận input, mô phỏng di chuyển và chiến đấu, phát snapshot. */
+/** Không được về chọn nhân vật trong chừng này giây sau lần giao chiến cuối (tránh thoát trận). */
+const LEAVE_COMBAT_SEC = 6;
+
+export class World implements CombatWorld, MonsterWorld, GameServices, SocialWorld, GuildWorld, LobbyWorld {
+  readonly sessions = new Map<number, PlayerSession>();
+  tick = 0;
+  readonly dev: boolean;
+  readonly combat: CombatSystem;
+  readonly monsters: MonsterManager;
+  readonly items: ItemSystem;
+  readonly quests: QuestSystem;
+  readonly forge: ForgeSystem;
+  readonly guilds: GuildSystem;
+  private lobby: Lobby;
+  private adminAll?: boolean;
+  readonly party: PartySystem;
+  readonly chat: ChatSystem;
+  readonly trade: TradeSystem;
+  private nextId = 1;
+  private log: Logger;
+
+  constructor(
+    private store: CharacterStore,
+    private hf: Heightfield,
+    log: Logger,
+    opts: WorldOptions,
+  ) {
+    this.log = log.child('world');
+    this.dev = opts.dev;
+    const rng = opts.rng ?? Math.random;
+    this.combat = new CombatSystem(this, rng);
+    this.monsters = new MonsterManager(this, this.combat, hf, log.child('monsters'), rng);
+    this.items = new ItemSystem(this, log.child('items'), rng);
+    this.quests = new QuestSystem(this, this.items, log.child('quests'));
+    this.forge = new ForgeSystem(this, this.items, log.child('forge'), rng);
+    this.party = new PartySystem(this, log.child('party'));
+    this.adminAll = opts.adminAll;
+    this.lobby = new Lobby(opts.accounts, store, this, { dev: this.dev, adminAll: opts.adminAll }, log.child('lobby'));
+    this.guilds = new GuildSystem(this, opts.guilds, this.items, log.child('guild'));
+    this.chat = new ChatSystem(this, this.party, log.child('chat'), (p) => this.guilds.membersOf(p));
+    this.trade = new TradeSystem(this, log.child('trade'));
+    if (opts.spawnMonsters ?? true) this.monsters.spawnZones(SPAWN_ZONES);
+  }
+
+  // ======================= Truy vấn cho chiến đấu / AI =======================
+
+  getUnit(id: number): Unit | undefined {
+    return isMonsterId(id) ? this.monsters.monsters.get(id) : this.sessions.get(id);
+  }
+
+  *players(): Iterable<PlayerSession> {
+    yield* this.sessions.values();
+  }
+
+  *unitsNear(p: Vec3, radius: number): Iterable<Unit> {
+    for (const s of this.sessions.values()) if (dist2(s.state, p) <= radius) yield s;
+    yield* this.monsters.near(p, radius);
+  }
+
+  notice(p: PlayerSession, text: string): void {
+    send(p.ws, { t: 'notice', text, kind: 'fail' });
+  }
+
+  // ----- GameServices (cho hệ vật phẩm / nhiệm vụ) -----
+  send(p: PlayerSession, msg: ServerMessage): void {
+    send(p.ws, msg);
+  }
+  notify(p: PlayerSession, text: string, kind: 'fail' | 'loot' | 'quest'): void {
+    send(p.ws, { t: 'notice', text, kind });
+  }
+  persist(p: PlayerSession): void {
+    this.store.put(p.record);
+  }
+  sys(p: PlayerSession, text: string): void {
+    send(p.ws, { t: 'sys', text });
+  }
+  /** Hình trang bị hiện tại của `p` (Yêu cầu 2.3, 3.1). */
+  visOf(p: PlayerSession): GearVis {
+    return visOf(p.record.eq, p.record.enh, p.record.sectId);
+  }
+  /** Gửi `pvis` của `p` cho mọi phiên trong AOI 200 m (kể cả chính `p`), ghi nhận vào `seenVis`. */
+  broadcastVis(p: PlayerSession): void {
+    const data = JSON.stringify({ t: 'pvis', id: p.id, v: this.visOf(p) } satisfies ServerMessage);
+    for (const o of this.sessions.values()) {
+      if (o !== p && dist2(o.state, p.state) > AOI_RADIUS) continue;
+      o.seenVis.add(p.id);
+      if (o.ws.readyState === o.ws.OPEN) o.ws.send(data);
+    }
+  }
+  sendInv(p: PlayerSession): void {
+    this.items.sendInv(p);
+  }
+  broadcastInfo(p: PlayerSession): void {
+    this.broadcast({ t: 'pinfo', player: p.info() });
+  }
+  findPlayer(name: string): PlayerSession | undefined {
+    const key = name.normalize('NFC').trim().toLowerCase();
+    for (const s of this.sessions.values()) if (s.name.toLowerCase() === key) return s;
+    return undefined;
+  }
+
+  onKill(killer: Unit | null, victim: Unit): void {
+    if (victim instanceof Monster) {
+      // Mọi người chơi có tham gia đánh (trong bảng thù hận, ở gần) đều nhận kinh nghiệm.
+      const base = monsterExp(victim.def, victim.level);
+      const ids = new Set<number>(victim.threat.keys());
+      if (killer?.kind === 'player') ids.add(killer.id);
+      const earners: PlayerSession[] = [];
+      const add = (p: PlayerSession | undefined, radius: number) => {
+        if (p && p.alive && !earners.includes(p) && dist2(p.state, victim) < radius) earners.push(p);
+      };
+      for (const id of ids) {
+        const p = this.sessions.get(id);
+        add(p, 100);
+        // Đồng đội ở gần cũng được tính, dù chưa đánh trúng con quái này.
+        if (p) for (const m of this.party.members(p)) add(m, PARTY_SHARE_RADIUS);
+      }
+      // Kinh nghiệm: mỗi tổ đội chia theo số thành viên có mặt (có thưởng đi đông); người đi lẻ nhận đủ.
+      const groupSize = new Map<number | null, number>();
+      for (const p of earners) if (p.party !== null) groupSize.set(p.party, (groupSize.get(p.party) ?? 0) + 1);
+      for (const p of earners) {
+        const n = p.party === null ? 1 : groupSize.get(p.party)!;
+        this.grantExp(p, expForKill(partyExpShare(base, n), p.level, victim.level));
+        this.quests.onKill(p, victim.def.id);
+      }
+      // Chủ chiến lợi phẩm: người ra đòn kết liễu, nếu không thì người gây thù nhiều nhất.
+      let owner = killer instanceof PlayerSession && earners.includes(killer) ? killer : null;
+      if (!owner) {
+        let best = -1;
+        for (const p of earners) {
+          const t = victim.threat.get(p.id) ?? 0;
+          if (t > best) [best, owner] = [t, p];
+        }
+      }
+      const before = new Map(earners.map((p) => [p, this.quests.completedSet(p)]));
+      this.items.dropLoot(victim.def.id, owner, earners);
+      for (const p of earners) this.quests.checkCollect(p, before.get(p)!);
+      this.monsters.onKilled(victim);
+    } else if (victim instanceof PlayerSession) {
+      this.guilds.wars.onKill(killer, victim);
+      const by = killer ? `${killer.name}` : 'không rõ';
+      this.log.info(`${victim.name} trọng thương bởi ${by}`);
+      if (killer instanceof PlayerSession) this.broadcast({ t: 'sys', text: `${killer.name} đã đánh trọng thương ${victim.name}!` });
+    }
+  }
+
+  grantExp(p: PlayerSession, amount: number): void {
+    if (p.level >= MAX_LEVEL) return;
+    p.record.exp += amount;
+    send(p.ws, { t: 'notice', text: `Nhận ${amount} kinh nghiệm.`, kind: 'exp' });
+    let leveled = false;
+    while (p.level < MAX_LEVEL && p.record.exp >= expToNext(p.level)) {
+      p.record.exp -= expToNext(p.level);
+      p.level = p.level + 1;
+      leveled = true;
+    }
+    if (p.level >= MAX_LEVEL) p.record.exp = 0;
+    if (leveled) {
+      p.refreshStats(true);
+      send(p.ws, { t: 'notice', text: `Chúc mừng! Đạt cấp ${p.level} (${realmForLevel(p.level).name}).`, kind: 'level' });
+      this.log.info(`${p.name} lên cấp ${p.level}`);
+      const party = this.party.get(p);
+      if (party) this.party.broadcast(party);
+      this.guilds.onLevel(p);
+    }
+    this.store.put(p.record);
+    this.broadcast({ t: 'pinfo', player: p.info() });
+  }
+
+  // ======================= Kết nối =======================
+
+  /** Gắn một kết nối mới. Kết nối phải gửi `hello` trước khi vào thế giới. */
+  attach(ws: WebSocket, remote: string): void {
+    let session: PlayerSession | null = null;
+    const log = this.log.child(remote);
+    log.debug('Kết nối mới');
+    const ip = remote.slice(0, remote.lastIndexOf(':')) || remote;
+    // Trước khi vào game, mọi tin nhắn do sảnh xử lý (đăng nhập, chọn nhân vật).
+    const lobby = this.lobby.connection(ws, ip, (record, account) => {
+      try {
+        session = this.enterGame(ws, record, account);
+      } catch (e) {
+        log.error('Lỗi khi vào game', e);
+        send(ws, { t: 'error', code: 'server', message: 'Lỗi máy chủ khi vào game. Xem logs/server.log.' });
+        ws.close();
+      }
+    });
+
+    ws.on('message', (raw, isBinary) => {
+      if (isBinary) return;
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        log.warn('Tin nhắn không phải JSON, bỏ qua');
+        return;
+      }
+      if (typeof msg !== 'object' || msg === null) return;
+      // Đổi mật khẩu dùng được cả trong game: tài khoản vẫn gắn với kết nối ở sảnh.
+      if (session && msg.t === 'change_pass') {
+        lobby.changePass(msg.old, msg.pass).catch((e) => log.error('Lỗi đổi mật khẩu', e));
+        return;
+      }
+      // Về màn hình chọn nhân vật: lưu và rút khỏi thế giới, kết nối quay lại sảnh.
+      if (session && msg.t === 'leave') {
+        if (this.tick - session.lastCombatTick < secToTicks(LEAVE_COMBAT_SEC)) {
+          send(ws, { t: 'leave_denied', message: `Đang giao chiến, hãy đợi ${LEAVE_COMBAT_SEC} giây sau trận rồi thử lại.` });
+          return;
+        }
+        this.removeSession(session);
+        session = null;
+        lobby.returned();
+        return;
+      }
+      if (!session) {
+        lobby.handle(msg).catch((e) => {
+          log.error('Lỗi ở sảnh', e);
+          send(ws, { t: 'lobby_error', code: 'server', message: 'Lỗi máy chủ. Xem logs/server.log.' });
+        });
+        return;
+      }
+      try {
+        this.handleMessage(session, msg);
+      } catch (e) {
+        log.error('Lỗi xử lý tin nhắn', e);
+      }
+    });
+
+    ws.on('close', () => {
+      if (session) this.removeSession(session);
+      log.debug('Đóng kết nối');
+    });
+    ws.on('error', (e) => log.warn('Lỗi socket', e));
+  }
+
+  /** Đưa nhân vật đã chọn ở sảnh vào thế giới. */
+  private enterGame(ws: WebSocket, record: CharacterRecord, account: Account): PlayerSession {
+    const isNew = !record.lastLoginAt;
+    record.lastLoginAt = new Date().toISOString();
+    this.store.put(record);
+
+    const session = new PlayerSession(this.nextId++, ws, record, spawnState(this.hf, record.x, record.z), this.hf);
+    session.accountId = account.id;
+    session.admin = account.admin || !!this.adminAll;
+    const roster = [...this.sessions.values()].map((s) => s.info());
+    this.sessions.set(session.id, session);
+    this.guilds.bind(session);
+
+    send(ws, {
+      t: 'welcome',
+      selfId: session.id,
+      tick: this.tick,
+      dev: this.dev && session.admin,
+      isNew,
+      character: session.info(),
+      state: session.state,
+      roster,
+    });
+    this.items.sendInv(session);
+    this.quests.sendLog(session);
+    this.broadcast({ t: 'pjoin', player: session.info() }, session.id);
+    this.guilds.onLogin(session);
+    this.log.info(`Vào game: ${record.name}${isNew ? ' (lần đầu)' : ''}`, {
+      id: session.id,
+      charId: record.id,
+      account: account.username,
+      sect: record.sectId,
+      level: record.level,
+    });
+    return session;
+  }
+
+  /** Điểm ngẫu nhiên trên quảng trường, để người chơi không chồng lên nhau. */
+  isOnline(charId: number): boolean {
+    for (const s of this.sessions.values()) if (s.record.id === charId) return true;
+    return false;
+  }
+  accountInGame(accountId: number): boolean {
+    for (const s of this.sessions.values()) if (s.accountId === accountId) return true;
+    return false;
+  }
+  beforeDeleteChar(charId: number, name: string): string | null {
+    return this.guilds.beforeDelete(charId, name);
+  }
+
+  plazaSpawn() {
+    const a = Math.random() * Math.PI * 2;
+    const r = 4 + Math.random() * 8;
+    return spawnState(this.hf, Math.cos(a) * r, Math.sin(a) * r);
+  }
+
+  private handleMessage(s: PlayerSession, msg: Record<string, unknown>): void {
+    switch (msg.t) {
+      case 'input': {
+        const inp = sanitizeInput(msg);
+        if (!inp || inp.seq <= s.lastSeq) return;
+        s.lastSeq = inp.seq;
+        s.inputs.push(inp);
+        // Client gửi dồn quá nhiều thì bỏ bớt input cũ.
+        if (s.inputs.length > 30) s.inputs.splice(0, s.inputs.length - 30);
+        return;
+      }
+      case 'skill': {
+        if (typeof msg.sk !== 'string') return;
+        const target = typeof msg.d === 'number' && Number.isInteger(msg.d) ? msg.d : null;
+        const err = this.combat.useSkill(s, msg.sk, target);
+        if (err) this.notice(s, err);
+        return;
+      }
+      case 'auto': {
+        const target = typeof msg.d === 'number' && Number.isInteger(msg.d) ? msg.d : null;
+        const err = this.combat.setAuto(s, target);
+        if (err) this.notice(s, err);
+        return;
+      }
+      case 'respawn':
+        this.respawn(s);
+        return;
+      case 'talk':
+        return this.quests.talk(s, msg.npc);
+      case 'qaccept':
+        return this.quests.accept(s, msg.q);
+      case 'qturnin':
+        if (s.tradeWith !== null) return this.notify(s, 'Đang giao dịch, không thể dùng túi đồ.', 'fail');
+        return this.quests.turnIn(s, msg.q);
+      case 'qabandon':
+        return this.quests.abandon(s, msg.q);
+      case 'chat':
+        return this.chat.handle(s, msg.ch, msg.text, msg.to);
+      case 'party_invite':
+        return this.party.invite(s, msg.name);
+      case 'guild_create':
+        return this.guilds.create(s, msg.npc, msg.name);
+      case 'guild_invite':
+        return this.guilds.invite(s, msg.name);
+      case 'guild_answer':
+        return this.guilds.answer(s, msg.from, msg.accept);
+      case 'guild_leave':
+        return this.guilds.leave(s);
+      case 'guild_kick':
+        return this.guilds.kick(s, msg.name);
+      case 'guild_rank':
+        return this.guilds.setRank(s, msg.name, msg.rank);
+      case 'guild_lead':
+        return this.guilds.transfer(s, msg.name);
+      case 'guild_disband':
+        return this.guilds.disband(s);
+      case 'guild_notice':
+        return this.guilds.setNotice(s, msg.text);
+      case 'war_declare':
+        return this.guilds.wars.declare(s, msg.guild);
+      case 'war_answer':
+        return this.guilds.wars.answer(s, msg.from, msg.accept);
+      case 'war_surrender':
+        return this.guilds.wars.surrender(s, msg.enemy);
+      case 'party_answer':
+        return this.party.answer(s, msg.from, msg.accept);
+      case 'party_leave':
+        return this.party.leave(s);
+      case 'party_kick':
+        return this.party.kick(s, msg.id);
+      case 'party_lead':
+        return this.party.promote(s, msg.id);
+      case 'pk':
+        return this.setPk(s, msg.on === true);
+      case 'trade_req':
+        return this.trade.request(s, msg.id);
+      case 'trade_answer':
+        return this.trade.answer(s, msg.from, msg.accept);
+      case 'trade_offer':
+        return this.trade.offer(s, msg.slots, msg.gold);
+      case 'trade_lock':
+        return this.trade.lock(s);
+      case 'trade_confirm':
+        return this.trade.confirm(s);
+      case 'trade_cancel':
+        return this.trade.cancel(s, `${s.name} đã hủy giao dịch.`);
+    }
+    // Đang giao dịch thì khóa mọi thao tác làm thay đổi túi đồ (tránh đổi đồ sau khi đã đặt lên bàn).
+    if (s.tradeWith !== null && ['buy', 'sell', 'equip', 'unequip', 'use', 'move', 'destroy', 'enhance', 'craft'].includes(msg.t as string)) {
+      return this.notify(s, 'Đang giao dịch, không thể dùng túi đồ.', 'fail');
+    }
+    switch (msg.t) {
+      case 'enhance':
+        return this.forge.enhance(s, msg.npc, msg.src, msg.charm);
+      case 'craft':
+        return this.forge.craft(s, msg.npc, msg.recipe, msg.n);
+      case 'buy':
+        return this.items.buy(s, msg.npc, msg.item, msg.n);
+      case 'sell':
+        return this.items.sell(s, msg.npc, msg.slot, msg.n);
+      case 'equip':
+        return this.items.equip(s, msg.slot);
+      case 'unequip':
+        return this.items.unequip(s, msg.eq);
+      case 'use':
+        return this.items.use(s, msg.slot);
+      case 'move':
+        return this.items.move(s, msg.from, msg.to);
+      case 'destroy':
+        return this.items.destroy(s, msg.slot);
+      case 'ping':
+        if (typeof msg.c === 'number') send(s.ws, { t: 'pong', c: msg.c, tick: this.tick });
+        return;
+      case 'dev':
+        if (typeof msg.cmd === 'string') this.handleDev(s, msg.cmd);
+        return;
+    }
+  }
+
+  private setPk(s: PlayerSession, on: boolean): void {
+    if (s.faction !== 'trung_lap') return this.notify(s, 'Chỉ đệ tử phe Trung lập mới bật được chế độ PK.', 'fail');
+    if (on === s.pk) return;
+    if (!on && this.tick - s.lastCombatTick < secToTicks(PK_OFF_DELAY_SEC)) {
+      return this.notify(s, `Vừa giao tranh, đợi ${PK_OFF_DELAY_SEC} giây sau trận mới tắt được PK.`, 'fail');
+    }
+    s.pk = on;
+    if (!on) {
+      // Tắt PK: người khác không còn được đánh người này nữa.
+      for (const o of this.sessions.values()) if (o.auto === s.id) o.auto = null;
+    }
+    this.sys(s, on ? 'Đã bật chế độ PK: bạn đánh được mọi người ngoài vùng an toàn, và ai cũng đánh được bạn.' : 'Đã tắt chế độ PK.');
+    this.log.info(`${s.name} ${on ? 'bật' : 'tắt'} PK`);
+  }
+
+  private respawn(s: PlayerSession): void {
+    if (s.alive) return;
+    if (this.tick < s.diedTick + RESPAWN_DELAY_TICKS) {
+      this.notice(s, 'Chưa thể hồi sinh.');
+      return;
+    }
+    s.alive = true;
+    s.statuses = [];
+    s.refreshStats(true);
+    s.state = this.plazaSpawn();
+    s.inputs.length = 0;
+    s.lastCombatTick = -100000;
+    send(s.ws, { t: 'sys', text: 'Đã hồi sinh tại quảng trường.' });
+  }
+
+  /** Lệnh dành cho lúc phát triển, chỉ chạy khi server bật --dev. */
+  private handleDev(s: PlayerSession, cmd: string): void {
+    const reply = (text: string) => send(s.ws, { t: 'sys', text });
+    if (!this.dev) return reply('Server không bật chế độ phát triển.');
+    if (!s.admin) return reply('Lệnh dev chỉ dành cho tài khoản quản trị.');
+    const [name, ...args] = cmd.trim().split(/\s+/);
+    this.log.info(`Lệnh dev từ ${s.name}: ${cmd}`);
+    switch (name) {
+      case 'level': {
+        const lv = Math.round(Number(args[0]));
+        if (!Number.isFinite(lv) || lv < 1 || lv > MAX_LEVEL) return reply(`Cấp phải từ 1 đến ${MAX_LEVEL}.`);
+        s.level = lv;
+        s.record.exp = 0;
+        s.refreshStats(true);
+        this.store.put(s.record);
+        this.broadcast({ t: 'pinfo', player: s.info() });
+        return reply(`Đã đặt cấp ${lv} (${realmForLevel(lv).name}).`);
+      }
+      case 'tp': {
+        const x = Number(args[0]);
+        const z = Number(args[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(z)) return reply('Cú pháp: tp <x> <z>');
+        s.state = spawnState(this.hf, x, z);
+        s.inputs.length = 0;
+        return reply(`Đã dịch chuyển tới (${x}, ${z}).`);
+      }
+      case 'spawn': {
+        const def = getMonster(args[0] ?? '');
+        if (!def) return reply('Cú pháp: spawn <da_tru|thanh_lang|moc_linh|thach_khoi|hac_lang|hac_phong_vuong> [cấp]');
+        const lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(Number(args[1] ?? 1)) || 1));
+        const fx = Math.sin(s.state.yaw) * 5;
+        const fz = Math.cos(s.state.yaw) * 5;
+        const m = this.monsters.spawnAt(def.id, lv, s.state.x + fx, s.state.z + fz);
+        return reply(`Đã sinh ${def.name} cấp ${lv} (id ${m!.id}).`);
+      }
+      case 'heal':
+        if (!s.alive) return reply('Đang trọng thương, hãy hồi sinh.');
+        s.hp = s.maxHp;
+        s.mp = s.maxMp;
+        return reply('Đã hồi đầy HP/MP.');
+      case 'hp': {
+        const v = Math.round(Number(args[0]));
+        if (!s.alive || !Number.isFinite(v) || v < 1) return reply('Cú pháp: hp <số> (khi còn sống)');
+        s.hp = Math.min(s.maxHp, v);
+        return reply(`HP = ${s.hp}.`);
+      }
+      case 'exp': {
+        const v = Math.round(Number(args[0]));
+        if (!Number.isFinite(v) || v < 1) return reply('Cú pháp: exp <số>');
+        this.grantExp(s, v);
+        return;
+      }
+      case 'item': {
+        const def = getItem(args[0] ?? '');
+        const n = Math.max(1, Math.round(Number(args[1] ?? 1)) || 1);
+        if (!def) return reply('Cú pháp: item <id vật phẩm> [số lượng]');
+        const left = addItem(s.record.bag, def.id, n);
+        this.persist(s);
+        this.items.sendInv(s);
+        return reply(`Đã thêm ${def.name} ×${n - left}${left ? ` (túi đầy, thiếu ${left})` : ''}.`);
+      }
+      case 'war_time': {
+        // Đặt thời gian còn lại của mọi trận bang chiến (để thử kết thúc trận).
+        const sec = Number(args[0]);
+        if (!(sec >= 0)) return reply('Cú pháp: war_time <giây>');
+        const n = this.guilds.wars.devSetRemaining(sec);
+        return reply(`Đã đặt ${n} trận bang chiến còn ${sec} giây.`);
+      }
+      case 'luck': {
+        // Ép kết quả cường hóa: luck 0 = luôn thành công, luck 1 = luôn thất bại, luck off = ngẫu nhiên.
+        const v = args[0] === 'off' ? null : Number(args[0]);
+        if (v !== null && !(v >= 0 && v <= 1)) return reply('Cú pháp: luck <0..1|off>');
+        this.forge.forcedRoll = v;
+        return reply(v === null ? 'Cường hóa: ngẫu nhiên.' : `Cường hóa: xúc xắc cố định = ${v}.`);
+      }
+      case 'enh': {
+        const slot = args[0] as EquipSlot;
+        const v = Math.round(Number(args[1]));
+        if (!EQUIP_SLOTS.includes(slot) || !s.record.eq[slot] || !(v >= 0 && v <= MAX_ENHANCE)) {
+          return reply('Cú pháp: enh <weapon|head|body|feet|ring> <0..10> (ô phải đang mặc đồ)');
+        }
+        if (v) s.record.enh[slot] = v;
+        else delete s.record.enh[slot];
+        s.refreshStats(false);
+        this.persist(s);
+        this.items.sendInv(s);
+        if (slot === 'weapon') this.broadcastVis(s);
+        return reply(`${slot} = +${v}.`);
+      }
+      case 'gold': {
+        const v = Math.round(Number(args[0]));
+        if (!Number.isFinite(v)) return reply('Cú pháp: gold <số>');
+        s.record.gold = Math.max(0, v);
+        this.persist(s);
+        this.items.sendInv(s);
+        return reply(`Vàng = ${s.record.gold}.`);
+      }
+      case 'quest': {
+        const mode = args[1] === 'done' ? 'done' : args[1] === 'reset' ? 'reset' : null;
+        if (!args[0] || !mode) return reply('Cú pháp: quest <id|all> <done|reset>');
+        return reply(this.quests.devSet(s, args[0], mode));
+      }
+      default:
+        return reply(
+          `Không có lệnh "${name}". Lệnh: level <n>, tp <x> <z>, spawn <quái> [cấp], heal, hp <n>, exp <n>, item <id> [n], gold <n>, quest <id|all> <done|reset>, luck <0..1|off>, enh <ô> <cấp>`,
+        );
+    }
+  }
+
+  private removeSession(s: PlayerSession): void {
+    if (!this.sessions.delete(s.id)) return;
+    // Quái quên người đã thoát, người khác ngừng đánh thường vào người này.
+    for (const m of this.monsters.monsters.values()) m.threat.delete(s.id);
+    for (const o of this.sessions.values()) if (o.auto === s.id) o.auto = null;
+    this.trade.onDisconnect(s);
+    this.party.onDisconnect(s);
+    this.guilds.onLogout(s);
+    this.saveSession(s);
+    this.flushSafe();
+    this.store.evict(s.record.id);
+    this.broadcast({ t: 'pleave', id: s.id, name: s.name });
+    this.log.info(`Rời game: ${s.name}`, { id: s.id });
+  }
+
+  private saveSession(s: PlayerSession): void {
+    s.record.x = s.state.x;
+    s.record.y = s.state.y;
+    s.record.z = s.state.z;
+    s.record.hp = s.alive ? Math.ceil(s.hp) : null;
+    s.record.mp = s.alive ? Math.floor(s.mp) : null;
+    this.store.put(s.record);
+  }
+
+  // ======================= Mô phỏng =======================
+
+  /** Một bước mô phỏng của toàn thế giới: di chuyển → chiến đấu → AI quái → snapshot. */
+  step(): void {
+    this.tick++;
+    const now = Date.now();
+    for (const s of this.sessions.values()) this.stepPlayerMovement(s, now);
+    this.combat.update(this.allUnits(), this.sessions.values());
+    this.monsters.update();
+    if (this.tick % 30 === 0) {
+      this.trade.update();
+      this.guilds.wars.update();
+    }
+    if (this.tick % SNAPSHOT_EVERY_TICKS === 0) this.sendSnapshots();
+  }
+
+  private *allUnits(): Iterable<Unit> {
+    yield* this.sessions.values();
+    yield* this.monsters.monsters.values();
+  }
+
+  private stepPlayerMovement(s: PlayerSession, now: number): void {
+    const mods = moveModifiers(s.statuses, !s.alive);
+    const params = { runSpeed: s.sect.moveSpeed * mods.speedMul, canFly: canFly(s.level), rooted: mods.rooted };
+    s.tokens = Math.min(INPUT_TOKENS_MAX, s.tokens + 1);
+    let processed = 0;
+    while (s.tokens > 0 && s.inputs.length > 0) {
+      const inp = s.inputs.shift()!;
+      s.state = stepMovement(s.state, inp, params, this.hf);
+      s.ackSeq = inp.seq;
+      s.tokens--;
+      processed++;
+      s.lastInputAt = now;
+    }
+    if (processed === 0 && now - s.lastInputAt > IDLE_STEP_AFTER_MS) {
+      // Client im lặng (mất focus, giật mạng): vẫn áp trọng lực, giữ nguyên trạng thái bay.
+      s.state = stepMovement(
+        s.state,
+        { seq: s.ackSeq, mx: 0, mz: 0, camYaw: 0, jump: false, up: false, down: false, fly: s.state.flying },
+        params,
+        this.hf,
+      );
+    }
+  }
+
+  private sendSnapshots(): void {
+    const events = this.combat.drainEvents();
+    const tuples = new Map<number, PlayerTuple>();
+    for (const s of this.sessions.values()) {
+      const st = s.state;
+      const flags =
+        (st.flying ? FLAG_FLYING : 0) |
+        (st.grounded ? FLAG_GROUNDED : 0) |
+        (s.alive ? 0 : FLAG_DEAD) |
+        (hasStatus(s, 'stealth') ? FLAG_STEALTH : 0) |
+        (s.cast ? FLAG_CASTING : 0) |
+        (s.pk ? FLAG_PK : 0);
+      tuples.set(s.id, [s.id, r2(st.x), r2(st.y), r2(st.z), r2(st.yaw), flags, Math.ceil((s.hp / s.maxHp) * 100)]);
+    }
+    for (const s of this.sessions.values()) {
+      const ps: PlayerTuple[] = [];
+      const inAoi = new Set<number>();
+      for (const o of this.sessions.values()) {
+        if (o !== s && dist2(o.state, s.state) > AOI_RADIUS) continue;
+        ps.push(tuples.get(o.id)!);
+        inAoi.add(o.id);
+        // Player mới vào AOI (hoặc chính mình lúc mới vào game): gửi hình trang bị trước snapshot.
+        if (!s.seenVis.has(o.id)) send(s.ws, { t: 'pvis', id: o.id, v: this.visOf(o) });
+      }
+      s.seenVis = inAoi;
+      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].map((m) => m.tuple());
+      const ev: CombatEvent[] = [];
+      for (const e of events) if (Math.hypot(e.x - s.state.x, e.z - s.state.z) <= EVENT_RADIUS) ev.push(e.ev);
+      // Vị trí của chính mình gửi đủ độ chính xác để client đối chiếu dự đoán không bị lệch.
+      const members = this.party.members(s);
+      const pt: PartyTuple[] | undefined = members.length
+        ? members.map((m) => [m.id, Math.ceil((m.hp / m.maxHp) * 100), Math.floor((m.mp / m.maxMp) * 100), r2(m.state.x), r2(m.state.z), m.alive ? 0 : 1, m.level])
+        : undefined;
+      send(s.ws, { t: 'snap', tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
+    }
+  }
+
+  private selfCombat(s: PlayerSession): SelfCombat {
+    const cds: Record<string, number> = {};
+    for (const [k, t] of s.cooldowns) {
+      if (t > this.tick) cds[k] = t;
+      else s.cooldowns.delete(k);
+    }
+    return {
+      hp: Math.max(0, Math.ceil(s.hp)),
+      mp: Math.floor(s.mp),
+      maxHp: s.maxHp,
+      maxMp: s.maxMp,
+      dead: !s.alive,
+      respawnTick: s.diedTick + RESPAWN_DELAY_TICKS,
+      cast: s.cast ? { sk: s.cast.skillId, start: s.cast.start, end: s.cast.end } : null,
+      cds,
+      gcd: s.gcdUntil,
+      auto: s.auto,
+      st: statusViews(s),
+      combat: this.tick - s.lastCombatTick < secToTicks(6),
+      pk: s.pk,
+    };
+  }
+
+  broadcast(msg: ServerMessage, exceptId?: number): void {
+    const data = JSON.stringify(msg);
+    for (const s of this.sessions.values()) if (s.id !== exceptId && s.ws.readyState === s.ws.OPEN) s.ws.send(data);
+  }
+
+  saveAll(): void {
+    for (const s of this.sessions.values()) this.saveSession(s);
+    this.flushSafe();
+  }
+
+  /** Lưu toàn bộ rồi tách mọi phiên, để sự kiện đóng socket sau đó không ghi file nữa. */
+  shutdown(): void {
+    this.saveAll();
+    this.sessions.clear();
+  }
+
+  private flushSafe(): void {
+    try {
+      this.store.flush();
+    } catch (e) {
+      this.log.error('Không lưu được dữ liệu nhân vật', e);
+    }
+  }
+}
+
+function send(ws: WebSocket, msg: ServerMessage): void {
+  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100;

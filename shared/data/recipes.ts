@@ -1,0 +1,85 @@
+import { SECTS } from './sects';
+import { weaponFor } from './items';
+
+/**
+ * Công thức chế tạo. Mỗi NPC có một lò: thợ rèn (luyện đá, nâng bậc trang bị), thảo dược sư (đan dược, bùa).
+ * Nguyên liệu là trang bị thì chỉ lấy món chưa cường hóa.
+ */
+
+export interface RecipeInput {
+  id: string;
+  n: number;
+}
+
+export interface RecipeDef {
+  id: string;
+  npc: string;
+  out: string;
+  outN: number;
+  inputs: RecipeInput[];
+  gold: number;
+  /** Cấp tối thiểu để chế tạo. */
+  level: number;
+  /** Chỉ hiện với môn phái này (vũ khí). */
+  sectId?: string;
+}
+
+const SMITH = 'han_thiet';
+const HERBAL = 'thanh_y';
+
+function tierUps(): RecipeDef[] {
+  const out: RecipeDef[] = [];
+  const t2 = (prev: string) => [
+    { id: prev, n: 1 },
+    { id: 'mat_long_soi', n: 6 },
+    { id: 'mat_luyen_thach', n: 2 },
+  ];
+  const t3 = (prev: string) => [
+    { id: prev, n: 1 },
+    { id: 'mat_thach_phien', n: 4 },
+    { id: 'mat_hac_mao', n: 3 },
+    { id: 'mat_luyen_thach', n: 4 },
+  ];
+  for (const slot of ['head', 'body', 'feet', 'ring']) {
+    out.push({ id: `up_${slot}_2`, npc: SMITH, out: `${slot}_2`, outN: 1, inputs: t2(`${slot}_1`), gold: 40, level: 6 });
+    out.push({ id: `up_${slot}_3`, npc: SMITH, out: `${slot}_3`, outN: 1, inputs: t3(`${slot}_2`), gold: 120, level: 12 });
+  }
+  for (const s of SECTS) {
+    out.push({ id: `up_w_${s.id}_2`, npc: SMITH, out: weaponFor(s.id, 2), outN: 1, inputs: t2(weaponFor(s.id, 1)), gold: 60, level: 6, sectId: s.id });
+    out.push({ id: `up_w_${s.id}_3`, npc: SMITH, out: weaponFor(s.id, 3), outN: 1, inputs: t3(weaponFor(s.id, 2)), gold: 180, level: 12, sectId: s.id });
+  }
+  return out;
+}
+
+export const RECIPES: readonly RecipeDef[] = [
+  {
+    id: 'luyen_thach_da', npc: SMITH, out: 'mat_luyen_thach', outN: 1, gold: 5, level: 1,
+    inputs: [{ id: 'mat_da_tru', n: 4 }, { id: 'mat_long_soi', n: 2 }],
+  },
+  {
+    id: 'luyen_thach_thach', npc: SMITH, out: 'mat_luyen_thach', outN: 2, gold: 10, level: 1,
+    inputs: [{ id: 'mat_thach_phien', n: 2 }, { id: 'mat_moc_dich', n: 1 }],
+  },
+  ...tierUps(),
+  {
+    id: 'dan_hp_2', npc: HERBAL, out: 'pot_hp_2', outN: 1, gold: 2, level: 1,
+    inputs: [{ id: 'pot_hp_1', n: 2 }, { id: 'mat_moc_dich', n: 1 }],
+  },
+  {
+    id: 'dan_mp_2', npc: HERBAL, out: 'pot_mp_2', outN: 1, gold: 2, level: 1,
+    inputs: [{ id: 'pot_mp_1', n: 2 }, { id: 'mat_moc_dich', n: 1 }],
+  },
+  {
+    id: 'ho_phu', npc: HERBAL, out: 'mat_ho_phu', outN: 1, gold: 30, level: 5,
+    inputs: [{ id: 'mat_moc_dich', n: 3 }, { id: 'mat_hac_mao', n: 2 }],
+  },
+];
+
+const byId = new Map(RECIPES.map((r) => [r.id, r]));
+export function getRecipe(id: string): RecipeDef | undefined {
+  return byId.get(id);
+}
+
+export function recipesOf(npc: string): RecipeDef[] {
+  return RECIPES.filter((r) => r.npc === npc);
+}

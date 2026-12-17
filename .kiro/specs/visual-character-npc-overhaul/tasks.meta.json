@@ -1,0 +1,899 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Chuẩn bị `fast-check` và quy ước bộ sinh": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451416
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308466503
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308717149
+      }
+    ],
+    "1.2 Tăng `PROTOCOL_VERSION` lên 7": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451502
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308467497
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308718139
+      }
+    ],
+    "1.3 Tạo giao diện model `client/src/entities/modelApi.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451560
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308468227
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308718668
+      }
+    ],
+    "1.4 Viết `client/src/entities/assetCache.ts` (`RefCache`)": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451630
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308728169
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309124960
+      }
+    ],
+    "1.6 Viết `client/src/entities/lod.ts` và `buildQueue.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451682
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309129557
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309476870
+      }
+    ],
+    "2.1 Viết Appearance_Catalog và Appearance_Codec": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451734
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309481734
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309739801
+      }
+    ],
+    "2.8 Nối Appearance vào Lobby và lưu trữ": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451790
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309744521
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797310105956
+      }
+    ],
+    "3.1 Viết `client/src/entities/lookResolver.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451840
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797310111396
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797310308124
+      }
+    ],
+    "3.4 Cài `CharacterModel.setAppearance`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451892
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797310313736
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797313227500
+      }
+    ],
+    "3.5 Viết `client/src/entities/motion/expression.ts` và nối vào model": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451943
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797313231941
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797313626900
+      }
+    ],
+    "3.9 Làm Character_Creator": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308451992
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797313632270
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314041398
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452050
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314046766
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314155234
+      }
+    ],
+    "5.1 Viết Visual_Catalog bậc 1 đến 3": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452099
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314161947
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314605347
+      }
+    ],
+    "5.4 Viết `shared/glow.ts` và màu phát sáng phái": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452148
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314162952
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314606286
+      }
+    ],
+    "5.8 Gửi hình trang bị từ server (`pvis`)": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452198
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314611722
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797316205197
+      }
+    ],
+    "5.11 Cài Equipment_Visual trên `CharacterModel`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452275
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797317248836
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797318925544
+      }
+    ],
+    "5.13 Cài Enhance_Glow trên model và lò rèn": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452322
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797318930767
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797319677111
+      }
+    ],
+    "5.15 Viết `shared/wind.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452372
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314163528
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314606960
+      }
+    ],
+    "5.17 Cho vải, tóc và phụ kiện lay theo gió": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452421
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797316211359
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797317243880
+      }
+    ],
+    "6. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452469
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797319682129
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797320694884
+      }
+    ],
+    "7.1 Viết `client/src/entities/animBlender.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452521
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797320701694
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797321093271
+      }
+    ],
+    "7.4 Viết `client/src/entities/attackTiming.ts` và hẹn giờ trúng đòn": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452571
+      },
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797321098189
+      }
+    ],
+    "7.6 Viết `client/src/fx/hitFeedback.ts` và nối vào game": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452622
+      }
+    ],
+    "7.10 Viết `client/src/entities/gait.ts` và nhịp chạy theo tốc độ": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452673
+      }
+    ],
+    "7.12 Viết tư thế chờ, động tác chờ và thủ thế": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452724
+      }
+    ],
+    "7.16 Viết Look_At và quay thân trên": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452776
+      }
+    ],
+    "7.19 Viết Foot_IK và bảng tầng theo LOD": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452828
+      }
+    ],
+    "7.22 Viết chuyển cảnh ngự kiếm (và khung cho Mount)": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452882
+      }
+    ],
+    "7.24 Viết `client/src/world/nearShadow.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452933
+      }
+    ],
+    "8. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308452983
+      }
+    ],
+    "9.1 Viết kiểu Skill_Fx_Def và bộ dựng": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453034
+      }
+    ],
+    "9.2 Viết `client/src/fx/skillFx/timeline.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453086
+      }
+    ],
+    "9.4 Viết dự đoán lấy đà `client/src/fx/skillFx/prediction.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453138
+      }
+    ],
+    "9.6 Viết biến thể trúng và bậc Skill_Level `client/src/fx/skillFx/variants.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453191
+      }
+    ],
+    "9.9 Viết `client/src/fx/groundDecal.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453245
+      }
+    ],
+    "9.11 Viết `client/src/fx/fxBudget.ts` và tùy chọn \"Hiệu ứng người khác\"": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453297
+      }
+    ],
+    "9.15 Viết âm thanh theo pha": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453349
+      }
+    ],
+    "9.17 Khai báo Skill_Fx_Def cho 36 kỹ năng hiện có và chiêu quái thường": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453401
+      }
+    ],
+    "9.18 Viết `client/src/fx/skillFxPlayer.ts` và thay `fx.playSkill`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453450
+      }
+    ],
+    "10.1 Viết `shared/telegraph.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453502
+      }
+    ],
+    "10.3 Tách `monsterSpecial` thành báo trước và nổ": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453562
+      }
+    ],
+    "10.6 Đồng bộ đồng hồ và vẽ Telegraph ở client": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453616
+      }
+    ],
+    "11. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453714
+      }
+    ],
+    "12.1 Mở rộng Debug_Panel": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453770
+      }
+    ],
+    "12.2 Thêm bảng Showroom cho nhân vật": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453827
+      }
+    ],
+    "12.3 Thêm bảng Showroom \"Kỹ năng\" và Benchmark_Scene bản đầu": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453878
+      }
+    ],
+    "12.4 Áp giới hạn khi đổi Gfx_Quality": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453928
+      }
+    ],
+    "13.1 Thêm hình trang bị bậc 4 đến 6": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308453982
+      }
+    ],
+    "13.2 Gửi Skill_Level và Dao_Path": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454036
+      }
+    ],
+    "13.3 Khai báo hiệu ứng Dao_Path": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454094
+      }
+    ],
+    "13.4 Khai báo hiệu ứng Summon và Deployable": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454149
+      }
+    ],
+    "13.5 Hiển thị Sect_Resource": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454205
+      }
+    ],
+    "13.7 Hiệu ứng và Telegraph cho boss thế giới": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454258
+      }
+    ],
+    "13.8 Tư thế cưỡi và chuyển cảnh Mount": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454312
+      }
+    ],
+    "14. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454367
+      }
+    ],
+    "15.1 Viết `shared/gameClock.ts` và Climate_Table": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454423
+      }
+    ],
+    "15.7 Viết `server/environment.ts` (`EnvironmentSystem`)": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454477
+      }
+    ],
+    "15.9 Viết Sky_Renderer theo giờ": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454532
+      }
+    ],
+    "15.12 Viết Weather_Renderer và mái che": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454589
+      }
+    ],
+    "15.16 Hiển thị môi trường trong Debug_Panel": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454654
+      }
+    ],
+    "16.1 Viết `shared/world/terrainLayers.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454710
+      }
+    ],
+    "16.4 Viết Trail_Network": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454767
+      }
+    ],
+    "16.6 Viết đá trang trí": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454829
+      }
+    ],
+    "16.9 Đổi shader địa hình sang trộn theo điểm ảnh": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454886
+      }
+    ],
+    "17. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454938
+      }
+    ],
+    "18.1 Tách `client/src/world/water.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308454992
+      }
+    ],
+    "18.2 Viết thác nước": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455058
+      }
+    ],
+    "19.1 Viết `shared/world/structureSets.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455114
+      }
+    ],
+    "19.4 Viết `client/src/world/structureView.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455217
+      }
+    ],
+    "20.1 Thêm `GodRaysPass`, `DepthBlurPass` vào `postfx.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455272
+      }
+    ],
+    "21. Showroom môi trường và Benchmark_Scene đầy đủ": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455326
+      }
+    ],
+    "22. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455381
+      }
+    ],
+    "23.1 Viết dữ liệu và mô phỏng NPC thuần": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455435
+      }
+    ],
+    "23.5 Viết `server/npcs.ts` (`NpcSystem`)": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455488
+      }
+    ],
+    "23.7 Cập nhật NPC phía client": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455543
+      }
+    ],
+    "24.1 Viết dữ liệu và luật hội thoại": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455598
+      }
+    ],
+    "24.5 Viết `server/dialogue.ts` (`DialogueSystem`)": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455654
+      }
+    ],
+    "24.6 Viết `client/src/ui/dialogueUi.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455709
+      }
+    ],
+    "25. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455766
+      }
+    ],
+    "26.1 Thêm Schema_Migration #5": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455826
+      }
+    ],
+    "26.3 Viết `shared/storage.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455883
+      }
+    ],
+    "26.7 Viết `server/storage.ts` và cửa sổ kho": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455942
+      }
+    ],
+    "27.1 Viết dữ liệu và luật dịch chuyển": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308455997
+      }
+    ],
+    "27.4 Viết `server/teleport.ts` và giao diện dịch chuyển": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456055
+      }
+    ],
+    "28.1 Thêm luật Join_Request vào `shared/guild.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456109
+      }
+    ],
+    "28.4 Mở rộng `GuildSystem`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456169
+      }
+    ],
+    "28.5 Cập nhật `client/src/ui/guildUi.ts`": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456229
+      }
+    ],
+    "29.1 Mở rộng kiểu NPC và đặt NPC mới": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456289
+      }
+    ],
+    "29.2 Thêm biểu tượng chức năng trên bảng tên NPC": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456347
+      }
+    ],
+    "29.3 Thêm bảng Showroom NPC": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456415
+      }
+    ],
+    "30. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456471
+      }
+    ],
+    "31.1 Làm sạch Waypoint và Story_Flag khi nạp": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456528
+      }
+    ],
+    "32. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797308456584
+      }
+    ],
+    "1. Hạ tầng dùng chung, giao diện model và phiên bản giao thức": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797309476973
+      }
+    ],
+    "2. Appearance: dữ liệu, codec và phía server": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797310106033
+      }
+    ],
+    "3. Dựng nhân vật theo Appearance, nét mặt và màn tạo nhân vật": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797314041491
+      }
+    ],
+    "5. Trang bị hiện hình, vũ khí phát sáng và gió": [
+      {
+        "executionId": "784195f5-8266-4f1e-bf3d-59bd14191c13",
+        "chatSessionId": "sess_62e956a3-d86b-49e4-b00c-7c04b02b4c18",
+        "timestamp": 1797319677224
+      }
+    ]
+  }
+}

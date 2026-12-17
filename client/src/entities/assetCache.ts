@@ -1,0 +1,72 @@
+/**
+ * Bộ đệm asset đếm tham chiếu (Yêu cầu 14.6). Không phụ thuộc Three.js: giá trị chỉ cần `dispose()`
+ * (hoặc truyền hàm giải phóng riêng), nên kiểm thử được bằng vitest không cần WebGL.
+ *
+ * - `acquire(key, make)`: lần đầu gọi `make()` rồi lưu; mỗi lần gọi tăng đếm 1 và trả cùng một giá trị.
+ * - `release(key)`: giảm đếm 1; về 0 thì giải phóng và xóa khỏi bộ đệm. Khóa không có trong bộ đệm thì bỏ qua.
+ */
+export interface Disposable {
+  dispose(): void;
+}
+
+export class RefCache<K, V extends Disposable> {
+  private entries = new Map<K, { value: V; refs: number }>();
+
+  constructor(private readonly free: (value: V, key: K) => void = (v) => v.dispose()) {}
+
+  acquire(key: K, make: () => V): V {
+    let e = this.entries.get(key);
+    if (!e) {
+      e = { value: make(), refs: 0 };
+      this.entries.set(key, e);
+    }
+    e.refs++;
+    return e.value;
+  }
+
+  release(key: K): void {
+    const e = this.entries.get(key);
+    if (!e) return;
+    if (--e.refs > 0) return;
+    this.entries.delete(key);
+    this.free(e.value, key);
+  }
+
+  /** Số tham chiếu đang giữ của một khóa (0 nếu không có). */
+  refs(key: K): number {
+    return this.entries.get(key)?.refs ?? 0;
+  }
+
+  /** Số khóa đang có trong bộ đệm. */
+  get size(): number {
+    return this.entries.size;
+  }
+}
+
+/**
+ * Danh sách tham chiếu một chủ sở hữu (ví dụ một CharacterModel) đã lấy từ các RefCache.
+ * `releaseAll()` trả đúng số lần đã lấy, nên nhiều model dùng chung asset không làm hỏng nhau.
+ */
+export class AssetLease {
+  private held: { cache: RefCache<unknown, Disposable>; key: unknown }[] = [];
+  private values = new Set<unknown>();
+
+  acquire<K, V extends Disposable>(cache: RefCache<K, V>, key: K, make: () => V): V {
+    const v = cache.acquire(key, make);
+    this.held.push({ cache: cache as unknown as RefCache<unknown, Disposable>, key });
+    this.values.add(v);
+    return v;
+  }
+
+  /** Giá trị này có phải asset dùng chung lấy qua lease không (thì không được dispose thẳng). */
+  holds(value: unknown): boolean {
+    return this.values.has(value);
+  }
+
+  releaseAll(): void {
+    const held = this.held;
+    this.held = [];
+    this.values.clear();
+    for (const h of held) h.cache.release(h.key);
+  }
+}

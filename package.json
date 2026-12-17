@@ -1,0 +1,37 @@
+{
+  "name": "van-tieu-luc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MMORPG 3D tu tiên độc lập (tên tạm: Vân Tiêu Lục)",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c yellow,cyan \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch server/index.ts --dev",
+    "dev:client": "vite --config client/vite.config.ts",
+    "start:server": "tsx server/index.ts",
+    "admin": "tsx server/adminCli.ts",
+    "build": "vite build --config client/vite.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^20.19.43",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "concurrently": "^9.2.5",
+    "fast-check": "^4.11.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
