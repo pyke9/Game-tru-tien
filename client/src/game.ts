@@ -10,6 +10,7 @@ import { stepMovement, type MoveInput, type MoveParams, type MoveState } from '.
 import { FLIGHT_MIN_LEVEL, canFly } from '../../shared/progression';
 import {
   FLAG_CASTING,
+  FLAG_COMBAT,
   FLAG_DEAD,
   FLAG_FLYING,
   FLAG_GROUNDED,
@@ -568,6 +569,9 @@ export class Game {
     for (const off of this.offs) off();
     this.offs = [];
     this.input.dispose();
+    this.pendingImpacts = [];
+    this.hitFx.reset();
+    this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
     hideTooltip();
     this.scene.traverse((o) => {
@@ -1197,7 +1201,11 @@ export class Game {
 
     // Hit_Feedback đồng hồ (4.6): dùng dt khung để `effectiveDt` trả 0 trong stop-frame.
     this.hitFx.tick(dt);
-    this.orbit.setShake(this.hitFx.sample());
+    if (isShakeOn()) this.orbit.setShake(this.hitFx.sample());
+    else {
+      this.hitFx.stopShake();
+      this.orbit.setShake({ x: 0, y: 0, z: 0 });
+    }
 
     this.autoPilot.update(dt);
     this.acc += dt;
@@ -1249,15 +1257,20 @@ export class Game {
     this.selfAvatar.setLod('full');
 
     // Near_Shadow (1.20 đến 1.22): cập nhật blob shadow cho chế độ Thấp theo khoảng cách camera.
+    // Avatar ở trong bán kính bóng chung quanh player (Environment.sun ortho 60 m, bám player) đã có
+    // bóng → bỏ blob cho họ để tránh bóng kép.
     const feet: THREE.Vector3[] = [this.selfAvatar.root.position];
     const camDists = [this.camera.position.distanceTo(this.selfAvatar.root.position)];
+    const playerPos = this.selfAvatar.root.position;
+    const SUN_SHADOW_RADIUS = 60;
+    const shaded: boolean[] = [playerPos.distanceTo(playerPos) < SUN_SHADOW_RADIUS];
     for (const a of avatars) {
       feet.push(a.root.position);
       camDists.push(this.camera.position.distanceTo(a.root.position));
+      shaded.push(a.root.position.distanceTo(playerPos) < SUN_SHADOW_RADIUS);
     }
-    const near = nearShadowSet(camDists, this.quality);
-    // Ở mức Cao coi như đã có bóng chung; ở mức Thấp blob bù cho nhân vật ngoài vùng bóng chung.
-    const shaded = near.map((v) => v);
+    // nearShadowSet dùng cho pass bóng gần (Cao); hiện chỉ giữ API (xem TODO trong nearShadow.ts).
+    void nearShadowSet(camDists, this.quality);
     this.nearShadow.update(feet, shaded);
   }
 
@@ -1304,7 +1317,19 @@ export class Game {
     const selfDt = this.hitFx.effectiveDt(dt, true);
     // Look_At (4.17): mục tiêu đang chọn, NPC đang nói, avatar gần nhất.
     this.selfAvatar.setLookCandidates(this.lookCandsFor(this.selfAvatar));
-    this.selfAvatar.update(selfDt, { speed, flying: s.flying, grounded: s.grounded, vy: s.vy, casting: !!this.me?.cast, stealth }, this.time);
+    this.selfAvatar.update(
+      selfDt,
+      {
+        speed,
+        flying: s.flying,
+        grounded: s.grounded,
+        vy: s.vy,
+        casting: !!this.me?.cast,
+        combat: !!this.me?.combat,
+        stealth,
+      },
+      this.time,
+    );
     this.orbit.update(pos, dt, s.flying);
     this.env.follow(pos);
     this.hud.setFlying(s.flying);
@@ -1360,6 +1385,7 @@ export class Game {
             grounded: (sample.flags & FLAG_GROUNDED) !== 0,
             vy: 0,
             casting: (sample.flags & FLAG_CASTING) !== 0,
+            combat: (sample.flags & FLAG_COMBAT) !== 0,
             stealth: (sample.flags & FLAG_STEALTH) !== 0,
           },
           this.time,

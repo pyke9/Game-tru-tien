@@ -153,8 +153,8 @@ export class HitFeedback {
   private shakeAmp = 0;
   private shakeDur = 0;
   private shakeSeed = 1;
-  /** Id người chơi còn lại tham gia đòn (ngoài mình), để chỉ áp dừng hình cho đúng peer. */
-  private peerId: number | null = null;
+  /** Mỗi đơn vị liên quan có cửa sổ dừng riêng để các hit đồng thời không ghi đè nhau. */
+  private peerStops = new Map<number, number>();
   /** Đồng hồ thực (giây) do `tick` cộng; không phụ thuộc performance.now để kiểm thử. */
   private clock = 0;
 
@@ -176,12 +176,11 @@ export class HitFeedback {
     ids?: { self: number; src: number; dst: number },
   ): void {
     if (plan.stop > 0) {
-      this.stopUntil = this.clock + plan.stop;
+      const until = this.clock + plan.stop;
+      this.stopUntil = Math.max(this.stopUntil, until);
       if (ids) {
-        // Người tham gia còn lại (nếu khác mình) cũng phải chịu dừng hình.
-        if (ids.src !== ids.self) this.peerId = ids.src;
-        else if (ids.dst !== ids.self) this.peerId = ids.dst;
-        else this.peerId = null;
+        if (ids.src !== ids.self) this.peerStops.set(ids.src, Math.max(this.peerStops.get(ids.src) ?? 0, until));
+        if (ids.dst !== ids.self) this.peerStops.set(ids.dst, Math.max(this.peerStops.get(ids.dst) ?? 0, until));
       }
     }
     if (plan.shake) {
@@ -213,9 +212,14 @@ export class HitFeedback {
     return this.clock < this.stopUntil ? 0 : dt;
   }
 
-  /** Peer đang bị dừng hình; game truyền id entity để kiểm tra. */
+  /** Đơn vị đang bị dừng hình; game truyền id entity để kiểm tra. */
   isStoppedFor(id: number): boolean {
-    return this.clock < this.stopUntil && this.peerId === id;
+    const until = this.peerStops.get(id) ?? 0;
+    if (until <= this.clock) {
+      this.peerStops.delete(id);
+      return false;
+    }
+    return true;
   }
 
   /** Độ lệch rung tại khung hiện tại; áp sau khi camera đã né Collider. */
@@ -225,10 +229,16 @@ export class HitFeedback {
     return shakeOffset(t, this.shakeAmp, this.shakeDur, this.shakeSeed);
   }
 
+  /** Tắt rung đang chạy ngay, không ảnh hưởng dừng hình và knock. */
+  stopShake(): void {
+    this.shakeStart = -1;
+  }
+
   /** Dừng mọi hiệu ứng đang chạy (ví dụ khi thoát game). */
   reset(): void {
     this.stopUntil = 0;
     this.shakeStart = -1;
+    this.peerStops.clear();
     this.clock = 0;
   }
 }

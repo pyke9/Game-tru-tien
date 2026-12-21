@@ -1,9 +1,9 @@
 /**
  * Near_Shadow (Yêu cầu 1.20 đến 1.22): bóng đổ chi tiết cho một nhóm nhỏ nhân vật quanh camera.
  *
- * Mức Cao: render depth 2048 bám Player (camera trực giao 20 m), PCF 3×3, kết hợp với bóng chung
- * bằng toán `min`. Mức Thấp: giữ bóng chung 1024 và vẽ đĩa tối (`blobShadow`) dưới chân nhân vật
- * nằm ngoài vùng bóng chung (`InstancedMesh`).
+ * Mức Thấp giữ bóng chung 1024 và vẽ đĩa tối (`blobShadow`) dưới chân nhân vật nằm ngoài vùng bóng
+ * chung (`InstancedMesh`). API uniform của mức Cao được giữ ổn định để nối depth pass 2048 + PCF 3×3
+ * vào shader địa hình/nhân vật mà không đổi caller.
  *
  * `nearShadowSet` là thuần toán (không Three.js) để dễ kiểm thử.
  */
@@ -50,6 +50,9 @@ export class NearShadow {
     uNearVp: { value: new THREE.Matrix4() },
     uNearOn: { value: 0 as 0 | 1 },
   };
+
+  // TODO(1.20): nối uniforms vào depth pass 2048 và material.onBeforeCompile. Mức Cao hiện tiếp tục
+  // dùng DirectionalLight shadow chung để tránh thay shader địa hình/nhân vật trong cùng đợt animation.
 
   private blob: THREE.InstancedMesh;
   private matrix = new THREE.Matrix4();

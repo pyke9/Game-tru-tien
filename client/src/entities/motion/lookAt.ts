@@ -80,14 +80,11 @@ export function lookAngles(forwardYaw: number, from: Vec3, to: Vec3 | null): Loo
   const worldYaw = Math.atan2(dx, dz);
   const headYaw = norm(worldYaw - forwardYaw);
   if (Math.abs(headYaw) > LOOK.headYaw) return { headYaw: 0, headPitch: 0, eyeYaw: 0, eyePitch: 0 };
-  let headPitch = dh > 0 ? Math.atan2(dy, dh) : 0;
-  if (headPitch > LOOK.headPitch) headPitch = LOOK.headPitch;
-  if (headPitch < -LOOK.headPitch) headPitch = -LOOK.headPitch;
-  // Mắt bù phần còn lại trong giới hạn.
-  const wantEyeYaw = headYaw - clamp(headYaw, -LOOK.headYaw, LOOK.headYaw);
-  const eyeYaw = clamp(wantEyeYaw, -LOOK.eyeYaw, LOOK.eyeYaw);
-  const eyePitch = clamp(headPitch * 0.3, -LOOK.eyePitch, LOOK.eyePitch);
-  return { headYaw, headPitch, eyeYaw, eyePitch };
+  const rawPitch = dh > 0 ? Math.atan2(dy, dh) : 0;
+  if (Math.abs(rawPitch) > LOOK.headPitch) return { headYaw: 0, headPitch: 0, eyeYaw: 0, eyePitch: 0 };
+  // Mắt theo pitch nhỏ để tạo cảm giác tinh tế; yaw mắt để 0 (đầu đã quay đủ trong giới hạn).
+  const eyePitch = clamp(rawPitch * 0.3, -LOOK.eyePitch, LOOK.eyePitch);
+  return { headYaw, headPitch: rawPitch, eyeYaw: 0, eyePitch };
 }
 
 function clamp(x: number, lo: number, hi: number): number {

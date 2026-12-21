@@ -106,6 +106,8 @@ export interface AnimInput {
   vy: number;
   dead?: boolean;
   casting?: boolean;
+  /** Trạng thái giao tranh từ snapshot server; hủy fidget và giữ thủ thế. */
+  combat?: boolean;
   stealth?: boolean;
 }
 
@@ -2322,7 +2324,7 @@ export class CharacterModel implements CharacterView {
 
     const run = a.flying ? 0 : Math.min(1, a.speed / 6.5);
     const air = !a.grounded && !a.flying ? 1 : 0;
-    // Nhịp bước tỉ lệ nghịch với sải chân (4.11): bàn chân chạm đất đứng im trong khoảng ±0,05 m/bước.
+    // Nhịp bước tỉ lệ nghịch với sải chân (4.11), theo công thức thiết kế `speed · dt / stride`.
     const stride = strideLen(this._look.height);
     const walkIdle = 3.2 * 0.4; // đứng yên vẫn khẽ dao động như cũ
     const walkRun = stride > 0 ? a.speed / stride : 0;
@@ -2348,7 +2350,7 @@ export class CharacterModel implements CharacterView {
     this.npcIdle(T, time);
     // Tư thế chờ của phái / NPC (4.14) và fidget (4.15): chỉ áp khi đứng yên, không đang đánh / vận công,
     // tắt ở LOD 'reduced'.
-    const idling = run <= 0.02 && !air && !a.casting && !a.dead && this.attackE < 0;
+    const idling = run <= 0.02 && !air && !a.casting && !a.combat && !a.dead && this.attackE < 0;
     if (idling && this.lod === "full") {
       this.idleClock += dt;
       // Áp base của phái (nếu người chơi) hoặc của NPC.
@@ -2383,7 +2385,7 @@ export class CharacterModel implements CharacterView {
       this.idleClock = 0;
     }
     // Trạng thái combat (4.16): theo dõi để quyết định thủ thế.
-    const inCombatNow = this.attackE >= 0 || !!a.casting;
+    const inCombatNow = this.attackE >= 0 || !!a.casting || !!a.combat;
     if (inCombatNow && !this.wasInCombat) this.wasInCombat = true;
     if (!inCombatNow && this.wasInCombat) {
       this.lastCombatAt = time;
@@ -2392,10 +2394,19 @@ export class CharacterModel implements CharacterView {
       this.lastCombatAt = Number.POSITIVE_INFINITY;
     }
     const stance = stanceAt(time, this.lastCombatAt, inCombatNow);
-    const wantDrawn = drawn || stance.stance;
-    if (wantDrawn && !drawn) this.setDrawn(true);
-    if (wantDrawn) this.readyStance(T);
-    else if (drawn) this.readyStance(T);
+    const sheathing = !stance.stance && stance.sheathing < 1;
+    const weaponInHand = drawn || stance.stance || (sheathing && stance.sheathing < 0.5);
+    this.setDrawn(weaponInHand);
+    if (drawn || stance.stance) this.readyStance(T);
+    if (sheathing) {
+      // Cất vũ khí trong 0,4 giây: tay phải vòng ra sau, vũ khí đổi tay → lưng ở giữa clip.
+      const reach = Math.sin(stance.sheathing * Math.PI);
+      T.shRX = THREE.MathUtils.lerp(T.shRX, -1.55, reach);
+      T.shRZ = THREE.MathUtils.lerp(T.shRZ, 0.65, reach);
+      T.elbR = THREE.MathUtils.lerp(T.elbR, -1.1, reach);
+      T.wristR = THREE.MathUtils.lerp(T.wristR, 0.45, reach);
+      T.twist += 0.18 * reach;
+    }
 
     // ---- Chạy
     if (run > 0.02) {
@@ -2538,19 +2549,10 @@ export class CharacterModel implements CharacterView {
     this.root.rotation.x = (-Math.PI / 2) * d;
     this.root.position.y = 0.2 * d;
 
-    // Anim_Blender: trộn sang trạng thái mới theo BLEND_TIME, bám tư thế đích, giới hạn 15°/khung (4.1, 4.2).
-    this.blender.setState(this.animState(a, run, air > 0));
-    if (this.snapNext) {
-      this.snapNext = false;
-      this.blender.snap(T);
-    } else this.blender.step(T, dt, rate);
-    const C = this.cur;
-    this.applyPose(C);
-
-    // LOD tier (4.25): quyết định tầng motion nào chạy.
+    // LOD tier (4.25): quyết định tầng motion nào chạy. Cần trước Anim_Blender để Foot_IK trộn mượt.
     const tier = MOTION_TIERS[this.lod];
 
-    // Foot_IK (4.21): hạ hông khi đứng trên dốc; chỉ áp ở LOD 'full', không chạy, không đánh.
+    // Foot_IK (4.21): hạ hông và điều chỉnh chân khi đứng trên dốc; chỉ áp ở LOD 'full', không chạy, không đánh.
     if (tier.footIk && a.grounded && !a.flying && !a.dead && run < 0.05 && this.attackE < 0) {
       const hf = getHeightfield();
       const p = this.root.position;
@@ -2578,13 +2580,30 @@ export class CharacterModel implements CharacterView {
           thigh,
           shin,
           forwardYaw: yaw,
-          phase: 0.25, // đứng yên ưu tiên chân trái, không quan trọng
+          phase: 0.25,
         });
-        // Chỉ áp pelvisDrop (bob âm), đảm bảo không vượt tolerance qua cộng dồn bob.
         const drop = Math.min(FOOT_IK.maxPelvisDrop, res.pelvisDrop);
-        if (drop > FOOT_IK.tolerance) this.body.position.y -= drop * 0.5;
+        // Áp pelvisDrop vào bob (sẽ trộn qua AnimBlender), và góc chân vào legLX/kneeL.
+        T.bob -= drop;
+        if (res.left) {
+          T.legLX = res.left.hipX;
+          T.kneeL = res.left.kneeX;
+        }
+        if (res.right) {
+          T.legRX = res.right.hipX;
+          T.kneeR = res.right.kneeX;
+        }
       }
     }
+
+    // Anim_Blender: trộn sang trạng thái mới theo BLEND_TIME, bám tư thế đích, giới hạn 15°/khung (4.1, 4.2).
+    this.blender.setState(this.animState(a, run, air > 0));
+    if (this.snapNext) {
+      this.snapNext = false;
+      this.blender.snap(T);
+    } else this.blender.step(T, dt, rate);
+    const C = this.cur;
+    this.applyPose(C);
 
     // Look_At + Torso (4.17, 4.20): chỉ áp ở LOD 'full', không đổi root.rotation.y.
     if (tier.lookAt && this.lookCands && !a.dead) {
@@ -2600,7 +2619,12 @@ export class CharacterModel implements CharacterView {
       const targetBodyYaw = pick
         ? Math.atan2(pick.x - this.lookCands.self.x, pick.z - this.lookCands.self.z)
         : this.root.rotation.y;
-      const tw = torsoTwist(this.root.rotation.y, targetBodyYaw, this.torsoState, dt);
+      const tw = torsoTwist(
+        this.root.rotation.y,
+        this.attackE >= 0 ? this.root.rotation.y : targetBodyYaw,
+        this.torsoState,
+        dt,
+      );
       this.torsoState = tw.next;
       this.chest.rotation.y += tw.chest;
       this.hips.rotation.y = tw.hip;
@@ -2627,8 +2651,8 @@ export class CharacterModel implements CharacterView {
       THREE.MathUtils.clamp(w.strength * (this.sheltered ? SHELTER_WIND : 1), 0, 1) *
       gust(time, this.windPhase);
     // Mức đầy đủ: mô phỏng gió, quán tính và chống xuyên; mức giản lược: chỉ dao động sin (2.15, 15.6).
-    if (this.lod === "full") this.updateCloth(dt, a, time, flow, f, w, strength);
-    else this.swayCloth(time, flow, strength);
+    if (tier.clothSim === "full") this.updateCloth(dt, a, time, flow, f, w, strength);
+    else if (tier.clothSim === "sway") this.swayCloth(time, flow, strength);
     this.updateFloaters(time, dt);
     if (this.ringSprite) this.ringSprite.scale.setScalar(0.085 * (1 + 0.18 * Math.sin(time * 3.1)));
 
