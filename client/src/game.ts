@@ -53,6 +53,7 @@ import { canInvite } from '../../shared/guild';
 import { CHAT_HELP, PartyFrame, RequestPrompts, TradeWindow, parseChat } from './ui/socialUi';
 import { SettingsWindow, getOthersFx, isShakeOn } from './ui/settingsUi';
 import { HitFeedback, planHitFeedback } from './fx/hitFeedback';
+import { TelegraphRenderer } from './fx/telegraphRenderer';
 import { GameWindow, hideTooltip } from './ui/window';
 import type { Hud } from './ui/hud';
 import { Environment, type GfxQuality } from './world/environment';
@@ -114,6 +115,7 @@ export class Game {
   private hf: Heightfield;
   private fx: FxManager;
   private skillFx: SkillFxPlayer;
+  private telegraphs: TelegraphRenderer;
   private floats: FloatingText;
   private combatUi: CombatUi;
   private raycaster = new THREE.Raycaster();
@@ -229,6 +231,12 @@ export class Game {
       othersFx: () => getOthersFx(),
       partyHas: (id) => this.partyIds.has(id),
     });
+    this.telegraphs = new TelegraphRenderer(
+      this.scene,
+      this.hf,
+      () => this.conn.serverNow(),
+      (id) => this.viewOf(id),
+    );
     this.floats = new FloatingText(uiRoot);
 
     this.selectRing = new THREE.Mesh(
@@ -385,7 +393,8 @@ export class Game {
     this.running = true;
     this.lastFrame = performance.now();
     requestAnimationFrame(this.frame);
-    this.pingTimer = window.setInterval(() => this.conn.send({ t: 'ping', c: performance.now() }), 1000);
+    this.conn.send({ t: 'ping', c: Date.now() });
+    this.pingTimer = window.setInterval(() => this.conn.send({ t: 'ping', c: Date.now() }), 1000);
     audio.setMusic(true);
   }
 
@@ -409,7 +418,7 @@ export class Game {
 
   private bindNetwork(): void {
     this.listen('snap', (m) => this.onSnap(m));
-    this.listen('pong', (m) => (this.ping = performance.now() - m.c));
+    this.listen('pong', (m) => (this.ping = Date.now() - m.c));
     this.listen('pjoin', (m) => {
       this.roster.set(m.player.id, m.player);
       this.hud.setOnline(this.roster.size);
@@ -588,6 +597,7 @@ export class Game {
     this.pendingImpacts = [];
     this.hitFx.reset();
     this.skillFx.dispose();
+    this.telegraphs.dispose();
     this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
     hideTooltip();
@@ -752,6 +762,7 @@ export class Game {
         const v = this.viewOf(ev.s);
         if (!v) return;
         const tv = ev.d !== null ? this.viewOf(ev.d) : undefined;
+        if (ev.sk === 'mon_special') this.telegraphs.cancel(ev.s, 0.08);
         this.skillFx.onUse(ev);
         if (ev.s === this.selfId && tv && ev.d !== this.selfId) this.faceTowards(tv.root.position);
         return;
@@ -791,6 +802,12 @@ export class Game {
         this.skillFx.onCast(ev);
         return;
       }
+      case 'tg':
+        this.telegraphs.show(ev);
+        return;
+      case 'tgx':
+        this.telegraphs.cancel(ev.s);
+        return;
     }
   }
 
@@ -1225,6 +1242,7 @@ export class Game {
     this.renderEntities(dt, now);
     this.renderTarget();
     this.flushImpacts(performance.now());
+    this.telegraphs.update();
     this.skillFx.update();
     this.fx.update(dt);
     this.floats.update(dt, this.camera, window.innerWidth, window.innerHeight);

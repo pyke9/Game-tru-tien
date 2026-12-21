@@ -250,6 +250,10 @@ export class MonsterView implements UnitView {
     this.model.playAttack();
   }
 
+  charge(duration: number): void {
+    this.model.charge(duration);
+  }
+
   attackTiming(): AttackState {
     return this.model.attackTiming();
   }

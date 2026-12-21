@@ -12,6 +12,7 @@ export class Connection {
   private closeHandlers = new Set<(reason: string) => void>();
   bytesIn = 0;
   bytesOut = 0;
+  private clockOffsets: number[] = [];
 
   constructor(readonly url: string) {}
 
@@ -41,6 +42,7 @@ export class Connection {
           log.warn('Tin nhắn hỏng từ server');
           return;
         }
+        if (msg.t === 'pong') this.recordClockSample(msg.c, msg.ms, Date.now());
         const set = this.handlers.get(msg.t);
         if (set) for (const h of set) h(msg);
       };
@@ -89,6 +91,20 @@ export class Connection {
     const data = JSON.stringify(msg);
     this.bytesOut += data.length;
     this.ws.send(data);
+  }
+
+  /** Thời gian server ước lượng (ms Unix), offset là trung vị tối đa 5 mẫu ping có bù nửa RTT. */
+  serverNow(): number {
+    if (this.clockOffsets.length === 0) return Date.now();
+    const sorted = [...this.clockOffsets].sort((a, b) => a - b);
+    return Date.now() + sorted[Math.floor(sorted.length / 2)];
+  }
+
+  private recordClockSample(clientSentMs: number, serverMs: number, receivedMs: number): void {
+    if (!(Number.isFinite(clientSentMs) && Number.isFinite(serverMs))) return;
+    const midpoint = clientSentMs + Math.max(0, receivedMs - clientSentMs) * 0.5;
+    this.clockOffsets.push(serverMs - midpoint);
+    if (this.clockOffsets.length > 5) this.clockOffsets.shift();
   }
 
   close(): void {

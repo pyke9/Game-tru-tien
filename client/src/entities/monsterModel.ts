@@ -139,6 +139,8 @@ export class MonsterModel implements MonsterModelApi {
   /** Thời gian đã chạy của đòn (giây, thời gian model); âm = không đánh. */
   private attackE = -1;
   private attackScale = 1;
+  private chargeLeft = 0;
+  private chargeDuration = 1;
   private hitT = 0;
   private deadBlend = 0;
   private flashing = false;
@@ -555,8 +557,15 @@ export class MonsterModel implements MonsterModelApi {
 
   /** Đòn cận chiến: lấy đà → ra đòn → thu đòn theo `ATTACK_PHASES.monster` (4.3, 4.13). */
   playAttack(): void {
+    this.chargeLeft = 0;
     this.attackE = 0;
     this.attackScale = 1;
+  }
+
+  charge(duration: number): void {
+    this.attackE = -1;
+    this.chargeDuration = Math.max(0.01, duration);
+    this.chargeLeft = Math.max(0, duration);
   }
 
   attackTiming(): { elapsed: number; phases: Readonly<AttackPhases> } | null {
@@ -611,6 +620,13 @@ export class MonsterModel implements MonsterModelApi {
     const ph = this.phase;
     let wind = 0;
     let strike = 0;
+    let charge = 0;
+    if (this.chargeLeft > 0) {
+      this.chargeLeft = Math.max(0, this.chargeLeft - dt);
+      charge = 1 - this.chargeLeft / this.chargeDuration;
+      // Tư thế gom lực đi qua `wind`; dip/glow được cộng sau pose theo hình ở cuối update.
+      wind = 0.45 + charge * 0.55;
+    }
     if (this.attackE >= 0) {
       const aph = ATTACK_PHASES.monster;
       this.attackE = advanceAttack(this.attackE, dt, aph, this.attackScale);
@@ -695,6 +711,11 @@ export class MonsterModel implements MonsterModelApi {
       this.forearms.forEach((f) => (f.rotation.x = -0.25 - wind * 0.6 - strike * 0.6));
       this.head.rotation.y = Math.sin(time * 0.3) * 0.2;
       this.glows[0].emissiveIntensity = 2.6 * (1 - d) * (0.8 + Math.sin(time * 3) * 0.25 + strike * 1.5);
+    }
+    if (charge > 0) {
+      this.body.position.y -= Math.sin(charge * Math.PI) * 0.08;
+      this.head.rotation.x -= charge * 0.18;
+      for (const g of this.glows) g.emissiveIntensity *= 1 + charge * 1.4;
     }
   }
 

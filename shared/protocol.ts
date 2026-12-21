@@ -170,6 +170,8 @@ export type CombatEvent =
   /** Bắt đầu vận công; `x/z` là tâm hiệu ứng (mục tiêu vùng hoặc vị trí người thi triển). */
   | { k: 'cast'; s: number; sk: string; end: number; x: number; z: number }
   | { k: 'int'; s: number }
+  | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
+  | { k: 'tgx'; s: number }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
   | { k: 'die'; d: number; s: number | null };
 
@@ -242,7 +244,7 @@ export type ServerMessage =
   | { t: 'trade_req'; fromId: number; from: string }
   /** Trạng thái giao dịch; null kèm lý do khi kết thúc. */
   | { t: 'trade'; v: TradeView | null; reason?: string }
-  | { t: 'pong'; c: number; tick: number };
+  | { t: 'pong'; c: number; tick: number; ms: number };
 
 /** Tên nhân vật: 2–16 ký tự chữ (có dấu), số, khoảng trắng hoặc gạch dưới. */
 export const NAME_PATTERN = /^[\p{L}\p{N}_ ]{2,16}$/u;

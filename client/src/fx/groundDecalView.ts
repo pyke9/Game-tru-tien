@@ -42,10 +42,9 @@ export function createGroundDecal(
     uWidth: { value: shape.kind === 'line' ? Math.max(0.01, shape.width) : 1 },
     uLength: { value: shape.kind === 'line' ? Math.max(0.01, shape.len) : shape.r },
     uRadius: {
-      value: Math.max(
-        0.1,
-        Math.hypot(data.bounds.max.x - data.bounds.min.x, data.bounds.max.y - data.bounds.min.y) * 0.5,
-      ),
+      value: shape.kind === 'line'
+        ? Math.max(0.1, Math.hypot(shape.len, shape.width) * 0.5)
+        : Math.max(0.1, shape.r),
     },
   };
   const material = new THREE.ShaderMaterial({
@@ -109,7 +108,8 @@ export function createGroundDecal(
     update(nowMs) {
       if (disposed) return;
       uniforms.uFill.value = decalFill(nowMs, startMs, impactMs);
-      if (fadeStart >= 0) {
+      if (fadeStart >= 0 || Number.isNaN(fadeStart)) {
+        if (!Number.isFinite(fadeStart)) fadeStart = nowMs;
         const t = fadeDur > 0 ? Math.min(1, (nowMs - fadeStart) / (fadeDur * 1000)) : 1;
         uniforms.uAlpha.value = 1 - t;
         if (t >= 1) api.dispose();
@@ -119,7 +119,8 @@ export function createGroundDecal(
       if (disposed) return;
       if (!(fade > 0)) api.dispose();
       else {
-        fadeStart = performance.now();
+        // Lấy clock từ lần update kế tiếp để tương thích cả performance clock và server epoch clock.
+        fadeStart = Number.NaN;
         fadeDur = fade;
       }
     },

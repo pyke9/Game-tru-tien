@@ -1,4 +1,5 @@
 import type { DamageType } from '../combat';
+import type { TgShape } from '../telegraph';
 
 /** Quái vật và vùng xuất hiện. Chỉ số tính từ cấp nhân hệ số, để cân bằng bằng cách chỉnh hệ số. */
 
@@ -9,6 +10,10 @@ export interface MonsterSpecial {
   cooldown: number;
   radius: number;
   coef: number;
+  shape?: TgShape;
+  angle?: number;
+  width?: number;
+  windup?: number;
 }
 
 export interface MonsterDef {

@@ -9,6 +9,7 @@ import {
 } from '../shared/combat';
 import { basicAttack, getSkill, type SkillDef } from '../shared/data/skills';
 import type { CombatEvent } from '../shared/protocol';
+import { inTelegraph, telegraphWindup, type TelegraphDef } from '../shared/telegraph';
 import type { Monster } from './monsters';
 import type { PlayerSession } from './player';
 import {
@@ -528,12 +529,54 @@ export class CombatSystem {
 
   monsterSpecial(m: Monster): void {
     const sp = m.def.special;
-    if (!sp) return;
+    if (!sp || m.pendingSpecial) return;
+    const windup = telegraphWindup(m.def);
+    const shape = sp.shape ?? 'circle';
+    const atTick = this.tick + secToTicks(windup);
+    const cx = m.x;
+    const cz = m.z;
+    const yaw = m.yaw();
+    m.pendingSpecial = { atTick, cx, cz, yaw };
+    this.emit(
+      {
+        k: 'tg',
+        s: m.id,
+        sk: 'mon_special',
+        x: cx,
+        z: cz,
+        yaw,
+        sh: shape,
+        r: sp.radius,
+        ...(sp.angle !== undefined ? { a: sp.angle } : {}),
+        ...(sp.width !== undefined ? { w: sp.width } : {}),
+        at: Date.now() + windup * 1000,
+      },
+      m.pos(),
+    );
+  }
+
+  resolveMonsterSpecial(m: Monster): void {
+    const sp = m.def.special;
+    const pending = m.pendingSpecial;
+    if (!sp || !pending) return;
+    m.pendingSpecial = null;
     this.emit({ k: 'use', s: m.id, sk: 'mon_special', d: null }, m.pos());
-    for (const u of this.world.unitsNear(m.pos(), sp.radius + 1)) {
-      if (u.alive && u.kind === 'player' && dist3(u.pos(), m.pos()) <= sp.radius + u.bodyRadius) {
+    const tg: TelegraphDef = {
+      shape: sp.shape ?? 'circle',
+      r: sp.radius,
+      angle: sp.angle,
+      width: sp.width,
+    };
+    for (const u of this.world.unitsNear({ x: pending.cx, y: m.y, z: pending.cz }, sp.radius + 3)) {
+      if (u.alive && u.kind === 'player' && inTelegraph(tg, pending.cx, pending.cz, pending.yaw, u.pos().x, u.pos().z, u.bodyRadius)) {
         this.strike(m, u, sp.coef, m.def.damageType);
       }
     }
+  }
+
+  cancelMonsterSpecial(m: Monster): void {
+    if (!m.pendingSpecial) return;
+    m.pendingSpecial = null;
+    this.emit({ k: 'tgx', s: m.id }, m.pos());
   }
 }

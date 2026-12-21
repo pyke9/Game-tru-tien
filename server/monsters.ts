@@ -10,6 +10,13 @@ import { dist2, dist3, hasStatus, inSafeZone, isHostile, secToTicks, type Status
 
 type AiState = 'idle' | 'chase' | 'return';
 
+export interface PendingSpecial {
+  atTick: number;
+  cx: number;
+  cz: number;
+  yaw: number;
+}
+
 /** Quái vật: một đơn vị chiến đấu có AI đơn giản (đi lang thang, đuổi, đánh, bỏ cuộc quay về). */
 export class Monster implements Unit {
   readonly kind = 'monster' as const;
@@ -34,6 +41,7 @@ export class Monster implements Unit {
   threat = new Map<number, number>();
   attackReadyTick = 0;
   specialReadyTick = 0;
+  pendingSpecial: PendingSpecial | null = null;
   wander: { x: number; z: number } | null = null;
   nextWanderTick = 0;
   diedTick = 0;
@@ -184,6 +192,22 @@ export class MonsterManager {
   update(): void {
     const tick = this.world.tick;
     for (const m of [...this.monsters.values()]) {
+      if (m.pendingSpecial) {
+        if (!m.alive || hasStatus(m, 'stun')) {
+          this.combat.cancelMonsterSpecial(m);
+          if (!m.alive) {
+            this.updateDead(m, tick);
+            continue;
+          }
+        } else if (tick >= m.pendingSpecial.atTick) {
+          this.combat.resolveMonsterSpecial(m);
+          continue;
+        } else {
+          // Quái đứng yên và không đánh thường trong thời gian báo trước.
+          m.moving = false;
+          continue;
+        }
+      }
       if (!m.alive) {
         this.updateDead(m, tick);
         continue;
@@ -301,6 +325,7 @@ export class MonsterManager {
 
     if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius) {
       m.specialReadyTick = tick + secToTicks(m.def.special.cooldown);
+      m.face(tp);
       this.combat.monsterSpecial(m);
       return;
     }
@@ -334,6 +359,7 @@ export class MonsterManager {
   }
 
   onKilled(m: Monster): void {
+    if (m.pendingSpecial) this.combat.cancelMonsterSpecial(m);
     m.diedTick = this.world.tick;
     m.threat.clear();
     m.state = 'idle';

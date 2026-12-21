@@ -77,6 +77,8 @@ export interface MonsterView extends HitReceiver {
   readonly height: number;
   update(dt: number, speed: number, dead: boolean, time: number): void;
   playAttack(): void;
+  /** Telegraph: phát tư thế tụ lực trong số giây còn lại; 0 để hủy. */
+  charge(duration: number): void;
   attackTiming(): AttackState;
   dispose(): void;
 }

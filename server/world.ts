@@ -459,7 +459,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       case 'destroy':
         return this.items.destroy(s, msg.slot);
       case 'ping':
-        if (typeof msg.c === 'number') send(s.ws, { t: 'pong', c: msg.c, tick: this.tick });
+        if (typeof msg.c === 'number') send(s.ws, { t: 'pong', c: msg.c, tick: this.tick, ms: Date.now() });
         return;
       case 'dev':
         if (typeof msg.cmd === 'string') this.handleDev(s, msg.cmd);

@@ -424,15 +424,15 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - File `tests/staticImports.test.ts`
     - _Requirements: 18.27_
 
-- [ ] 10. Telegraph cho chiêu đặc biệt của quái
-  - [ ] 10.1 Viết `shared/telegraph.ts`
+- [x] 10. Telegraph cho chiêu đặc biệt của quái
+  - [x] 10.1 Viết `shared/telegraph.ts`
     - `TgShape`, `TelegraphDef`, `TG_WINDUP`, `telegraphWindup`, `inTelegraph`; `MonsterDef.special` thêm `shape?`, `angle?`, `width?`, `windup?` (mặc định tròn theo `radius`)
     - _Requirements: 18.12_
   - [ ]* 10.2 Viết property test cho hình học Telegraph
     - **Property 78: Hình học Telegraph và tính trúng lúc nổ**
     - **Validates: Requirements 18.12**
     - File `tests/telegraph.test.ts` (phần hình học; phần nổ trên server kiểm thêm ở task 10.5)
-  - [ ] 10.3 Tách `monsterSpecial` thành báo trước và nổ
+  - [x] 10.3 Tách `monsterSpecial` thành báo trước và nổ
     - `server/combat.ts`: đặt `m.pendingSpecial`, phát `tg` (`at` theo Server_Time ms); tới `atTick` gọi `strike` cho Player thỏa `inTelegraph` tại vị trí lúc nổ rồi phát `use`
     - `World.step`: quái có `pendingSpecial` không di chuyển, không đánh thường; chết hoặc bị `stun` thì xóa và phát `tgx`
     - `shared/protocol.ts`: `CombatEvent` `tg`, `tgx`
@@ -446,12 +446,12 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - Player đứng trong vùng lúc nổ nhận sát thương, chạy ra trước khi nổ thì không; quái đứng yên suốt báo trước; quái chết giữa chừng phát `tgx`
     - File `tests/telegraphNet.test.ts`
     - _Requirements: 18.12, 18.13, 18.14_
-  - [ ] 10.6 Đồng bộ đồng hồ và vẽ Telegraph ở client
+  - [x] 10.6 Đồng bộ đồng hồ và vẽ Telegraph ở client
     - `pong` thêm `ms`; `net.ts` giữ `offset` trung vị 5 lần ping, xuất `serverNow()`
     - Nhận `tg`: Ground_Decal đúng hình, `decalFill(serverNow(), recvServerMs, at)`; `MonsterModel` phát clip `charge` dài phần còn lại; `tgx` xóa decal
     - _Requirements: 18.15, 5.3_
 
-- [ ] 11. Checkpoint - Ensure all tests pass
+- [x] 11. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 12. Debug_Panel, Showroom và chuyển chất lượng cho phần nhân vật
