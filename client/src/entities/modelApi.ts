@@ -49,6 +49,10 @@ export interface CharacterView extends HitReceiver {
   snapPose(): void;
   /** Ứng viên Look_At (4.17): mỗi khung game truyền từ context; null = không nhìn ai. */
   setLookCandidates(c: import('./motion/lookAt').LookCandidates | null): void;
+  /** Công cụ Showroom yêu cầu phát fidget ở lần cập nhật idle kế tiếp. */
+  triggerFidget(): void;
+  /** Height sampler riêng cho Showroom/Foot_IK; null dùng Heightfield thế giới. */
+  setGroundHeight(fn: ((x: number, z: number) => number) | null): void;
   setAppearance(ap: Appearance): void;
   setGear(v: GearVis): void;
   /** Mốc Enhance_Glow theo cấp cường hóa vũ khí (Yêu cầu 3); `setGear` tự gọi với `GearVis.e`. */

@@ -41,6 +41,11 @@ export class RefCache<K, V extends Disposable> {
   get size(): number {
     return this.entries.size;
   }
+
+  /** Snapshot read-only các giá trị đang sống, dùng cho Debug Panel. */
+  values(): readonly V[] {
+    return [...this.entries.values()].map((entry) => entry.value);
+  }
 }
 
 /**

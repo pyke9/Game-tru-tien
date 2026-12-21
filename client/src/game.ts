@@ -30,6 +30,7 @@ import type { GearVis } from './entities/modelApi';
 import { gearFallbackItems } from './entities/gear';
 import { NpcView } from './entities/npcView';
 import { LOD_INTERVAL, assignLod } from './entities/lod';
+import type { Lod } from './entities/lod';
 import { buildQueue } from './entities/buildQueue';
 import { updateSceneWind } from './entities/windState';
 import { setGlowQuality } from './entities/enhanceGlow';
@@ -43,6 +44,8 @@ import { createLogger } from './log';
 import type { Connection } from './net';
 import { CombatUi, type TargetInfo } from './ui/combatUi';
 import type { DebugPanel } from './ui/debug';
+import { estimateTextureMemory } from './ui/debugMetrics';
+import { textureCache } from './entities/characterTextures';
 import { FloatingText } from './ui/floatingText';
 import { BagWindow, CharacterWindow, ShopWindow, initialUiState, type UiActions, type UiState } from './ui/inventoryUi';
 import { NpcDialog, QuestLogWindow, QuestTracker, npcMarker } from './ui/questUi';
@@ -178,8 +181,10 @@ export class Game {
   private time = 0;
   private ping = 0;
   private fps = 0;
+  private frameMs = 0;
   private frameCount = 0;
   private fpsTimer = 0;
+  private lodCounts: Record<Lod, number> = { full: 1, reduced: 0, proxy: 0, hidden: 0 };
   /** 'hit' chờ hiển thị tới khung trúng của đòn (`scheduleImpact`, tối đa 150 ms), mốc `performance.now()`. */
   private pendingImpacts: { at: number; ev: HitEvent }[] = [];
   /** Dừng hình, rung camera, đẩy thân trên khi trúng đòn (Yêu cầu 4.6 đến 4.10). */
@@ -204,6 +209,7 @@ export class Game {
     const container = document.getElementById('game')!;
     // Khử răng cưa do PostFx lo (MSAA trên render target), canvas không cần antialias.
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
@@ -216,11 +222,11 @@ export class Game {
     this.orbit = new OrbitCamera(this.camera, this.hf);
     this.env = new Environment(this.scene, this.hf);
     this.post = new PostFx(this.renderer, this.scene, this.camera);
-    this.nearShadow = new NearShadow(this.scene);
+    this.nearShadow = new NearShadow(this.scene, this.renderer);
     this.applyQuality(loadQuality());
     this.input = new Input(this.renderer.domElement);
     this.fx = new FxManager(this.scene);
-    this.fx.particleScale = this.quality === 'high' ? 1 : 0.45;
+    this.fx.setQuality(this.quality);
     this.skillFx = new SkillFxPlayer({
       scene: this.scene,
       hf: this.hf,
@@ -1253,10 +1259,10 @@ export class Game {
     this.combatUi.updateDeath(this.me, tick);
     this.combatUi.updatePotions(this.potionCounts(), this.me, tick);
     this.updateNpcs(dt);
-    this.updateStats(dt, now);
     this.env.update(this.time, this.camera.position, this.selfAvatar.root.position);
     buildQueue.run();
     this.post.render();
+    this.updateStats(dt, now);
   };
 
   /** Gán mức chi tiết cho người chơi khác theo khoảng cách tới camera (Yêu cầu 15.5); nhân vật mình luôn `full`. */
@@ -1272,6 +1278,8 @@ export class Game {
       dists.push(e.view.root.position.distanceTo(this.camera.position));
     }
     const lv = assignLod(dists, this.quality);
+    this.lodCounts = { full: 1, reduced: 0, proxy: 0, hidden: 0 };
+    for (const lod of lv) this.lodCounts[lod]++;
     for (let i = 0; i < avatars.length; i++) avatars[i].setLod(lv[i]);
     this.selfAvatar.setLod('full');
 
@@ -1289,19 +1297,23 @@ export class Game {
       shaded.push(a.root.position.distanceTo(playerPos) < SUN_SHADOW_RADIUS);
     }
     // nearShadowSet dùng cho pass bóng gần (Cao); hiện chỉ giữ API (xem TODO trong nearShadow.ts).
-    void nearShadowSet(camDists, this.quality);
-    this.nearShadow.update(feet, shaded);
+    const near = nearShadowSet(camDists, this.quality);
+    const casters: THREE.Object3D[] = [];
+    if (near[0]) casters.push(this.selfAvatar.root);
+    for (let i = 0; i < avatars.length; i++) if (near[i + 1]) casters.push(avatars[i].root);
+    this.nearShadow.update(feet, shaded, casters);
   }
 
   private applyQuality(q: GfxQuality): void {
     this.quality = q;
+    this.lodTimer = 0;
     this.env.setQuality(q);
     this.post.setQuality(q);
     setGlowQuality(q);
     this.renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (this.nearShadow) this.nearShadow.setQuality(q);
     // fx có thể chưa tạo khi gọi lần đầu trong constructor
-    if (this.fx) this.fx.particleScale = q === 'high' ? 1 : 0.45;
+    if (this.fx) this.fx.setQuality(q);
   }
 
   private updateNpcs(dt: number): void {
@@ -1459,6 +1471,7 @@ export class Game {
   }
 
   private updateStats(dt: number, now: number): void {
+    this.frameMs = dt * 1000;
     this.frameCount++;
     this.fpsTimer += dt;
     if (this.fpsTimer >= 0.5) {
@@ -1478,11 +1491,16 @@ export class Game {
     this.hud.setCoords(s.x, s.y, s.z);
     if (!this.debug.visible) return;
     const info = this.renderer.info.render;
+    const memory = this.renderer.info.memory;
+    const textureEstimate = estimateTextureMemory(this.scene, memory.textures, textureCache.values());
+    const textureMb = textureEstimate.bytes / (1024 * 1024);
     let monsters = 0;
     for (const e of this.entities.values()) if (e.view.kind === 'monster') monsters++;
     this.debug.update({
       'FPS': this.fps.toFixed(0),
+      'Frame': `${this.frameMs.toFixed(2)} ms`,
       'Ping': `${this.ping.toFixed(0)} ms`,
+      'Chất lượng': this.quality === 'high' ? 'Cao' : 'Thấp',
       'Tick server': String(this.serverTick),
       'Vị trí': `${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}`,
       'Trạng thái': this.me?.dead ? 'Trọng thương' : s.flying ? 'Ngự kiếm' : s.grounded ? 'Trên mặt đất' : 'Trên không',
@@ -1491,8 +1509,17 @@ export class Game {
       'Người chơi / quái gần': `${this.roster.size} / ${monsters}`,
       'Mục tiêu': this.targetId === null ? '—' : String(this.targetId),
       'Hiệu ứng đang chạy': `${this.fx.count} (hạt: ${this.fx.particles})`,
+      'Hạt kỹ năng': `${this.fx.particles} / ${this.quality === 'high' ? 6000 : 2500}`,
+      'Đèn kỹ năng': `${this.fx.dynamicLights} / ${this.quality === 'high' ? 4 : 0}`,
+      'Giọng kỹ năng': `${audio.voiceCount} / 24`,
+      'LOD full/reduced': `${this.lodCounts.full} / ${this.lodCounts.reduced}`,
+      'LOD proxy/hidden': `${this.lodCounts.proxy} / ${this.lodCounts.hidden}`,
       'Draw calls': String(info.calls),
       'Tam giác': info.triangles.toLocaleString('vi-VN'),
+      'Geometry / Texture': `${memory.geometries} / ${memory.textures}`,
+      'Texture ước tính': `${textureMb.toFixed(1)} MB (${textureEstimate.known}/${textureEstimate.total} biết cỡ)`,
+      'Near Shadow GPU': this.nearShadow.gpuStatus,
+      'Blob shadow': String(this.nearShadow.blobCount),
       'Băng thông': `↓ ${(lb.inRate / 1024).toFixed(1)} KB/s  ↑ ${(lb.outRate / 1024).toFixed(1)} KB/s`,
     });
   }

@@ -454,18 +454,18 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
 - [x] 11. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 12. Debug_Panel, Showroom và chuyển chất lượng cho phần nhân vật
-  - [ ] 12.1 Mở rộng Debug_Panel
+- [x] 12. Debug_Panel, Showroom và chuyển chất lượng cho phần nhân vật
+  - [x] 12.1 Mở rộng Debug_Panel
     - `client/src/ui/debug.ts`: draw call, tam giác, số hình học, số texture, bộ nhớ texture ước tính (tổng `w × h × 4 × 1,33` qua `RefCache` và texture địa hình), số nhân vật theo LOD, số hạt kỹ năng, đèn động, giọng âm thanh, thời gian GPU của Near_Shadow qua `EXT_disjoint_timer_query_webgl2`
     - _Requirements: 15.10, 1.22, 18.24_
-  - [ ] 12.2 Thêm bảng Showroom cho nhân vật
+  - [x] 12.2 Thêm bảng Showroom cho nhân vật
     - Ngoại hình (mọi tham số, ngẫu nhiên, chuỗi `encodeAppearance`), Trang bị (món mỗi ô theo phái, bậc, món hiếm; cường hóa +0 đến +10), Hoạt cảnh (mọi `AnimState`, đòn theo vũ khí, Hit_Feedback, tốc độ 0,25), Chuyển động (chờ, fidget, thủ thế, Expression, Look_At theo điểm kéo, bậc thang thử Foot_IK, ngự kiếm, sức gió)
     - _Requirements: 17.1, 17.2, 17.3, 17.7_
-  - [ ] 12.3 Thêm bảng Showroom "Kỹ năng" và Benchmark_Scene bản đầu
+  - [x] 12.3 Thêm bảng Showroom "Kỹ năng" và Benchmark_Scene bản đầu
     - Chọn phái và kỹ năng, phát cả chuỗi hoặc từng Fx_Phase, tốc độ 1/0,25/0,1, Skill_Level 1 đến 10, `ImpactKind`, Telegraph, nút "20 người" với số hạt
     - Benchmark_Scene 60 giây: 50 nhân vật `randomAppearance` với `mulberry32(1)`, trang bị bậc cao nhất hiện có +10, 20 người tung kỹ năng vùng mỗi 1,5 giây; in FPS trung bình, 1% thấp nhất, draw call và tam giác lớn nhất ra màn hình và `console.table` (mưa, đêm, thác thêm ở task 21)
     - _Requirements: 18.29, 18.30, 15.11_
-  - [ ] 12.4 Áp giới hạn khi đổi Gfx_Quality
+  - [x] 12.4 Áp giới hạn khi đổi Gfx_Quality
     - `Game.setQuality` cập nhật `NearShadow`, `FX_BUDGET`, `glowParams`, `LOD_LIMITS` trong 1 giây, không tải lại trang
     - _Requirements: 15.9, 3.7, 18.25_
 

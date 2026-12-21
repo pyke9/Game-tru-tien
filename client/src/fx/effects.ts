@@ -296,6 +296,17 @@ class ParticlePool {
     return this.n;
   }
 
+  /** Cắt bể về số hạt yêu cầu; dùng khi đổi quality, không cấp phát lại buffer GPU. */
+  trim(count: number): void {
+    this.n = Math.max(0, Math.min(this.n, Math.floor(count)));
+    this.geo.setDrawRange(0, this.n);
+  }
+
+  clear(): void {
+    this.n = 0;
+    this.geo.setDrawRange(0, 0);
+  }
+
   emit(o: EmitOpts): void {
     const c = new THREE.Color(o.color);
     const speed = o.speed ?? 3;
@@ -383,7 +394,8 @@ export class FxManager {
   particleScale = 1;
 
   constructor(private scene: THREE.Scene) {
-    this.glow = new ParticlePool(4000, THREE.AdditiveBlending);
+    // Tổng sức chứa khớp FX_BUDGET.high.total = 6000.
+    this.glow = new ParticlePool(4800, THREE.AdditiveBlending);
     this.smoke = new ParticlePool(1200, THREE.NormalBlending);
     scene.add(this.glow.points, this.smoke.points);
   }
@@ -438,6 +450,36 @@ export class FxManager {
 
   get particles(): number {
     return this.glow.count + this.smoke.count;
+  }
+
+  /** Đèn động do skill FX sở hữu. Builder hiện chưa tạo light nên giá trị đo thực là 0. */
+  get dynamicLights(): number {
+    return 0;
+  }
+
+  /** Dọn mọi effect/hạt đang sống, dùng khi reset Showroom/Benchmark. */
+  clear(): void {
+    for (const effect of this.list) {
+      this.scene.remove(effect.obj);
+      dispose(effect.obj);
+      effect.onEnd?.();
+    }
+    this.list = [];
+    this.glow.clear();
+    this.smoke.clear();
+  }
+
+  /** Áp quality ngay cho emission mới và cắt hạt sống về ngân sách trong tối đa một frame. */
+  setQuality(q: 'high' | 'low'): void {
+    this.particleScale = q === 'high' ? 1 : 0.45;
+    const cap = q === 'high' ? 6000 : 2500;
+    const excess = this.particles - cap;
+    if (excess <= 0) return;
+    // Cắt smoke trước, rồi glow; `ParticlePool.trim` giữ các hạt đầu đang sống.
+    const smokeCut = Math.min(excess, this.smoke.count);
+    this.smoke.trim(this.smoke.count - smokeCut);
+    const left = excess - smokeCut;
+    if (left > 0) this.glow.trim(this.glow.count - left);
   }
 
   private sparks(o: EmitOpts): void {

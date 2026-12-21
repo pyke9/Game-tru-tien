@@ -49,8 +49,16 @@ export class DebugPanel {
   }
 
   update(rows: Record<string, string>): void {
-    this.table.innerHTML = Object.entries(rows)
-      .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
-      .join('');
+    this.table.replaceChildren(
+      ...Object.entries(rows).map(([key, value]) => {
+        const row = document.createElement('tr');
+        const k = document.createElement('td');
+        const v = document.createElement('td');
+        k.textContent = key;
+        v.textContent = value;
+        row.append(k, v);
+        return row;
+      }),
+    );
   }
 }

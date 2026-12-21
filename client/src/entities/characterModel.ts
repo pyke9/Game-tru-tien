@@ -516,6 +516,7 @@ export class CharacterModel implements CharacterView {
   private lookHeadYaw = 0;
   private lookHeadPitch = 0;
   private torsoState: TorsoState = createTorsoState();
+  private groundHeight: ((x: number, z: number) => number) | null = null;
   /** Texture và hình học dùng chung lấy từ RefCache; dispose() trả lại thay vì giải phóng thẳng. */
   private assets = new AssetLease();
   /** Mức chi tiết đang hiển thị và mức được yêu cầu (khác nhau khi khối proxy còn chờ dựng trong BuildQueue). */
@@ -2437,15 +2438,14 @@ export class CharacterModel implements CharacterView {
 
     // Nghiêng theo dốc địa hình khi đi/đứng trên mặt đất (không áp khi ngự kiếm hoặc nhảy), 4.12.
     if (a.grounded && !a.flying && !a.dead) {
-      const hf = getHeightfield();
       const p = this.root.position;
       // Lấy mẫu cách 0,5 m theo hướng nhân vật.
       const yaw = this.root.rotation.y;
       const fx = Math.sin(yaw);
       const fz = Math.cos(yaw);
       const probe = 0.5;
-      const front = hf.heightAt(p.x + fx * probe, p.z + fz * probe);
-      const back = hf.heightAt(p.x - fx * probe, p.z - fz * probe);
+      const front = this.heightAt(p.x + fx * probe, p.z + fz * probe);
+      const back = this.heightAt(p.x - fx * probe, p.z - fz * probe);
       if (Number.isFinite(front) && Number.isFinite(back)) {
         const tan = (front - back) / (2 * probe);
         T.lean += slopeLean(tan);
@@ -2554,7 +2554,6 @@ export class CharacterModel implements CharacterView {
 
     // Foot_IK (4.21): hạ hông và điều chỉnh chân khi đứng trên dốc; chỉ áp ở LOD 'full', không chạy, không đánh.
     if (tier.footIk && a.grounded && !a.flying && !a.dead && run < 0.05 && this.attackE < 0) {
-      const hf = getHeightfield();
       const p = this.root.position;
       const yaw = this.root.rotation.y;
       const sx = Math.sin(yaw);
@@ -2565,8 +2564,8 @@ export class CharacterModel implements CharacterView {
       const lz = p.z + sx * footSpacing;
       const rx = p.x + cz * footSpacing;
       const rz = p.z - sx * footSpacing;
-      const gL = hf.heightAt(lx, lz);
-      const gR = hf.heightAt(rx, rz);
+      const gL = this.heightAt(lx, lz);
+      const gR = this.heightAt(rx, rz);
       if (Number.isFinite(gL) && Number.isFinite(gR)) {
         const thigh = 0.45 * this._look.height;
         const shin = 0.45 * this._look.height;
@@ -2685,6 +2684,19 @@ export class CharacterModel implements CharacterView {
   /** Mục tiêu nhìn hiện tại cho Look_At (4.17). Game truyền mỗi khung; null = không có ứng viên. */
   setLookCandidates(c: LookCandidates | null): void {
     this.lookCands = c;
+  }
+
+  triggerFidget(): void {
+    this.curFidget = null;
+    this.nextFidgetAt = 0;
+  }
+
+  setGroundHeight(fn: ((x: number, z: number) => number) | null): void {
+    this.groundHeight = fn;
+  }
+
+  private heightAt(x: number, z: number): number {
+    return this.groundHeight?.(x, z) ?? getHeightfield().heightAt(x, z);
   }
 
   /** Anim_State hiện tại suy từ đầu vào; `run` có trễ ngưỡng `RUN_ENTER`/`RUN_EXIT`. */

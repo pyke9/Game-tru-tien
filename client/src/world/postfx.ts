@@ -65,14 +65,17 @@ export class PostFx {
   }
 
   resize(w: number, h: number): void {
+    // Đặt samples trước khi resize để render target được cấp lại đúng MSAA ngay cả khi DPR không đổi.
+    this.composer.renderTarget1.samples = this.quality === 'high' ? 4 : 0;
+    this.composer.renderTarget2.samples = this.quality === 'high' ? 4 : 0;
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);
-    this.composer.renderTarget1.samples = this.quality === 'high' ? 4 : 0;
-    this.composer.renderTarget2.samples = this.quality === 'high' ? 4 : 0;
   }
 
   render(): void {
+    // Gom thống kê của toàn chuỗi EffectComposer vào một frame thay vì chỉ pass cuối.
+    this.renderer.info.reset();
     this.composer.render();
   }
 }

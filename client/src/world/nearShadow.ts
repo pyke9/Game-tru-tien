@@ -51,19 +51,49 @@ export class NearShadow {
     uNearOn: { value: 0 as 0 | 1 },
   };
 
-  // TODO(1.20): nối uniforms vào depth pass 2048 và material.onBeforeCompile. Mức Cao hiện tiếp tục
-  // dùng DirectionalLight shadow chung để tránh thay shader địa hình/nhân vật trong cùng đợt animation.
-
   private blob: THREE.InstancedMesh;
+  private target: THREE.WebGLRenderTarget;
+  private camera: THREE.OrthographicCamera;
+  private depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
   private matrix = new THREE.Matrix4();
   private pos = new THREE.Vector3();
   private quality: GfxQuality = 'high';
   private readonly scene: THREE.Scene;
+  private readonly renderer: THREE.WebGLRenderer;
   private readonly maxInstances: number;
+  private gpuMs: number | null = null;
+  private query: WebGLQuery | null = null;
+  private queryActive = false;
+  private timerExt: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null;
 
-  constructor(scene: THREE.Scene, maxInstances = 64) {
+  get gpuStatus(): string {
+    if (this.quality !== 'high') return 'Tắt (Thấp)';
+    return this.gpuMs === null ? 'Đang đo / không hỗ trợ' : `${this.gpuMs.toFixed(3)} ms`;
+  }
+
+  get blobCount(): number {
+    return this.blob.count;
+  }
+
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, maxInstances = 64) {
     this.scene = scene;
+    this.renderer = renderer;
     this.maxInstances = maxInstances;
+    this.target = new THREE.WebGLRenderTarget(NEAR_SHADOW.mapSize, NEAR_SHADOW.mapSize, {
+      depthBuffer: true,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      generateMipmaps: false,
+    });
+    this.target.texture.name = 'NearShadowDepth';
+    const half = NEAR_SHADOW.extent * 0.5;
+    this.camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 60);
+    this.camera.layers.set(NEAR_SHADOW.layer);
+    this.uniforms.uNearDepth.value = this.target.texture;
+    const gl = renderer.getContext();
+    if (gl instanceof WebGL2RenderingContext) {
+      this.timerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') as typeof this.timerExt;
+    }
     const geom = new THREE.CircleGeometry(0.55, 24).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       color: 0x000000,
@@ -91,9 +121,14 @@ export class NearShadow {
    * Cập nhật vị trí đĩa tối. `feetWorld[i]` là tọa độ chân nhân vật thứ i; `shaded[i]` cho biết nhân
    * vật đã nhận bóng chung (true) thì không vẽ blob. Ở mức Cao, blob tắt hoàn toàn.
    */
-  update(feetWorld: readonly THREE.Vector3[], shaded: readonly boolean[]): void {
-    if (this.quality !== 'low') {
+  update(
+    feetWorld: readonly THREE.Vector3[],
+    shaded: readonly boolean[],
+    casters: readonly THREE.Object3D[] = [],
+  ): void {
+    if (this.quality === 'high') {
       this.blob.count = 0;
+      if (feetWorld[0]) this.renderDepth(feetWorld[0], casters);
       return;
     }
     let n = 0;
@@ -112,5 +147,67 @@ export class NearShadow {
     this.scene.remove(this.blob);
     this.blob.geometry.dispose();
     (this.blob.material as THREE.Material).dispose();
+    this.target.dispose();
+    this.depthMaterial.dispose();
+    const gl = this.renderer.getContext();
+    if (gl instanceof WebGL2RenderingContext && this.query) gl.deleteQuery(this.query);
+  }
+
+  private renderDepth(center: THREE.Vector3, casters: readonly THREE.Object3D[]): void {
+    this.pollQuery();
+    const enabled: THREE.Object3D[] = [];
+    for (const root of casters) root.traverse((o) => {
+      if (!o.layers.isEnabled(NEAR_SHADOW.layer)) {
+        o.layers.enable(NEAR_SHADOW.layer);
+        enabled.push(o);
+      }
+    });
+    this.camera.position.set(center.x + 18, center.y + 24, center.z + 14);
+    this.camera.lookAt(center.x, center.y + 1, center.z);
+    this.camera.updateMatrixWorld();
+    this.uniforms.uNearVp.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+
+    const oldTarget = this.renderer.getRenderTarget();
+    const oldOverride = this.scene.overrideMaterial;
+    const oldAutoClear = this.renderer.autoClear;
+    this.scene.overrideMaterial = this.depthMaterial;
+    this.renderer.autoClear = true;
+    this.beginQuery();
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.endQuery();
+    this.renderer.setRenderTarget(oldTarget);
+    this.scene.overrideMaterial = oldOverride;
+    this.renderer.autoClear = oldAutoClear;
+    for (const o of enabled) o.layers.disable(NEAR_SHADOW.layer);
+  }
+
+  private beginQuery(): void {
+    const gl = this.renderer.getContext();
+    if (!(gl instanceof WebGL2RenderingContext) || !this.timerExt || this.query) return;
+    const query = gl.createQuery();
+    if (!query) return;
+    this.query = query;
+    gl.beginQuery(this.timerExt.TIME_ELAPSED_EXT, query);
+    this.queryActive = true;
+  }
+
+  private endQuery(): void {
+    const gl = this.renderer.getContext();
+    if (!(gl instanceof WebGL2RenderingContext) || !this.timerExt || !this.query || !this.queryActive) return;
+    gl.endQuery(this.timerExt.TIME_ELAPSED_EXT);
+    this.queryActive = false;
+  }
+
+  private pollQuery(): void {
+    const gl = this.renderer.getContext();
+    if (!(gl instanceof WebGL2RenderingContext) || !this.timerExt || !this.query) return;
+    const available = gl.getQueryParameter(this.query, gl.QUERY_RESULT_AVAILABLE) as boolean;
+    const disjoint = gl.getParameter(this.timerExt.GPU_DISJOINT_EXT) as boolean;
+    if (!available) return;
+    if (!disjoint) this.gpuMs = Number(gl.getQueryParameter(this.query, gl.QUERY_RESULT)) / 1_000_000;
+    gl.deleteQuery(this.query);
+    this.query = null;
   }
 }

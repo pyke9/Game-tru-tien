@@ -5,15 +5,49 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Vân Tiêu Lục · Phòng trưng bày model</title>
     <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1814; font-family: 'Segoe UI', sans-serif; }
-      #bar { position: fixed; top: 8px; left: 8px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 2; }
-      #bar button { background: #2b241c; color: #f3e6c8; border: 1px solid #7a6440; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
-      #bar button.on { background: #7a5a2a; }
-      #info { position: fixed; bottom: 8px; left: 8px; color: #d8c8a8; font-size: 12px; }
+      canvas { display: block; }
+      #sidebar { position: fixed; inset: 0 0 0 auto; width: 360px; z-index: 3; display: flex; flex-direction: column; color: #eadfc9; background: rgba(24, 22, 20, .96); border-left: 1px solid #67563b; box-shadow: -12px 0 30px #0006; }
+      #sidebar header { padding: 13px 14px 10px; border-bottom: 1px solid #493e30; }
+      #sidebar h1 { margin: 0 0 9px; font: 600 17px Georgia, serif; color: #fff0c7; }
+      #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+      button, select, input { font: inherit; }
+      button, select, input[type=number], input[type=text] { color: #eee4d2; background: #29251f; border: 1px solid #66583f; border-radius: 4px; min-height: 29px; }
+      button { cursor: pointer; padding: 4px 8px; }
+      button:hover, button.on { background: #71552b; border-color: #b38b4d; }
+      #tabs button { padding: 5px 2px; font-size: 12px; }
+      #panels { padding: 12px 14px 24px; overflow: auto; scrollbar-color: #756143 #211e19; }
+      .panel { display: none; }
+      .panel.on { display: block; }
+      fieldset { margin: 0 0 12px; padding: 10px; border: 1px solid #4e4333; border-radius: 6px; }
+      legend { padding: 0 6px; color: #d9bc82; font-weight: 600; font-size: 13px; }
+      .field { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 7px; margin: 7px 0; font-size: 12px; }
+      .field select, .field input[type=text], .field input[type=number] { width: 100%; padding: 3px 6px; }
+      .field input[type=range] { width: 100%; accent-color: #b6843e; }
+      .value { width: 34px; text-align: right; color: #d5bd91; font-variant-numeric: tabular-nums; }
+      .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+      .wide { width: 100%; }
+      .status { min-height: 34px; padding: 7px; white-space: pre-line; color: #c9d9df; background: #171b1d; border: 1px solid #34444b; border-radius: 4px; font: 11px Consolas, monospace; }
+      .hint { color: #a99d89; font-size: 11px; line-height: 1.4; }
+      #info { position: fixed; bottom: 8px; left: 8px; right: 375px; color: #eee0c0; font-size: 12px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+      #sidebar-toggle { display: none; position: fixed; top: 8px; right: 8px; z-index: 5; }
+      @media (max-width: 700px) {
+        #sidebar { width: min(92vw, 360px); transition: transform .2s ease; }
+        #sidebar.closed { transform: translateX(100%); }
+        #sidebar-toggle { display: block; }
+        .field { grid-template-columns: 88px minmax(0, 1fr) auto; }
+        #info { display: none; }
+      }
     </style>
   </head>
   <body>
-    <div id="bar"></div>
+    <button id="sidebar-toggle" aria-label="Ẩn hoặc hiện bảng điều khiển">☰</button>
+    <aside id="sidebar">
+      <header><h1>Showroom Control Lab</h1><nav id="tabs"></nav></header>
+      <main id="panels"></main>
+    </aside>
     <div id="info">Công cụ debug: kéo chuột để xoay, cuộn để thu phóng. Model dựng bằng code — không dùng asset ngoài.</div>
     <script type="module" src="/src/showroom.ts"></script>
   </body>
