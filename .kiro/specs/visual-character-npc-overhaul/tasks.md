@@ -491,7 +491,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - `SECT_RESOURCE_FX` theo phái trên model; `client/src/ui/resourceBar.ts` trên HUD (nhấp sáng khi đầy, hiện lượng sắp tiêu khi trỏ ô kỹ năng); hiệu ứng `spend` trên người và thanh cùng khung
     - _Phụ thuộc spec lối chơi: task 9 (Sect_Resource)_
     - _Requirements: 18.19, 18.20, 18.21_
-  - [ ]* 13.6 Viết property test cho mức Sect_Resource
+  - [x]* 13.6 Viết property test cho mức Sect_Resource
     - **Property 81: Mức Sect_Resource và bộ giới hạn gửi**
     - **Validates: Requirements 18.21**
     - File `tests/telegraph.test.ts`
@@ -517,7 +517,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - File `tests/skillFxData.test.ts`
     - _Requirements: 18.1, 18.28_
 
-- [ ] 14. Checkpoint - Ensure all tests pass
+- [x] 14. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 15. Ngày/đêm và thời tiết
