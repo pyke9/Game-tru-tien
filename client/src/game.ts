@@ -5,7 +5,7 @@ import { getItem } from '../../shared/data/items';
 import { MONSTERS } from '../../shared/data/monsters';
 import { NPCS, NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import { FACTION_NAMES, getSect } from '../../shared/data/sects';
-import { getSkill, sectSkills, type SkillDef } from '../../shared/data/skills';
+import { sectSkills, type SkillDef } from '../../shared/data/skills';
 import { stepMovement, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
 import { FLIGHT_MIN_LEVEL, canFly } from '../../shared/progression';
 import {
@@ -35,7 +35,9 @@ import { updateSceneWind } from './entities/windState';
 import { setGlowQuality } from './entities/enhanceGlow';
 import { scheduleImpact } from './entities/attackTiming';
 import { FxManager } from './fx/effects';
-import { SECT_TONE, audio } from './audio/audio';
+import { audio } from './audio/audio';
+import { SkillFxPlayer } from './fx/skillFxPlayer';
+import { predictable } from './fx/skillFx/prediction';
 import { Input } from './input';
 import { createLogger } from './log';
 import type { Connection } from './net';
@@ -49,7 +51,7 @@ import { ForgeWindow } from './ui/forgeUi';
 import { GuildWindow } from './ui/guildUi';
 import { canInvite } from '../../shared/guild';
 import { CHAT_HELP, PartyFrame, RequestPrompts, TradeWindow, parseChat } from './ui/socialUi';
-import { SettingsWindow, isShakeOn } from './ui/settingsUi';
+import { SettingsWindow, getOthersFx, isShakeOn } from './ui/settingsUi';
 import { HitFeedback, planHitFeedback } from './fx/hitFeedback';
 import { GameWindow, hideTooltip } from './ui/window';
 import type { Hud } from './ui/hud';
@@ -111,6 +113,7 @@ export class Game {
   private input: Input;
   private hf: Heightfield;
   private fx: FxManager;
+  private skillFx: SkillFxPlayer;
   private floats: FloatingText;
   private combatUi: CombatUi;
   private raycaster = new THREE.Raycaster();
@@ -216,6 +219,16 @@ export class Game {
     this.input = new Input(this.renderer.domElement);
     this.fx = new FxManager(this.scene);
     this.fx.particleScale = this.quality === 'high' ? 1 : 0.45;
+    this.skillFx = new SkillFxPlayer({
+      scene: this.scene,
+      hf: this.hf,
+      fx: this.fx,
+      selfId: welcome.selfId,
+      viewOf: (id) => this.viewOf(id),
+      quality: () => this.quality,
+      othersFx: () => getOthersFx(),
+      partyHas: (id) => this.partyIds.has(id),
+    });
     this.floats = new FloatingText(uiRoot);
 
     this.selectRing = new THREE.Mesh(
@@ -513,7 +526,10 @@ export class Game {
       this.dialog.onQuestsChanged();
     });
     this.listen('notice', (m) => {
-      if (m.kind === 'fail') this.combatUi.flashMessage(m.text);
+      if (m.kind === 'fail') {
+        this.combatUi.flashMessage(m.text);
+        this.skillFx.rejectPrediction();
+      }
       else if (m.kind === 'loot') {
         this.hud.message(m.text, 'loot');
         audio.play('loot');
@@ -571,6 +587,7 @@ export class Game {
     this.input.dispose();
     this.pendingImpacts = [];
     this.hitFx.reset();
+    this.skillFx.dispose();
     this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
     hideTooltip();
@@ -708,6 +725,7 @@ export class Game {
     const from = sv ? { x: sv.root.position.x, z: sv.root.position.z } : null;
     const to = dv ? { x: dv.root.position.x, z: dv.root.position.z } : null;
     this.hitFx.apply(plan, sv ?? null, dv ?? null, from, to, { self: this.selfId, src: ev.s, dst: ev.d });
+    this.skillFx.onHit(ev);
     const mine = ev.s === this.selfId || ev.d === this.selfId;
     if (!mine || !dv) return;
     const at = () => this.headPos(ev.d);
@@ -733,25 +751,8 @@ export class Game {
       case 'use': {
         const v = this.viewOf(ev.s);
         if (!v) return;
-        v.playAttack();
-        const from = () => v.root.position;
         const tv = ev.d !== null ? this.viewOf(ev.d) : undefined;
-        const to = tv ? () => tv.root.position : null;
-        const yaw = v.root.rotation.y;
-        const vol = this.volAt(v.root.position);
-        if (ev.sk.startsWith('mon_')) audio.play(ev.sk === 'mon_melee' ? 'swing' : 'magic', vol * 0.8);
-        if (ev.sk === 'mon_melee') this.fx.slash(from, yaw, 0xff5040, 0.8 * ((v as MonsterView).def?.scale ?? 1));
-        else if (ev.sk === 'mon_ranged') this.fx.bolt(from, to ?? from, 0x9be36a);
-        else if (ev.sk === 'mon_special') this.fx.ring(from, (v as MonsterView).def?.special?.radius ?? 8, 0xff3030, 0.7);
-        else {
-          const sk = getSkill(ev.sk);
-          if (!sk) return;
-          const color = getSect(sk.sectId)?.color ?? 0xffffff;
-          // Mỗi môn phái có bộ hiệu ứng và âm sắc riêng (fx/effects.ts, audio/audio.ts).
-          audio.skill(SECT_TONE[sk.sectId] ?? 'sword', vol);
-          if (sk.fx === 'heal') audio.play('heal', vol);
-          this.fx.playSkill(sk.id, sk.sectId, sk.fx, color, from, to, yaw, sk.radius ?? 3);
-        }
+        this.skillFx.onUse(ev);
         if (ev.s === this.selfId && tv && ev.d !== this.selfId) this.faceTowards(tv.root.position);
         return;
       }
@@ -784,12 +785,10 @@ export class Game {
         return;
       }
       case 'int':
+        this.skillFx.onInterrupt(ev.s);
         return; // thông báo lý do đến qua 'notice'
       case 'cast': {
-        // Thanh vận công lấy từ me.cast; ở đây chỉ vẽ pháp trận dưới chân người đang vận công.
-        const v = this.viewOf(ev.s);
-        const sk = getSkill(ev.sk);
-        if (v && sk) this.fx.castCircle(() => v.root.position, sk.sectId, sk.castTime);
+        this.skillFx.onCast(ev);
         return;
       }
     }
@@ -952,6 +951,7 @@ export class Game {
       const tv = this.targetView();
       d = tv instanceof Avatar && !this.isHostile(tv) ? tv.id : null;
     }
+    if (this.me && predictable(sk, { ...this.me, tick: now })) this.skillFx.predict(sk, d);
     this.conn.send({ t: 'skill', sk: sk.id, d });
   }
 
@@ -1225,6 +1225,7 @@ export class Game {
     this.renderEntities(dt, now);
     this.renderTarget();
     this.flushImpacts(performance.now());
+    this.skillFx.update();
     this.fx.update(dt);
     this.floats.update(dt, this.camera, window.innerWidth, window.innerHeight);
     const tick = this.nowTick;

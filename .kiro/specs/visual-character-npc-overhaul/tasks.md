@@ -337,13 +337,13 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
 - [ ] 8. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 9. Hiệu ứng kỹ năng chia pha (phần không phụ thuộc spec lối chơi)
-  - [ ] 9.1 Viết kiểu Skill_Fx_Def và bộ dựng
+- [x] 9. Hiệu ứng kỹ năng chia pha (phần không phụ thuộc spec lối chơi)
+  - [x] 9.1 Viết kiểu Skill_Fx_Def và bộ dựng
     - `client/src/fx/skillFx/types.ts` (không import Three.js): `FxPhase`, `PHASE_ORDER`, `PHASE_LIMITS`, `FxLayer`, `PhaseDef`, `SkillFxDef`, `ImpactKind`
     - `client/src/fx/builders.ts`: `FX_BUILDERS`, `FxHandle.stop(fade)`, `FxScale`
     - Thêm vào `FxManager` (`effects.ts`): `chargeGather`, `fizzle`, `critFlare`, `shieldShatter`, `missStreak`, `immuneRing`
     - _Requirements: 18.2, 18.5, 18.10_
-  - [ ] 9.2 Viết `client/src/fx/skillFx/timeline.ts`
+  - [x] 9.2 Viết `client/src/fx/skillFx/timeline.ts`
     - `planTimeline(i)`: vận công dài `castTime`, lấy đà tức thời 80 đến 150 ms từ `predictedAt ?? useAt`, nén phóng và bay để `impact ≤ hitAt + 0,15`, nhiều đòn mỗi `hit` một pha trúng, `lingerEnd`
     - Mở rộng `scheduleImpact` nhận tổng `release + travel`
     - _Requirements: 18.4, 18.6, 18.9, 4.4_
@@ -351,14 +351,14 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 74: Lịch Fx_Phase đúng thứ tự và khớp lịch trúng**
     - **Validates: Requirements 4.4, 18.4, 18.6, 18.9**
     - File `tests/skillFx.test.ts`
-  - [ ] 9.4 Viết dự đoán lấy đà `client/src/fx/skillFx/prediction.ts`
+  - [x] 9.4 Viết dự đoán lấy đà `client/src/fx/skillFx/prediction.ts`
     - `predictable(sk, me)`, `predictionOutcome(pressAt, useAt, rejectedAt, now)` hủy sau 300 ms hoặc khi có thông báo từ chối
     - _Requirements: 18.7, 18.8_
   - [ ]* 9.5 Viết property test cho dự đoán
     - **Property 75: Dự đoán lấy đà xác nhận hoặc hủy đúng**
     - **Validates: Requirements 18.7, 18.8**
     - File `tests/skillFx.test.ts`
-  - [ ] 9.6 Viết biến thể trúng và bậc Skill_Level `client/src/fx/skillFx/variants.ts`
+  - [x] 9.6 Viết biến thể trúng và bậc Skill_Level `client/src/fx/skillFx/variants.ts`
     - `impactKind`, `CRIT_SCALE`, `levelTier`, `TIER_PARTICLES`, `TIER_SIZE`, `resolvePhase(def, phase, l, dao)` (decal không nhân `TIER_SIZE`)
     - _Requirements: 18.10, 18.11, 18.17_
   - [ ]* 9.7 Viết property test cho biến thể trúng
@@ -369,7 +369,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 77: Biến thể theo Skill_Level đúng mốc**
     - **Validates: Requirements 18.11**
     - File `tests/skillFx.test.ts`
-  - [ ] 9.9 Viết `client/src/fx/groundDecal.ts`
+  - [x] 9.9 Viết `client/src/fx/groundDecal.ts`
     - Thuần: `DecalShape`, `decalVertices`, `decalFill`, `decalColor`
     - Lưới bám địa hình, shader viền rõ và vòng lấp theo `uFill`, `depthWrite = false`, `polygonOffset`
     - _Requirements: 18.15, 18.16_
@@ -377,7 +377,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 80: Lấp đầy Ground_Decal đúng thời điểm nổ**
     - **Validates: Requirements 18.15, 18.16**
     - File `tests/skillFx.test.ts`
-  - [ ] 9.11 Viết `client/src/fx/fxBudget.ts` và tùy chọn "Hiệu ứng người khác"
+  - [x] 9.11 Viết `client/src/fx/fxBudget.ts` và tùy chọn "Hiệu ứng người khác"
     - `FX_BUDGET`, `allocateFx`, `fxScale`, `FxRelation`, `OthersFx`, `fxAlpha`
     - `settingsUi.ts`: lựa chọn đầy đủ/giảm/tối thiểu, lưu `vtl.othersFx`, mặc định `reduced`
     - _Requirements: 18.22, 18.23, 18.24, 18.25_
@@ -393,7 +393,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 84: Giảm hiệu ứng ở chế độ Thấp vẫn giữ lớp chính**
     - **Validates: Requirements 18.25**
     - File `tests/skillFx.test.ts`
-  - [ ] 9.15 Viết âm thanh theo pha
+  - [x] 9.15 Viết âm thanh theo pha
     - `client/src/audio/voices.ts`: `MAX_VOICES`, `pickVoiceToSteal`, `skillVolume`
     - `audio.ts`: `cue(id, opts)` tổng hợp Web Audio, `VoicePool` 24 giọng, lên lịch bằng `AudioContext.currentTime`
     - _Requirements: 18.26_
@@ -401,11 +401,11 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 85: Cắt giọng âm thanh theo ưu tiên và tắt ngoài 60 m**
     - **Validates: Requirements 18.26**
     - File `tests/skillFx.test.ts`
-  - [ ] 9.17 Khai báo Skill_Fx_Def cho 36 kỹ năng hiện có và chiêu quái thường
+  - [x] 9.17 Khai báo Skill_Fx_Def cho 36 kỹ năng hiện có và chiêu quái thường
     - `client/src/fx/skillFx/defs/<sectId>.ts` (6 kỹ năng mỗi phái, mỗi kỹ năng một tổ hợp phóng, trúng, animation riêng), `defs/monsters.ts` (chiêu `special` của quái hiện có), gộp `SKILL_FX`
     - Mục cho Dao_Path, Summon, Deployable, boss thêm ở task 13
     - _Requirements: 18.1, 18.2, 18.3_
-  - [ ] 9.18 Viết `client/src/fx/skillFxPlayer.ts` và thay `fx.playSkill`
+  - [x] 9.18 Viết `client/src/fx/skillFxPlayer.ts` và thay `fx.playSkill`
     - Nhận `cast`/`use`/`int`/`hit` trong `game.onEvent`, chạy `planTimeline`, phát lớp qua `FX_BUILDERS` với `allocateFx`/`fxScale`/`fxAlpha`, âm theo pha, decal cho kỹ năng vùng (màu phái hoặc đỏ cam), `int` làm tan 0,2 giây và trộn về chờ 0,15 giây
     - `Game.useSkill` gọi `predict(sk)` khi `predictable`; hủy thì không phát pha phóng và âm phóng
     - Đẩy `ExprLayer` `shout` (ô 5, 8) và `focus` (vận công) vào model; gọi `model.flashGlow()` đầu pha phóng

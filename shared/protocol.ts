@@ -167,7 +167,8 @@ export type HitKind = 'dmg' | 'heal' | 'miss' | 'absorb' | 'immune';
 export type CombatEvent =
   /** Dùng kỹ năng (để client vẽ hiệu ứng). sk của quái: mon_melee | mon_ranged | mon_special. */
   | { k: 'use'; s: number; sk: string; d: number | null }
-  | { k: 'cast'; s: number; sk: string; end: number }
+  /** Bắt đầu vận công; `x/z` là tâm hiệu ứng (mục tiêu vùng hoặc vị trí người thi triển). */
+  | { k: 'cast'; s: number; sk: string; end: number; x: number; z: number }
   | { k: 'int'; s: number }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
   | { k: 'die'; d: number; s: number | null };

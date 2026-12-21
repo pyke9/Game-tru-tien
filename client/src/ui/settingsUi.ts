@@ -2,9 +2,28 @@ import type { GfxQuality } from '../world/environment';
 import type { Connection } from '../net';
 import { audio } from '../audio/audio';
 import { GameWindow } from './window';
+import type { OthersFx } from '../fx/fxBudget';
 
 const TOKEN_KEY = 'vtl.token';
 const SHAKE_KEY = 'vtl.shake';
+const OTHERS_FX_KEY = 'vtl.othersFx';
+
+export function getOthersFx(): OthersFx {
+  try {
+    const value = localStorage.getItem(OTHERS_FX_KEY);
+    return value === 'full' || value === 'minimal' ? value : 'reduced';
+  } catch {
+    return 'reduced';
+  }
+}
+
+export function setOthersFx(value: OthersFx): void {
+  try {
+    localStorage.setItem(OTHERS_FX_KEY, value);
+  } catch {
+    /* Storage disabled: the default remains active on the next read. */
+  }
+}
 
 /** Rung camera bật/tắt (Yêu cầu 4.8); mặc định bật nếu chưa đặt. */
 export function isShakeOn(): boolean {
@@ -108,6 +127,8 @@ export class SettingsWindow extends GameWindow {
         <h4>Đồ họa</h4>
         <div class="set-row"><span>Chất lượng</span>
           <span class="seg"><button data-q="high" class="${this.act.quality() === 'high' ? 'on' : ''}">Cao</button><button data-q="low" class="${this.act.quality() === 'low' ? 'on' : ''}">Thấp</button></span></div>
+        <div class="set-row"><span>Hiệu ứng người khác</span>
+          <span class="seg"><button data-fx="full" class="${getOthersFx() === 'full' ? 'on' : ''}">Đầy đủ</button><button data-fx="reduced" class="${getOthersFx() === 'reduced' ? 'on' : ''}">Giảm</button><button data-fx="minimal" class="${getOthersFx() === 'minimal' ? 'on' : ''}">Tối thiểu</button></span></div>
         <label class="set-row"><span>Rung camera</span><input type="checkbox" class="set-shake" ${isShakeOn() ? 'checked' : ''} /></label>
         <p class="hint">F4 đổi nhanh. Thấp: tắt bóng mềm, hậu kỳ và giảm hạt hiệu ứng.</p>
       </div>
@@ -144,6 +165,13 @@ export class SettingsWindow extends GameWindow {
     this.body.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) =>
       b.addEventListener('click', () => {
         this.act.setQuality(b.dataset.q as GfxQuality);
+        audio.play('click');
+        this.render();
+      }),
+    );
+    this.body.querySelectorAll<HTMLButtonElement>('[data-fx]').forEach((b) =>
+      b.addEventListener('click', () => {
+        setOthersFx(b.dataset.fx as OthersFx);
         audio.play('click');
         this.render();
       }),

@@ -65,6 +65,20 @@ export function scheduleImpact(
   return { delay: maxDelay, timeScale: remain / maxDelay };
 }
 
+/** Backward-compatible scheduler for an Fx release plus travel duration. */
+export function scheduleFxImpact(
+  elapsed: number,
+  releaseAndTravel: number,
+  maxDelay = IMPACT_MAX_DELAY,
+): { delay: number; timeScale: number } {
+  const remain = Math.max(0, Number.isFinite(releaseAndTravel) ? releaseAndTravel : 0) -
+    Math.max(0, Number.isFinite(elapsed) ? elapsed : 0);
+  const limit = Math.max(0, Number.isFinite(maxDelay) ? maxDelay : 0);
+  if (!(remain > 0) || !(limit > 0)) return { delay: 0, timeScale: 1 };
+  if (remain <= limit) return { delay: remain, timeScale: 1 };
+  return { delay: limit, timeScale: remain / limit };
+}
+
 /**
  * Tiến thời gian đòn thêm `dt` giây thực: trước khung trúng chạy nhanh `scale` lần, sau khung trúng chạy
  * thường (thu đòn không bị tua). Trả `elapsed` mới (có thể vượt `attackDuration`, nghĩa là đòn đã xong).

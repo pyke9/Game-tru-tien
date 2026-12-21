@@ -95,7 +95,8 @@ export class CombatSystem {
       const end = this.tick + secToTicks(sk.castTime);
       p.cast = { skillId: sk.id, targetId: target.id, start: this.tick, end, x: p.state.x, z: p.state.z };
       p.gcdUntil = this.tick + secToTicks(GLOBAL_COOLDOWN);
-      this.emit({ k: 'cast', s: p.id, sk: sk.id, end }, p.pos());
+      const center = sk.target === 'enemy' || sk.target === 'enemy_area' || sk.target === 'ally' ? target.pos() : p.pos();
+      this.emit({ k: 'cast', s: p.id, sk: sk.id, end, x: center.x, z: center.z }, p.pos());
       return null;
     }
     this.execute(p, sk, target);

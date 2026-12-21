@@ -18,6 +18,14 @@ interface Effect {
   delay: number;
   tick(t: number, dt: number): void;
   onEnd?: () => void;
+  stopAt?: number;
+  stopDur?: number;
+  baseOpacity?: Map<THREE.Material, number>;
+}
+
+/** Handle hủy một hiệu ứng đang chạy; tương thích cấu trúc với `skillFx/types.ts`. */
+export interface EffectHandle {
+  stop(fade?: number): void;
 }
 
 const additive = (color: THREE.ColorRepresentation, opacity = 0.9, map?: THREE.Texture) =>
@@ -380,10 +388,23 @@ export class FxManager {
     scene.add(this.glow.points, this.smoke.points);
   }
 
-  private add(obj: THREE.Object3D, life: number, tick: Effect['tick'], onEnd?: () => void, delay = 0): void {
+  private add(obj: THREE.Object3D, life: number, tick: Effect['tick'], onEnd?: () => void, delay = 0): EffectHandle {
     obj.visible = delay <= 0;
     this.scene.add(obj);
-    this.list.push({ obj, age: -delay, life, delay, tick, onEnd });
+    const effect: Effect = { obj, age: -delay, life, delay, tick, onEnd };
+    this.list.push(effect);
+    return {
+      stop: (fade = 0) => {
+        if (!this.list.includes(effect)) return;
+        if (!(fade > 0)) {
+          effect.age = effect.life;
+          return;
+        }
+        effect.stopAt = Math.max(0, effect.age);
+        effect.stopDur = fade;
+        effect.baseOpacity = materialOpacities(effect.obj);
+      },
+    };
   }
 
   update(dt: number): void {
@@ -394,7 +415,13 @@ export class FxManager {
       e.obj.visible = true;
       const t = Math.min(1, e.age / e.life);
       e.tick(t, dt);
-      if (t >= 1) {
+      let stopped = false;
+      if (e.stopAt !== undefined && e.stopDur !== undefined) {
+        const f = Math.min(1, Math.max(0, (e.age - e.stopAt) / e.stopDur));
+        applyOpacity(e.obj, e.baseOpacity, 1 - f);
+        stopped = f >= 1;
+      }
+      if (t >= 1 || stopped) {
         this.scene.remove(e.obj);
         dispose(e.obj);
         this.list.splice(i, 1);
@@ -532,6 +559,85 @@ export class FxManager {
     const kind: RuneKind = ({ lang_tieu: 'sword', huyen_nham: 'lotus', thien_co: 'trigram', bich_thuy: 'water', u_minh: 'ghost', huyet_anh: 'blood' } as Record<string, RuneKind>)[sectId] ?? 'trigram';
     const color = ({ lang_tieu: 0x9cc8ff, huyen_nham: 0xffc85a, thien_co: 0xb08aff, bich_thuy: 0x6fe0d2, u_minh: 0x9be36a, huyet_anh: 0xff3a4a } as Record<string, number>)[sectId] ?? 0xffffff;
     this.runeCircle(at, 1.6, color, kind, Math.max(0.4, duration), true);
+  }
+
+  /** Hạt gom về tâm khi vận công; trả handle để interrupt fade chính xác. */
+  chargeGather(at: PosFn, color: number, life = 0.8): EffectHandle {
+    const g = new THREE.Group();
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    halo.scale.setScalar(1.6);
+    g.add(halo);
+    return this.add(g, Math.max(0.12, life), (t) => {
+      const p = at();
+      g.position.set(p.x, p.y + 1.1, p.z);
+      g.rotation.y = t * Math.PI * 4;
+      halo.scale.setScalar(1.6 - t * 0.9);
+      halo.material.opacity = 0.8 * (1 - t * 0.35);
+      if (Math.floor(t * 30) % 3 === 0) this.sparks({ at: g.position, count: 2, color, speed: 0.6, area: 1.1, life: [0.2, 0.45] });
+    });
+  }
+
+  /** Vận công bị ngắt: co nhanh rồi tan. */
+  fizzle(at: PosFn, color: number): EffectHandle {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
+    return this.add(s, 0.2, (t) => {
+      const p = at();
+      s.position.set(p.x, p.y + 1.1, p.z);
+      s.scale.setScalar(1.2 * (1 - t));
+      s.material.opacity = 0.65 * (1 - t);
+    });
+  }
+
+  critFlare(at: PosFn, color: number): EffectHandle {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+    return this.add(s, 0.28, (t) => {
+      const p = at();
+      s.position.set(p.x, p.y + 1.25, p.z);
+      s.scale.setScalar(0.8 + t * 3.2);
+      s.material.opacity = 1 - t;
+    });
+  }
+
+  shieldShatter(at: PosFn, color: number): EffectHandle {
+    const g = new THREE.Group();
+    for (let i = 0; i < 10; i++) {
+      const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.12), additive(color, 0.8));
+      const a = (i / 10) * Math.PI * 2;
+      shard.userData.dir = new THREE.Vector3(Math.cos(a), 0.4 + (i % 3) * 0.15, Math.sin(a));
+      g.add(shard);
+    }
+    return this.add(g, 0.45, (t) => {
+      const p = at();
+      g.position.set(p.x, p.y + 1, p.z);
+      for (const shard of g.children) {
+        const d = shard.userData.dir as THREE.Vector3;
+        shard.position.copy(d).multiplyScalar(t * 1.8);
+        shard.rotation.x = shard.rotation.y = t * 8;
+      }
+      applyOpacity(g, undefined, 1 - t);
+    });
+  }
+
+  missStreak(at: PosFn, yaw = 0): EffectHandle {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.08), additive(0xdce8ff, 0.65));
+    m.rotation.y = yaw;
+    return this.add(m, 0.22, (t) => {
+      const p = at();
+      m.position.set(p.x + Math.sin(yaw) * t, p.y + 1.2, p.z + Math.cos(yaw) * t);
+      m.scale.x = 0.5 + t;
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - t);
+    });
+  }
+
+  immuneRing(at: PosFn): EffectHandle {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 32), additive(0xf5f7ff, 0.8));
+    m.rotation.x = -Math.PI / 2;
+    return this.add(m, 0.35, (t) => {
+      const p = at();
+      m.position.set(p.x, p.y + 0.9 + t * 0.7, p.z);
+      m.scale.setScalar(0.7 + t * 0.8);
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - t);
+    });
   }
 
   // ======================= Hiệu ứng chung (giữ từ bản trước) =======================
@@ -1225,6 +1331,35 @@ function fresnelMat(color: number, power = 2.2): THREE.ShaderMaterial {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+  });
+}
+
+function materialOpacities(o: THREE.Object3D): Map<THREE.Material, number> {
+  const out = new Map<THREE.Material, number>();
+  o.traverse((c) => {
+    if (!(c instanceof THREE.Mesh || c instanceof THREE.Line || c instanceof THREE.Sprite)) return;
+    const mats = Array.isArray(c.material) ? c.material : [c.material];
+    for (const m of mats) {
+      const alpha = m instanceof THREE.ShaderMaterial && m.uniforms.uAlpha ? Number(m.uniforms.uAlpha.value) : m.opacity;
+      out.set(m, Number.isFinite(alpha) ? alpha : 1);
+    }
+  });
+  return out;
+}
+
+function applyOpacity(o: THREE.Object3D, base: Map<THREE.Material, number> | undefined, factor: number): void {
+  const f = Math.max(0, Math.min(1, factor));
+  o.traverse((c) => {
+    if (!(c instanceof THREE.Mesh || c instanceof THREE.Line || c instanceof THREE.Sprite)) return;
+    const mats = Array.isArray(c.material) ? c.material : [c.material];
+    for (const m of mats) {
+      const alpha = base?.get(m) ?? 1;
+      if (m instanceof THREE.ShaderMaterial && m.uniforms.uAlpha) m.uniforms.uAlpha.value = alpha * f;
+      else {
+        m.transparent = true;
+        m.opacity = alpha * f;
+      }
+    }
   });
 }
 

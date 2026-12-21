@@ -1,3 +1,5 @@
+import { MAX_VOICES, pickVoiceToSteal } from './voices';
+
 /**
  * Âm thanh tổng hợp hoàn toàn bằng Web Audio (không file âm thanh ngoài):
  * - Nhạc nền sinh ngẫu nhiên theo âm giai ngũ cung: nền pad + đàn gảy (Karplus–Strong) + sáo; khi giao chiến thêm lớp trống.
@@ -11,6 +13,36 @@ export interface AudioSettings {
   music: number;
   sfx: number;
   muted: boolean;
+}
+
+/** Skill phase cue name. Definitions may use skill-specific string identifiers. */
+export type SoundCueId = string;
+
+export type CueWhen = number | { relative: number } | { absolute: number };
+
+export interface CueOptions {
+  vol: number;
+  pan: number;
+  priority: 0 | 1 | 2 | 3;
+  /** A number is an absolute AudioContext time; object forms make the clock explicit. */
+  when?: CueWhen;
+}
+
+export interface VoiceHandle {
+  readonly id: SoundCueId;
+  readonly stopped: boolean;
+  fade(to: number, duration: number): void;
+  stop(fadeSeconds?: number): void;
+}
+
+interface VoiceState {
+  id: SoundCueId;
+  priority: number;
+  startedAt: number;
+  gain: GainNode;
+  sources: Set<AudioScheduledSourceNode>;
+  handle: VoiceHandle;
+  stopped: boolean;
 }
 
 const KEY = 'vtl.audio';
@@ -65,6 +97,7 @@ export class AudioEngine {
   private root = 50; // D3
   private lastPlay = new Map<string, number>();
   private pluckCache = new Map<string, AudioBuffer>();
+  private voices: VoiceState[] = [];
 
   constructor() {
     this.settings = { ...DEFAULTS, ...this.load() };
@@ -94,6 +127,10 @@ export class AudioEngine {
 
   get ready(): boolean {
     return this.ctx?.state === 'running';
+  }
+
+  get voiceCount(): number {
+    return this.voices.length;
   }
 
   /** Tạo AudioContext (lần đầu có thao tác người dùng) và đồ thị trộn: sfx/nhạc → master (+ vang). */
@@ -186,7 +223,7 @@ export class AudioEngine {
     return o;
   }
 
-  private burstNoise(t: number, dur: number, peak: number, filter: BiquadFilterType, f0: number, f1: number, q: number, out: AudioNode, wet = 0): void {
+  private burstNoise(t: number, dur: number, peak: number, filter: BiquadFilterType, f0: number, f1: number, q: number, out: AudioNode, wet = 0): AudioBufferSourceNode {
     const ctx = this.ctx!;
     const src = this.noise(dur, t);
     const bp = ctx.createBiquadFilter();
@@ -202,13 +239,14 @@ export class AudioEngine {
       w.gain.value = wet;
       g.connect(w).connect(this.reverb);
     }
+    return src;
   }
 
   /**
    * Dây gảy Karplus–Strong (đàn tranh / cổ cầm). Sóng được tính sẵn bằng JS rồi lưu cache theo cao độ:
    * không dùng DelayNode trong vòng phản hồi vì Chrome ép độ trễ vòng ≥ 128 mẫu (nốt cao bị lệch giọng).
    */
-  private pluck(freq: number, t: number, peak: number, out: AudioNode, decay = 2.2): void {
+  private pluck(freq: number, t: number, peak: number, out: AudioNode, decay = 2.2): AudioBufferSourceNode {
     const ctx = this.ctx!;
     const key = `${Math.round(freq * 10)}:${decay}`;
     let buf = this.pluckCache.get(key);
@@ -242,9 +280,132 @@ export class AudioEngine {
     w.gain.value = 0.35;
     g.connect(w).connect(this.reverb);
     src.start(Math.max(t, ctx.currentTime));
+    return src;
   }
 
   // ======================= Hiệu ứng =======================
+
+  /** Play one managed skill-phase voice. Unknown IDs fall back to their phase name. */
+  cue(id: SoundCueId, opts: CueOptions): VoiceHandle | null {
+    if (!this.ready || opts.vol <= 0.01) return null;
+    const ctx = this.ctx!;
+    if (this.voices.length >= MAX_VOICES) {
+      const index = pickVoiceToSteal(this.voices, opts.priority);
+      if (index === null) return null;
+      // Voice stealing dừng ngay để số nguồn thực đang phát không vượt MAX_VOICES.
+      this.stopVoice(this.voices[index], 0);
+    }
+
+    const t = this.cueTime(opts.when, ctx.currentTime);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0, Math.min(1, opts.vol)), ctx.currentTime);
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, opts.pan));
+      gain.connect(panner).connect(this.sfxBus);
+    } else {
+      gain.connect(this.sfxBus);
+    }
+
+    const state = {} as VoiceState;
+    const handle: VoiceHandle = {
+      id,
+      get stopped() { return state.stopped; },
+      fade: (to, duration) => this.fadeVoice(state, to, duration),
+      stop: (fadeSeconds = 0.025) => this.stopVoice(state, fadeSeconds),
+    };
+    Object.assign(state, {
+      id,
+      priority: opts.priority,
+      startedAt: t,
+      gain,
+      sources: new Set<AudioScheduledSourceNode>(),
+      handle,
+      stopped: false,
+    });
+    this.voices.push(state);
+
+    for (const source of this.synthesizeCue(id, t, gain)) {
+      state.sources.add(source);
+      source.onended = () => {
+        source.onended = null;
+        state.sources.delete(source);
+        if (state.sources.size === 0) this.releaseVoice(state);
+      };
+    }
+    if (state.sources.size === 0) {
+      this.releaseVoice(state);
+      return null;
+    }
+    return handle;
+  }
+
+  private cueTime(when: CueWhen | undefined, now: number): number {
+    if (when === undefined) return now + 0.005;
+    if (typeof when === 'number') return Math.max(now, when);
+    if ('relative' in when) return Math.max(now, now + when.relative);
+    return Math.max(now, when.absolute);
+  }
+
+  private synthesizeCue(id: SoundCueId, t: number, out: AudioNode): AudioScheduledSourceNode[] {
+    const sources: AudioScheduledSourceNode[] = [];
+    const key = id.toLowerCase();
+    if (key.includes('crit')) {
+      sources.push(this.tone(110, 'sine', t, 0.9, 0.004, 0.25, out, 40));
+      sources.push(this.burstNoise(t, 0.12, 0.6, 'bandpass', 3000, 900, 1, out));
+    } else if (key.includes('heal')) {
+      [72, 76, 79].forEach((note, i) => sources.push(this.tone(midi(note), 'sine', t + i * 0.08, 0.14, 0.01, 0.7, out)));
+    } else if (key.includes('windup') || key.includes('cast') || key.includes('charge')) {
+      sources.push(this.tone(180, 'sine', t, 0.16, 0.08, 1.4, out, 420));
+      sources.push(this.burstNoise(t, 1.2, 0.08, 'bandpass', 500, 2400, 3, out));
+    } else if (key.includes('release') || key.includes('swing')) {
+      sources.push(this.burstNoise(t, 0.24, 0.4, 'bandpass', 900, 5200, 1.5, out));
+      sources.push(this.tone(1200, 'triangle', t, 0.08, 0.003, 0.35, out, 2200));
+    } else if (key.includes('travel') || key.includes('fly')) {
+      sources.push(this.tone(520, 'sine', t, 0.1, 0.03, 0.65, out, 900));
+    } else if (key.includes('linger')) {
+      sources.push(this.tone(880, 'sine', t, 0.07, 0.04, 1.1, out, 660));
+    } else if (key.includes('impact') || key.includes('hit')) {
+      sources.push(this.tone(140, 'sine', t, 0.7, 0.004, 0.16, out, 55));
+      sources.push(this.burstNoise(t, 0.08, 0.45, 'lowpass', 2500, 400, 0.7, out));
+    } else {
+      sources.push(this.tone(660, 'triangle', t, 0.1, 0.006, 0.35, out, 880));
+    }
+    return sources;
+  }
+
+  private fadeVoice(voice: VoiceState, to: number, duration: number): void {
+    if (voice.stopped || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    voice.gain.gain.cancelScheduledValues(now);
+    voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+    voice.gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, to)), now + Math.max(0, duration));
+  }
+
+  private stopVoice(voice: VoiceState, fadeSeconds: number): void {
+    if (voice.stopped || !this.ctx) return;
+    voice.stopped = true;
+    const index = this.voices.indexOf(voice);
+    if (index >= 0) this.voices.splice(index, 1);
+    const now = this.ctx.currentTime;
+    const stopAt = now + Math.max(0, fadeSeconds);
+    voice.gain.gain.cancelScheduledValues(now);
+    voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+    voice.gain.gain.linearRampToValueAtTime(0, stopAt);
+    for (const source of voice.sources) {
+      try { source.stop(stopAt); } catch { /* The source already ended. */ }
+    }
+    if (voice.sources.size === 0) this.releaseVoice(voice);
+  }
+
+  private releaseVoice(voice: VoiceState): void {
+    const index = this.voices.indexOf(voice);
+    if (index >= 0) this.voices.splice(index, 1);
+    voice.stopped = true;
+    for (const source of voice.sources) source.onended = null;
+    voice.sources.clear();
+    voice.gain.disconnect();
+  }
 
   /** Phát hiệu ứng; `vol` 0..1 (giảm theo khoảng cách), có chống phát chồng quá dày. */
   play(name: Sfx, vol = 1): void {
