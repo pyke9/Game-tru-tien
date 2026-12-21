@@ -5,6 +5,7 @@ import { stepMovement, spawnState, type MoveInput, type MoveState } from '../sha
 import { canFly, computeStats, expToNext, realmForLevel } from '../shared/progression';
 import { validateName } from '../shared/protocol';
 import { Heightfield, getHeightfield, rawHeight } from '../shared/terrain';
+import { HALL, PAVILIONS, hallBaseY, isSheltered, pavilionBaseY } from '../shared/structures';
 
 const hf = getHeightfield();
 const idle = (over: Partial<MoveInput> = {}): MoveInput => ({
@@ -42,6 +43,21 @@ describe('địa hình', () => {
     let max = -Infinity;
     for (const v of hf.data) max = Math.max(max, v);
     expect(max).toBeGreaterThan(60);
+  });
+});
+
+describe('mái che tĩnh', () => {
+  it('nhận đúng người dưới mái đình và ngoài mái', () => {
+    const pavilion = PAVILIONS[0];
+    const y = pavilionBaseY(hf, pavilion.x, pavilion.z) + 1.8;
+    expect(isSheltered(hf, pavilion.x, y, pavilion.z)).toBe(true);
+    expect(isSheltered(hf, pavilion.x + 20, y, pavilion.z)).toBe(false);
+  });
+
+  it('nhận đúng mái chính điện và không che người đứng trên mái', () => {
+    const base = hallBaseY(hf);
+    expect(isSheltered(hf, HALL.x, base + 4, HALL.z)).toBe(true);
+    expect(isSheltered(hf, HALL.x, base + 14, HALL.z)).toBe(false);
   });
 });
 

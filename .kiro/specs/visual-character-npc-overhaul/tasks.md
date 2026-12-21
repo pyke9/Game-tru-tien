@@ -520,8 +520,8 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
 - [x] 14. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 15. Ngày/đêm và thời tiết
-  - [ ] 15.1 Viết `shared/gameClock.ts` và Climate_Table
+- [x] 15. Ngày/đêm và thời tiết (phần bắt buộc)
+  - [x] 15.1 Viết `shared/gameClock.ts` và Climate_Table
     - `DEFAULT_DAY_MINUTES`, `gameHours(serverMs, dayMinutes, tz)`, `dayPhase`, `WEATHER_SLOT_MS`, `WEATHER_JITTER_MS`, `weatherBoundary`, `weatherAt` (rút lại khi trùng loại quá 2 lần liên tiếp)
     - `shared/data/climate.ts`: `CLIMATES` cho vùng hiện có; thêm Zone mới khi spec lối chơi xong
     - _Phụ thuộc spec lối chơi: task 15.1 (`DEFAULT_TZ` trong `shared/serverTime.ts`; nếu chưa có thì dùng `Intl.DateTimeFormat` với `Asia/Ho_Chi_Minh`), task 12 (danh sách Zone)_
@@ -546,7 +546,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 28: Zone cấm tuyết không bao giờ có tuyết**
     - **Validates: Requirements 5.9**
     - File `tests/gameClock.test.ts`
-  - [ ] 15.7 Viết `server/environment.ts` (`EnvironmentSystem`)
+  - [x] 15.7 Viết `server/environment.ts` (`EnvironmentSystem`)
     - `snapshot(nowMs)` gửi trong `welcome.env`; `update(nowMs)` mỗi giây phát `weather` khi Zone đổi; cấu hình `VTL_DAY_MINUTES` trong `server/index.ts`
     - Hệ thống chiến đấu, di chuyển không import `gameClock.ts`
     - _Requirements: 5.1, 5.2, 5.7, 5.10, 5.16_
@@ -554,7 +554,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - `welcome` có `env` đủ mọi Zone; Weather_State đổi thì mọi phiên nhận `weather`
     - File `tests/environmentNet.test.ts`
     - _Requirements: 5.2, 5.10_
-  - [ ] 15.9 Viết Sky_Renderer theo giờ
+  - [x] 15.9 Viết Sky_Renderer theo giờ
     - `client/src/world/skyState.ts`: `skyState(hours, w)`, `MIN_NIGHT_RATIO`; bảng `SKY_DAY`, `SKY_DUSK`, `SKY_NIGHT`
     - `sky.ts`: bỏ `SUN_DIR` hằng, thêm sao, đĩa trăng; `Environment.update` nhận `SkyState`; `nightLights` bật đèn lồng, cửa sổ, đỉnh hương trong `architecture.ts`; sương mù theo `fogDensity`
     - Client tính Game_Clock từ `serverNow()`; Wind_Field dùng Weather_State thật
@@ -567,7 +567,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 30: Tầm nhìn sương mù trong 60 đến 120 m**
     - **Validates: Requirements 5.13**
     - File `tests/gameClock.test.ts`
-  - [ ] 15.12 Viết Weather_Renderer và mái che
+  - [x] 15.12 Viết Weather_Renderer và mái che
     - `client/src/world/weather.ts`: `WeatherRenderer`, `weatherBlend`, `particleBudget`; mưa `LineSegments`, vệt nước ướt chỉ ở Cao, vòng gợn mặt nước, âm mưa trong `audio.ts`; tuyết `Points` và `uSnowCover`; đổi Zone trộn 30 giây
     - `shared/structures.ts`: cờ `roof`, `isSheltered(x, y, z)`; hạt ẩn trong hộp mái; `CharacterModel` nhân gió `SHELTER_WIND` khi dưới mái
     - _Phụ thuộc spec lối chơi: task 3 (lưới `nearbyColliders` trong `shared/structures.ts`); phần động trong `isSheltered` nối ở task 19.1_
@@ -584,7 +584,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 31: Ẩn hạt thời tiết dưới mái che**
     - **Validates: Requirements 5.15**
     - File `tests/gameClock.test.ts`
-  - [ ] 15.16 Hiển thị môi trường trong Debug_Panel
+  - [x] 15.16 Hiển thị môi trường trong Debug_Panel
     - Game_Clock, Weather_State Zone hiện tại, `offset` đồng hồ, số hạt thời tiết
     - _Requirements: 5.18, 15.10_
 

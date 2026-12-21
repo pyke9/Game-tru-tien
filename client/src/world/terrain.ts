@@ -63,11 +63,13 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
 
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = terrainWeatherUniforms.uWetness;
+    shader.uniforms.uSnowCover = terrainWeatherUniforms.uSnowCover;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNor = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${GLSL_NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform float uWetness; uniform float uSnowCover;\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${GLSL_NOISE}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -85,6 +87,9 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.92, 0.55), vec3(0.95, 0.75, 0.9), hash12(floor(p * 2.2) + 3.0)), fl * 0.7);
           // Ẩm ướt ven nước.
           diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(${WATER_LEVEL.toFixed(1)} - 0.5, ${WATER_LEVEL.toFixed(1)} + 0.8, vWPos.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.66, 0.72), uWetness);
+          float weatherSnow = uSnowCover * smoothstep(0.72, 0.92, vWNor.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), weatherSnow);
         }`,
       );
   };
@@ -93,6 +98,12 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
   mesh.name = 'terrain';
   return mesh;
 }
+
+export const terrainWeatherUniforms = {
+  uWetness: { value: 0 },
+  uSnowCover: { value: 0 },
+  uRainRipples: { value: 0 },
+};
 
 /** Mặt nước: sóng tổng sin + nhiễu, Fresnel phản chiếu trời, ánh mặt trời lấp lánh, nông thì trong, bọt ven bờ. */
 export function createWater(hf: Heightfield): THREE.Mesh {
@@ -114,7 +125,7 @@ export function createWater(hf: Heightfield): THREE.Mesh {
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 sunDir; uniform vec3 skyTop; uniform vec3 skyHorizon; uniform vec3 sunColor;
+       uniform float uTime; uniform float uRainRipples; uniform vec3 sunDir; uniform vec3 skyTop; uniform vec3 skyHorizon; uniform vec3 sunColor;
       varying vec3 vWPos;
       ${GLSL_TERRAIN}
       ${GLSL_NOISE}
@@ -133,7 +144,8 @@ export function createWater(hf: Heightfield): THREE.Mesh {
         float ground = terrainH(vWPos.xz);
         float depth = uWater - ground;
         if (depth < -0.05) discard;
-        vec2 g = waveGrad(vWPos.xz, uTime);
+         vec2 g = waveGrad(vWPos.xz, uTime);
+         g += vec2(sin(vWPos.x * 5.0 + uTime * 8.0), cos(vWPos.z * 5.4 - uTime * 7.0)) * 0.025 * uRainRipples;
         vec3 n = normalize(vec3(-g.x * 0.25, 1.0, -g.y * 0.25));
         vec3 v = normalize(cameraPosition - vWPos);
         float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
@@ -164,6 +176,7 @@ export function createWater(hf: Heightfield): THREE.Mesh {
     skyTop: { value: SKY.mid },
     skyHorizon: { value: SKY.horizon },
     sunColor: { value: SKY.sunColor },
+    uRainRipples: terrainWeatherUniforms.uRainRipples,
   });
   const m = new THREE.Mesh(geo, mat);
   m.position.y = WATER_LEVEL;

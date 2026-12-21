@@ -99,6 +99,8 @@ export interface Collider {
   bottom: number;
   top: number;
   floor: boolean;
+  /** Khối mái chỉ dùng truy vấn che mưa/gió, không chặn di chuyển. */
+  roof?: boolean;
   /** Bán kính bao để loại nhanh. */
   reach: number;
   /** Tên để debug. */
@@ -109,8 +111,8 @@ function circle(tag: string, x: number, z: number, r: number, bottom: number, to
   return { shape: 'circle', x, z, r, hw: 0, hd: 0, cos: 1, sin: 0, bottom, top, floor: false, reach: r, tag };
 }
 
-function box(tag: string, x: number, z: number, hw: number, hd: number, rot: number, bottom: number, top: number, floor = false): Collider {
-  return { shape: 'box', x, z, r: 0, hw, hd, cos: Math.cos(rot), sin: Math.sin(rot), bottom, top, floor, reach: Math.hypot(hw, hd), tag };
+function box(tag: string, x: number, z: number, hw: number, hd: number, rot: number, bottom: number, top: number, floor = false, roof = false): Collider {
+  return { shape: 'box', x, z, r: 0, hw, hd, cos: Math.cos(rot), sin: Math.sin(rot), bottom, top, floor, roof, reach: Math.hypot(hw, hd), tag };
 }
 
 /** Đổi tọa độ cục bộ của một nhóm (đặt tại ox, oz, xoay rot) sang tọa độ thế giới — giống Object3D.rotation.y. */
@@ -139,6 +141,7 @@ function buildColliders(hf: Heightfield): Collider[] {
     const half = s / 2;
     out.push(box('nền đình', pv.x, pv.z, (s + 2.2) / 2, (s + 2.2) / 2, pv.rot, py - 2, py + 0.25, true));
     out.push(box('nền đình', pv.x, pv.z, (s + 1.6) / 2, (s + 1.6) / 2, pv.rot, py - 2, py + 0.6, true));
+    out.push(box('mái đình', pv.x, pv.z, (s + 3.2) / 2, (s + 3.2) / 2, pv.rot, py + 4.2, py + 5.8, false, true));
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const p = toWorld(pv.x, pv.z, pv.rot, sx * half, sz * half);
@@ -166,6 +169,7 @@ function buildColliders(hf: Heightfield): Collider[] {
       out.push(box('bậc điện', p.x, p.z, 3.5, 0.5, rot, hy - 1, hy + 0.52 * (i + 1), true));
     }
     out.push(box('tường điện', HALL.x, HALL.z, (W - 2) / 2, (D - 2.4) / 2, rot, hy + 2.6, hy + 8.6));
+    out.push(box('mái điện', HALL.x, HALL.z, (W + 6) / 2, (D + 6) / 2, rot, hy + 8.6, hy + 13.5, false, true));
     for (let i = 0; i <= 6; i++) {
       for (const sz of [-1, 1]) {
         const p = at(-W / 2 + (i * W) / 6, (sz * D) / 2);
@@ -215,8 +219,19 @@ export function floorAt(hf: Heightfield, x: number, z: number, feetY: number): n
 
 /** Khối này có chặn cơ thể đứng ở độ cao chân `feetY` không. */
 function blocks(c: Collider, feetY: number): boolean {
+  if (c.roof) return false;
   if (c.floor && c.top <= feetY + STEP_UP) return false;
   return feetY < c.top && feetY + BODY_HEIGHT > c.bottom;
+}
+
+/** Điểm có một mái tĩnh nằm phía trên; phần Structure_Set động nối thêm ở task 19.1. */
+export function isSheltered(hf: Heightfield, x: number, y: number, z: number): boolean {
+  for (const c of collidersFor(hf)) {
+    if (!c.roof || c.bottom <= y) continue;
+    if (Math.abs(x - c.x) > c.reach || Math.abs(z - c.z) > c.reach) continue;
+    if (contains(c, x, z)) return true;
+  }
+  return false;
 }
 
 /**

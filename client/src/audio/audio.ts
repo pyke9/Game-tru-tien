@@ -98,6 +98,8 @@ export class AudioEngine {
   private lastPlay = new Map<string, number>();
   private pluckCache = new Map<string, AudioBuffer>();
   private voices: VoiceState[] = [];
+  private rainSource: AudioBufferSourceNode | null = null;
+  private rainGain: GainNode | null = null;
 
   constructor() {
     this.settings = { ...DEFAULTS, ...this.load() };
@@ -131,6 +133,32 @@ export class AudioEngine {
 
   get voiceCount(): number {
     return this.voices.length;
+  }
+
+  /** Âm mưa liên tục trên SFX bus; gain thay đổi mượt, dưới mái giảm còn 20%. */
+  setRain(intensity: number, sheltered = false): void {
+    const target = Math.max(0, Math.min(1, intensity)) * (sheltered ? 0.2 : 1) * 0.28;
+    if (target <= 0 && !this.ctx) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (!this.rainSource || !this.rainGain) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuf;
+      source.loop = true;
+      const high = ctx.createBiquadFilter();
+      high.type = 'highpass';
+      high.frequency.value = 900;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 7000;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(high).connect(low).connect(gain).connect(this.sfxBus);
+      source.start();
+      this.rainSource = source;
+      this.rainGain = gain;
+    }
+    this.rainGain.gain.setTargetAtTime(target, ctx.currentTime, 0.35);
   }
 
   /** Tạo AudioContext (lần đầu có thao tác người dùng) và đồ thị trộn: sfx/nhạc → master (+ vang). */

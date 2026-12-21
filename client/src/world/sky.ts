@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/rng';
 import { GLSL_NOISE, globalUniforms } from './shared';
+import type { SkyState } from './skyState';
 
 /** Bảng màu bầu trời: chiều muộn trong vắt, chân trời ấm, xa xa sương lam. */
 export const SKY = {
@@ -13,6 +14,16 @@ export const SKY = {
 
 /** Hướng tới mặt trời (đơn vị). Ánh sáng chính chiếu ngược hướng này. */
 export const SUN_DIR = new THREE.Vector3(0.55, 0.42, 0.35).normalize();
+
+interface SkyUniforms {
+  top: { value: THREE.Color };
+  mid: { value: THREE.Color };
+  horizon: { value: THREE.Color };
+  sunDir: { value: THREE.Vector3 };
+  moonDir: { value: THREE.Vector3 };
+  sunColor: { value: THREE.Color };
+  stars: { value: number };
+}
 
 /** Vòm trời: gradient + đĩa mặt trời + quầng + mây fbm trôi theo thời gian. Luôn đi theo camera. */
 export function createSkyDome(): THREE.Mesh {
@@ -27,13 +38,15 @@ export function createSkyDome(): THREE.Mesh {
       mid: { value: SKY.mid },
       horizon: { value: SKY.horizon },
       sunDir: { value: SUN_DIR },
+      moonDir: { value: SUN_DIR.clone().negate() },
       sunColor: { value: SKY.sunColor },
+      stars: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor;
+      uniform float uTime; uniform float stars; uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunColor;
       varying vec3 vDir;
       ${GLSL_NOISE}
       void main() {
@@ -45,6 +58,10 @@ export function createSkyDome(): THREE.Mesh {
         float s = max(dot(d, sunDir), 0.0);
         col += sunColor * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.6);
         col += vec3(1.0, 0.95, 0.85) * smoothstep(0.9993, 0.9997, s) * 4.0;
+        float moon = smoothstep(0.9988, 0.9996, max(dot(d, moonDir), 0.0));
+        col += vec3(0.65, 0.75, 1.0) * moon * stars * 1.8;
+        float starNoise = hash12(floor(vec2(atan(d.z, d.x), acos(clamp(d.y, -1.0, 1.0))) * vec2(900.0, 450.0)));
+        col += vec3(0.75, 0.85, 1.0) * step(0.997, starNoise) * stars * smoothstep(-0.05, 0.3, h);
         // Mây: chiếu lên mặt phẳng trời, hai lớp fbm trôi khác tốc độ.
         if (h > 0.0) {
           vec2 uv = d.xz / (h + 0.12) * 1.6;
@@ -67,6 +84,17 @@ export function createSkyDome(): THREE.Mesh {
   m.frustumCulled = false;
   m.name = 'sky';
   return m;
+}
+
+export function applySkyState(mesh: THREE.Mesh, state: SkyState): void {
+  const mat = mesh.material as THREE.ShaderMaterial;
+  const u = mat.uniforms as unknown as SkyUniforms;
+  u.top.value.setHex(state.top);
+  u.mid.value.setHex(state.top).lerp(new THREE.Color(state.horizon), 0.45);
+  u.horizon.value.setHex(state.horizon);
+  u.sunDir.value.set(state.sunDir.x, state.sunDir.y, state.sunDir.z);
+  u.moonDir.value.set(state.moonDir.x, state.moonDir.y, state.moonDir.z);
+  u.stars.value = state.stars;
 }
 
 /**

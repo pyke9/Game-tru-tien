@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import { IDLE_STEP_AFTER_MS, INPUT_TOKENS_MAX, SNAPSHOT_EVERY_TICKS } from '../shared/constants';
+import { IDLE_STEP_AFTER_MS, INPUT_TOKENS_MAX, SIM_HZ, SNAPSHOT_EVERY_TICKS } from '../shared/constants';
 import { PK_OFF_DELAY_SEC, expForKill, moveModifiers } from '../shared/combat';
 import { PARTY_SHARE_RADIUS, partyExpShare } from '../shared/social';
 import { EQUIP_SLOTS, getItem, type EquipSlot } from '../shared/data/items';
@@ -37,6 +37,7 @@ import { ChatSystem, PartySystem, TradeSystem, type SocialWorld } from './social
 import type { Logger } from './logger';
 import { Monster, MonsterManager, type MonsterWorld } from './monsters';
 import { PlayerSession } from './player';
+import { EnvironmentSystem, type EnvironmentConfig } from './environment';
 import { dist2, hasStatus, secToTicks, statusViews, type Unit, type Vec3 } from './units';
 
 /** Bán kính gửi dữ liệu (interest management): chỉ gửi người, quái, sự kiện ở gần. */
@@ -54,6 +55,7 @@ export interface WorldOptions {
   accounts: AccountStore;
   /** Mọi tài khoản đều là quản trị (kiểm thử). */
   adminAll?: boolean;
+  environment: EnvironmentConfig;
 }
 
 /** Thế giới do server nắm quyền: nhận input, mô phỏng di chuyển và chiến đấu, phát snapshot. */
@@ -75,6 +77,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   readonly party: PartySystem;
   readonly chat: ChatSystem;
   readonly trade: TradeSystem;
+  readonly environment: EnvironmentSystem;
   private nextId = 1;
   private log: Logger;
 
@@ -98,6 +101,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.guilds = new GuildSystem(this, opts.guilds, this.items, log.child('guild'));
     this.chat = new ChatSystem(this, this.party, log.child('chat'), (p) => this.guilds.membersOf(p));
     this.trade = new TradeSystem(this, log.child('trade'));
+    this.environment = new EnvironmentSystem(this, opts.environment);
     if (opts.spawnMonsters ?? true) this.monsters.spawnZones(SPAWN_ZONES);
   }
 
@@ -314,6 +318,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       character: session.info(),
       state: session.state,
       roster,
+      env: this.environment.snapshot(Date.now()),
     });
     this.items.sendInv(session);
     this.quests.sendLog(session);
@@ -639,7 +644,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     for (const s of this.sessions.values()) this.stepPlayerMovement(s, now);
     this.combat.update(this.allUnits(), this.sessions.values());
     this.monsters.update();
-    if (this.tick % 30 === 0) {
+    if (this.tick % SIM_HZ === 0) {
+      this.environment.update(now);
       this.trade.update();
       this.guilds.wars.update();
     }

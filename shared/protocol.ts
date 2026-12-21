@@ -6,6 +6,7 @@ import type { GearVis } from './data/visuals';
 import type { Bag, EnhanceMap, Equipment } from './inventory';
 import type { MoveInput, MoveState } from './movement';
 import type { ChatChannel, PartyView, TradeView } from './social';
+import type { EnvView, WeatherState } from './gameClock';
 
 /** Giao thức client ⇄ server (JSON qua WebSocket). Trường `t` là loại tin. */
 
@@ -203,7 +204,11 @@ export type ServerMessage =
       character: CharacterInfo;
       state: MoveState;
       roster: CharacterInfo[];
+      env: EnvView;
+      /** Zone hiện tại áp thời tiết/gió cho player này. */
+      currentZoneId?: number;
     }
+  | { t: 'weather'; w: WeatherState }
   | { t: 'error'; code: string; message: string }
   | {
       t: 'snap';

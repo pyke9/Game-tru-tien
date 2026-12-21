@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../../../shared/terrain';
 import { Ambient } from './ambient';
-import { buildSanctuary } from './architecture';
+import { buildSanctuary, setNightLights } from './architecture';
 import { GrassField } from './grass';
 import { globalUniforms } from './shared';
-import { SKY, SUN_DIR, createDistantMountains, createSkyDome } from './sky';
+import { SKY, SUN_DIR, applySkyState, createDistantMountains, createSkyDome } from './sky';
+import type { SkyState } from './skyState';
 import { createTerrain, createWater } from './terrain';
 import { Vegetation } from './vegetation';
 
@@ -23,8 +24,11 @@ export class Environment {
   private vegetation: Vegetation;
   private ambient: Ambient;
   private hemi: THREE.HemisphereLight;
+  private scene: THREE.Scene;
+  private sunDir = SUN_DIR.clone();
 
   constructor(scene: THREE.Scene, hf: Heightfield) {
+    this.scene = scene;
     scene.background = SKY.fog.clone();
     scene.fog = new THREE.FogExp2(SKY.fog.getHex(), 0.0021);
 
@@ -64,7 +68,7 @@ export class Environment {
     const texel = 120 / this.sun.shadow.mapSize.x;
     const sx = Math.round(pos.x / texel) * texel;
     const sz = Math.round(pos.z / texel) * texel;
-    this.sun.position.set(sx + SUN_DIR.x * 250, pos.y + SUN_DIR.y * 250, sz + SUN_DIR.z * 250);
+    this.sun.position.set(sx + this.sunDir.x * 250, pos.y + this.sunDir.y * 250, sz + this.sunDir.z * 250);
     this.sun.target.position.set(sx, pos.y, sz);
     this.sky.position.copy(pos);
     this.mountains.position.set(pos.x * 0.6, 0, pos.z * 0.6);
@@ -73,11 +77,23 @@ export class Environment {
     globalUniforms.uPlayer.value.copy(pos);
   }
 
-  update(time: number, camPos: THREE.Vector3, playerPos: THREE.Vector3): void {
+  update(time: number, camPos: THREE.Vector3, playerPos: THREE.Vector3, sky?: SkyState): void {
     globalUniforms.uTime.value = time;
     // Gió đổi hướng / cường độ chậm theo thời gian.
     const a = 0.6 + Math.sin(time * 0.05) * 0.5;
     globalUniforms.uWind.value.set(Math.cos(a), Math.sin(a), 0.8 + Math.sin(time * 0.31) * 0.25 + Math.sin(time * 1.7) * 0.08);
+    if (sky) {
+      this.sunDir.set(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z);
+      this.sun.intensity = sky.sunIntensity * 2.6;
+      this.hemi.intensity = sky.ambient * 2.4;
+      applySkyState(this.sky, sky);
+      this.scene.background = new THREE.Color(sky.fog);
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.setHex(sky.fog);
+        this.scene.fog.density = sky.fogDensity > 0 ? sky.fogDensity : 0.0021;
+      }
+      setNightLights(sky.nightLights);
+    }
     this.ambient.update(playerPos, time);
     void camPos;
   }

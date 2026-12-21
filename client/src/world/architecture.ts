@@ -26,6 +26,14 @@ const MAT = {
 /** Ngói: màu lam đen, có sọc rãnh ngói theo chiều dốc (màu đỉnh). */
 const ROOF_TILE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
 
+/** Đèn kiến trúc bật ở bình minh/hoàng hôn/đêm, tắt ban ngày. */
+export function setNightLights(on: boolean): void {
+  MAT.lantern.emissiveIntensity = on ? 2.2 : 0.08;
+  MAT.paper.emissiveIntensity = on ? 1.4 : 0.03;
+  MAT.lanternGlow.opacity = on ? 1 : 0.08;
+  MAT.lanternGlow.transparent = !on;
+}
+
 /**
  * Mái chóp (hip roof) cong kiểu Á Đông: mặt lõm, 4 góc vểnh lên.
  * w, d = kích thước đáy (đã gồm phần mái đua), h = chiều cao, curl = độ vểnh góc.

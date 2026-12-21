@@ -60,8 +60,14 @@ import { TelegraphRenderer } from './fx/telegraphRenderer';
 import { GameWindow, hideTooltip } from './ui/window';
 import type { Hud } from './ui/hud';
 import { Environment, type GfxQuality } from './world/environment';
+import { WeatherRenderer } from './world/weather';
 import { NearShadow, nearShadowSet } from './world/nearShadow';
 import { PostFx, loadQuality, saveQuality } from './world/postfx';
+import { gameHours, DEFAULT_DAY_MINUTES, DEFAULT_TZ } from '../../shared/gameClock';
+import type { WeatherState } from '../../shared/gameClock';
+import { skyState } from './world/skyState';
+import { WORLD_ZONE_ID, WORLD_ZONE_SEED, DEFAULT_WEATHER } from './entities/windState';
+import { isSheltered } from '../../shared/structures';
 
 const log = createLogger('game');
 
@@ -197,6 +203,12 @@ export class Game {
   private settingsWin: SettingsWindow;
   /** Gọi khi đã rời thế giới về sảnh (main.ts dọn game và hiện màn hình chọn nhân vật). */
   onLeave: ((chars: Extract<ServerMessage, { t: 'chars' }>) => void) | null = null;
+  private weatherStates = new Map<string, WeatherState>();
+  private weather: WeatherRenderer;
+  /** Zone hiện tại dùng để chọn Weather State áp vào WeatherRenderer. */
+  private currentZoneId = WORLD_ZONE_ID;
+  private dayMinutes = DEFAULT_DAY_MINUTES;
+  private tz = DEFAULT_TZ;
 
   constructor(
     private conn: Connection,
@@ -223,6 +235,7 @@ export class Game {
     this.env = new Environment(this.scene, this.hf);
     this.post = new PostFx(this.renderer, this.scene, this.camera);
     this.nearShadow = new NearShadow(this.scene, this.renderer);
+    this.weather = new WeatherRenderer(this.scene, welcome.env.weather[0]);
     this.applyQuality(loadQuality());
     this.input = new Input(this.renderer.domElement);
     this.fx = new FxManager(this.scene);
@@ -424,6 +437,8 @@ export class Game {
 
   private bindNetwork(): void {
     this.listen('snap', (m) => this.onSnap(m));
+    this.listen('welcome', (m) => this.onWelcome(m));
+    this.listen('weather', (m) => this.onWeather(m));
     this.listen('pong', (m) => (this.ping = Date.now() - m.c));
     this.listen('pjoin', (m) => {
       this.roster.set(m.player.id, m.player);
@@ -691,6 +706,24 @@ export class Game {
     for (const id of [...this.entities.keys()]) if (!seen.has(id)) this.removeEntity(id);
 
     for (const ev of m.ev) this.onEvent(ev);
+  }
+
+  /** Khi vào thế giới: giữ múi giờ/độ dài ngày và bản sao Weather State Zone hiện tại. */
+  private onWelcome(m: Welcome): void {
+    this.currentZoneId = (m.currentZoneId ?? WORLD_ZONE_ID) as string;
+    this.dayMinutes = m.env.dayMinutes;
+    this.tz = m.env.tz;
+    for (const w of m.env.weather) this.weatherStates.set(w.zoneId, w);
+    this.weather.setTarget(this.weatherStates.get(this.currentZoneId) ?? DEFAULT_WEATHER);
+    this.env.update(this.time, this.camera.position, this.selfAvatar.root.position, skyState(gameHours(m.env.serverMs, this.dayMinutes, this.tz), this.weather.state));
+    updateSceneWind(m.env.serverMs, this.weather.state, WORLD_ZONE_SEED);
+  }
+
+  /** Thời tiết đổi ở Zone hiện tại thì chuyển mục tiêu WeatherRenderer. */
+  private onWeather(m: ServerMessage): void {
+    const ev = m as Extract<ServerMessage, { t: 'weather' }>;
+    this.weatherStates.set(ev.w.zoneId, ev.w);
+    if (ev.w.zoneId === this.currentZoneId) this.weather.setTarget(ev.w);
   }
 
   private pushSample(id: number, create: () => Avatar | MonsterView, s: Sample): void {
@@ -1240,9 +1273,6 @@ export class Game {
     }
     if (steps === 5) this.acc = 0;
 
-    // Wind_Field của Zone hiện tại theo giờ server ước lượng (tick · SIM_DT); Weather_State mặc định `clear`
-    // tới khi có EnvironmentSystem (task 15).
-    updateSceneWind(this.nowTick * SIM_DT * 1000);
     this.renderSelf(dt);
     this.updateLod(dt);
     this.renderEntities(dt, now);
@@ -1259,7 +1289,7 @@ export class Game {
     this.combatUi.updateDeath(this.me, tick);
     this.combatUi.updatePotions(this.potionCounts(), this.me, tick);
     this.updateNpcs(dt);
-    this.env.update(this.time, this.camera.position, this.selfAvatar.root.position);
+    this.updateEnvironment(dt);
     buildQueue.run();
     this.post.render();
     this.updateStats(dt, now);
@@ -1302,6 +1332,18 @@ export class Game {
     if (near[0]) casters.push(this.selfAvatar.root);
     for (let i = 0; i < avatars.length; i++) if (near[i + 1]) casters.push(avatars[i].root);
     this.nearShadow.update(feet, shaded, casters);
+  }
+
+  /** Đồng bộ trời, gió và thời tiết theo đồng hồ server; cập nhật Debug Panel. */
+  private updateEnvironment(dt: number): void {
+    const serverMs = this.conn.serverNow();
+    const envHours = gameHours(serverMs, this.dayMinutes, this.tz);
+    const weather = this.weatherStates.get(this.currentZoneId) ?? DEFAULT_WEATHER;
+    const sky = skyState(envHours, weather);
+    this.env.update(this.time, this.camera.position, this.selfAvatar.root.position, sky);
+    updateSceneWind(serverMs, weather, WORLD_ZONE_SEED);
+    const sheltered = isSheltered(this.hf, this.camera.position.x, this.camera.position.y, this.camera.position.z);
+    this.weather.update(dt, this.camera.position, sheltered, this.quality);
   }
 
   private applyQuality(q: GfxQuality): void {
@@ -1494,6 +1536,8 @@ export class Game {
     const memory = this.renderer.info.memory;
     const textureEstimate = estimateTextureMemory(this.scene, memory.textures, textureCache.values());
     const textureMb = textureEstimate.bytes / (1024 * 1024);
+    const weather = this.weatherStates.get(this.currentZoneId) ?? DEFAULT_WEATHER;
+    const sky = skyState(gameHours(this.conn.serverNow(), this.dayMinutes, this.tz), weather);
     let monsters = 0;
     for (const e of this.entities.values()) if (e.view.kind === 'monster') monsters++;
     this.debug.update({
@@ -1520,6 +1564,8 @@ export class Game {
       'Texture ước tính': `${textureMb.toFixed(1)} MB (${textureEstimate.known}/${textureEstimate.total} biết cỡ)`,
       'Near Shadow GPU': this.nearShadow.gpuStatus,
       'Blob shadow': String(this.nearShadow.blobCount),
+      'Thời tiết': `${weather.kind} (${Math.round(weather.intensity * 100)}%)`,
+      'Trời': sky.stars > 0.5 ? 'Đêm' : sky.sunIntensity > 0.5 ? 'Trưa' : 'Hạng/dao',
       'Băng thông': `↓ ${(lb.inRate / 1024).toFixed(1)} KB/s  ↑ ${(lb.outRate / 1024).toFixed(1)} KB/s`,
     });
   }

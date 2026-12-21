@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
-import { MAX_MESSAGE_BYTES, SIM_DT } from '../shared/constants';
+import { MAX_MESSAGE_BYTES, SIM_DT, TERRAIN_SEED } from '../shared/constants';
+import { DEFAULT_DAY_MINUTES, DEFAULT_TZ } from '../shared/gameClock';
 import { getHeightfield } from '../shared/terrain';
 import { CharacterStore } from './characterStore';
 import { GuildStore } from './guildStore';
@@ -19,6 +20,9 @@ export interface ServerOptions {
   spawnMonsters?: boolean;
   /** Mọi tài khoản là quản trị (chỉ kiểm thử). */
   adminAll?: boolean;
+  dayMinutes?: number;
+  tz?: string;
+  worldSeed?: number;
 }
 
 export interface RunningServer {
@@ -44,7 +48,15 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const store = new CharacterStore(db, log.child('store'));
   const guilds = new GuildStore(db, log.child('guilds'));
   const accounts = new AccountStore(db, log.child('accounts'));
-  const world = new World(store, hf, log, { dev: opts.dev, spawnMonsters: opts.spawnMonsters, guilds, accounts, adminAll: opts.adminAll });
+  const dayMinutes = Number.isFinite(opts.dayMinutes) && opts.dayMinutes! > 0 ? opts.dayMinutes! : DEFAULT_DAY_MINUTES;
+  const world = new World(store, hf, log, {
+    dev: opts.dev,
+    spawnMonsters: opts.spawnMonsters,
+    guilds,
+    accounts,
+    adminAll: opts.adminAll,
+    environment: { dayMinutes, tz: opts.tz || DEFAULT_TZ, worldSeed: opts.worldSeed ?? TERRAIN_SEED },
+  });
 
   const wss = new WebSocketServer({ port: opts.port, maxPayload: MAX_MESSAGE_BYTES });
   await new Promise<void>((resolve, reject) => {
