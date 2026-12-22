@@ -33,7 +33,7 @@ export type EffectDef =
 export type EffectType = EffectDef['type'];
 /** Danh sách loại hiệu ứng server đã xử lý. Kiểm thử bắt lỗi nếu dữ liệu dùng loại chưa có. */
 export const IMPLEMENTED_EFFECTS: readonly EffectType[] = [
-  'resource_gen', 'resource_cost', 'deploy',
+  'resource_gen', 'resource_cost', 'deploy', 'summon',
   'damage', 'heal', 'dot', 'hot', 'shield', 'stun', 'root', 'slow', 'buff', 'taunt', 'dash', 'lifesteal', 'stealth', 'cleanse',
 ];
 

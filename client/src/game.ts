@@ -1,3 +1,4 @@
+import { SummonView } from './entities/summonView';
 import { DeployableView } from './fx/deployableView';
 import * as THREE from 'three';
 import { INTERP_DELAY_TICKS, SIM_DT, SIM_HZ } from '../../shared/constants';
@@ -349,7 +350,7 @@ export class Game {
           const out: { id: number; defId: string; x: number; z: number; level: number; boss: boolean }[] = [];
           for (const [id, e] of this.entities) {
             const v = e.view;
-            if (v instanceof MonsterView && !v.dead) out.push({ id, defId: v.def.id, x: v.root.position.x, z: v.root.position.z, level: v.level, boss: !!v.def.boss });
+            if (v instanceof MonsterView && !(v instanceof SummonView) && !v.dead) out.push({ id, defId: v.def.id, x: v.root.position.x, z: v.root.position.z, level: v.level, boss: !!v.def.boss });
           }
           return out;
         },
@@ -716,11 +717,14 @@ export class Game {
         { tick: m.tick, x, y, z, yaw, flags, hp },
       );
     }
-    for (const [id, x, y, z, yaw, flags, hp, typeIdx, level] of m.ms) {
+    for (const [id, x, y, z, yaw, flags, hp, typeIdx, level, summon] of m.ms) {
       const def = MONSTERS[typeIdx];
       if (!def) continue;
       seen.add(id);
-      this.pushSample(id, () => new MonsterView(id, def.id, level), { tick: m.tick, x, y, z, yaw, flags, hp });
+      this.pushSample(id, () => summon ? new SummonView(id, level, summon) : new MonsterView(id, def.id, level),
+        { tick: m.tick, x, y, z, yaw, flags, hp });
+      const view = this.entities.get(id)?.view;
+      if (summon && view instanceof SummonView) view.info = summon;
     }
     for (const id of [...this.entities.keys()]) if (!seen.has(id)) this.removeEntity(id);
 
@@ -845,6 +849,9 @@ export class Game {
         this.showHit(ev);
         return;
       }
+      case 'vanish':
+        this.removeEntity(ev.d);
+        return;
       case 'die': {
         const dv = this.viewOf(ev.d);
         if (dv) dv.dead = true;
@@ -877,6 +884,7 @@ export class Game {
 
   private isHostile(v: UnitView): boolean {
     if (v.dead) return false;
+    if (v instanceof SummonView) return v.info.hostile;
     if (v instanceof MonsterView) return true;
     if (v instanceof Avatar && v.id !== this.selfId) {
       const mine = this.partyIds.has(v.id) ? 1 : null;
@@ -1542,7 +1550,7 @@ export class Game {
         hpPct: v.hpPct,
         hostile,
         dead: v.dead,
-        subtitle: v.def.boss ? 'Thủ lĩnh' : v.def.aggressive ? 'Quái chủ động tấn công' : 'Quái bị động',
+        subtitle: v instanceof SummonView ? 'Đơn vị triệu hồi' : v.def.boss ? 'Thủ lĩnh' : v.def.aggressive ? 'Quái chủ động tấn công' : 'Quái bị động',
       };
     } else {
       const a = v as Avatar;

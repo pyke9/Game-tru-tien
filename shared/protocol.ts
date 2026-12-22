@@ -128,7 +128,8 @@ export const FLAG_PK = 128;
 /** Người chơi: [id, x, y, z, yaw, cờ, %HP]. */
 export type PlayerTuple = [number, number, number, number, number, number, number];
 /** Quái: [id, x, y, z, yaw, cờ, %HP, chỉ số loại quái trong MONSTERS, cấp]. */
-export type MonsterTuple = [number, number, number, number, number, number, number, number, number];
+export interface SummonInfo { ownerId: number; summonId: string; name: string; hostile: boolean }
+export type MonsterTuple = [number, number, number, number, number, number, number, number, number, SummonInfo?];
 
 export interface StatusView {
   key: string;
@@ -177,6 +178,7 @@ export type CombatEvent =
   | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
   | { k: 'tgx'; s: number }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
+  | { k: 'vanish'; d: number }
   | { k: 'die'; d: number; s: number | null };
 
 // ---------- Server → Client ----------
@@ -267,5 +269,7 @@ export function validateName(raw: unknown): string | null {
 
 /** Id quái bắt đầu từ số này để không trùng id người chơi. */
 export const MONSTER_ID_BASE = 1_000_000;
+export const SUMMON_ID_BASE = 1_000_000_000;
+export const isSummonId = (id: number) => id >= SUMMON_ID_BASE && id < DEPLOYABLE_ID_BASE;
 export const DEPLOYABLE_ID_BASE = 2_000_000_000;
-export const isMonsterId = (id: number) => id >= MONSTER_ID_BASE && id < DEPLOYABLE_ID_BASE;
+export const isMonsterId = (id: number) => id >= MONSTER_ID_BASE && id < SUMMON_ID_BASE;

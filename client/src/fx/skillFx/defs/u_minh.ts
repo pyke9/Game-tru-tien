@@ -6,5 +6,5 @@ export const U_MINH_FX = [
   skillFxDef('um_thuc_cot'),
   skillFxDef('um_hap_huyet'),
   skillFxDef('um_quy_anh'),
-  skillFxDef('um_u_minh_hoa'),
+  skillFxDef('um_chieu_hon'),
 ] as const;

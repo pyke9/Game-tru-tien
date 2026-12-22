@@ -1,3 +1,4 @@
+import { Summon, SummonManager } from './summons';
 import { sectSkills } from '../shared/data/skills';
 import { skillText } from '../shared/skillText';
 import type { WebSocket } from 'ws';
@@ -19,6 +20,7 @@ import {
   FLAG_PK,
   FLAG_STEALTH,
   isMonsterId,
+  isSummonId,
   type CombatEvent,
   type PartyTuple,
   type PlayerTuple,
@@ -70,6 +72,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   readonly dev: boolean;
   readonly combat: CombatSystem;
   readonly monsters: MonsterManager;
+  readonly summons: SummonManager;
   readonly items: ItemSystem;
   readonly quests: QuestSystem;
   readonly forge: ForgeSystem;
@@ -93,6 +96,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.dev = opts.dev;
     const rng = opts.rng ?? Math.random;
     this.combat = new CombatSystem(this, rng);
+    this.summons = new SummonManager(hf, this.combat);
     this.monsters = new MonsterManager(this, this.combat, hf, log.child('monsters'), rng);
     this.items = new ItemSystem(this, log.child('items'), rng);
     this.quests = new QuestSystem(this, this.items, log.child('quests'));
@@ -110,6 +114,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   // ======================= Truy vấn cho chiến đấu / AI =======================
 
   getUnit(id: number): Unit | undefined {
+    if (isSummonId(id)) return this.summons.units.get(id);
     return isMonsterId(id) ? this.monsters.monsters.get(id) : this.sessions.get(id);
   }
 
@@ -120,6 +125,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   *unitsNear(p: Vec3, radius: number): Iterable<Unit> {
     for (const s of this.sessions.values()) if (dist2(s.state, p) <= radius) yield s;
     yield* this.monsters.near(p, radius);
+    yield* this.summons.near(p, radius);
   }
 
   notice(p: PlayerSession, text: string): void {
@@ -165,11 +171,20 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   }
 
   onKill(killer: Unit | null, victim: Unit): void {
-    if (victim.kind === 'player') this.combat.deployables.removeAllOf(victim.id);
+    if (victim instanceof Summon) {
+      this.summons.units.delete(victim.id);
+      return;
+    }
+    if (killer instanceof Summon) killer = killer.owner;
+    if (victim.kind === 'player') {
+      this.combat.deployables.removeAllOf(victim.id);
+      this.summons.removeAllOf(victim.id);
+    }
     if (victim instanceof Monster) {
       // Mọi người chơi có tham gia đánh (trong bảng thù hận, ở gần) đều nhận kinh nghiệm.
       const base = monsterExp(victim.def, victim.level);
-      const ids = new Set<number>(victim.threat.keys());
+      const ids = new Set<number>();
+      for (const id of victim.threat.keys()) ids.add(this.summons.units.get(id)?.ownerId ?? id);
       if (killer?.kind === 'player') ids.add(killer.id);
       const earners: PlayerSession[] = [];
       const add = (p: PlayerSession | undefined, radius: number) => {
@@ -618,6 +633,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private removeSession(s: PlayerSession): void {
     this.combat.deployables.removeAllOf(s.id);
+    this.summons.removeAllOf(s.id);
     if (!this.sessions.delete(s.id)) return;
     // Quái quên người đã thoát, người khác ngừng đánh thường vào người này.
     for (const m of this.monsters.monsters.values()) m.threat.delete(s.id);
@@ -649,7 +665,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.tick++;
     const now = Date.now();
     for (const s of this.sessions.values()) this.stepPlayerMovement(s, now);
+    this.summons.expire(this.tick);
     this.combat.update(this.allUnits(), this.sessions.values());
+    this.summons.update(this.tick, id => this.getUnit(id));
     this.monsters.update();
     this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick);
     this.combat.updateZones();
@@ -664,6 +682,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   private *allUnits(): Iterable<Unit> {
     yield* this.sessions.values();
     yield* this.monsters.monsters.values();
+    yield* this.summons.units.values();
   }
 
   private stepPlayerMovement(s: PlayerSession, now: number): void {
@@ -717,12 +736,16 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       s.seenVis = inAoi;
       const ms = [...this.monsters.near(s.state, AOI_RADIUS)].map((m) => m.tuple());
       const ev: CombatEvent[] = [];
-      for (const e of events) if (Math.hypot(e.x - s.state.x, e.z - s.state.z) <= EVENT_RADIUS) ev.push(e.ev);
+      for (const e of events) {
+        const removed = e.ev.k === 'vanish' || (e.ev.k === 'die' && isSummonId(e.ev.d));
+        if (Math.hypot(e.x - s.state.x, e.z - s.state.z) <= (removed ? AOI_RADIUS : EVENT_RADIUS)) ev.push(e.ev);
+      }
       // Vị trí của chính mình gửi đủ độ chính xác để client đối chiếu dự đoán không bị lệch.
       const members = this.party.members(s);
       const pt: PartyTuple[] | undefined = members.length
         ? members.map((m) => [m.id, Math.ceil((m.hp / m.maxHp) * 100), Math.floor((m.mp / m.maxMp) * 100), r2(m.state.x), r2(m.state.z), m.alive ? 0 : 1, m.level])
         : undefined;
+      for (const summon of this.summons.near(s.state, AOI_RADIUS)) ms.push(summon.tuple(s));
       const dp = this.combat.deployables.snapshot(s.state, AOI_RADIUS, this.tick);
       send(s.ws, { t: 'snap', dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
     }

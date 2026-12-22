@@ -9,6 +9,7 @@ function describe(e: EffectDef, name: string): string {
     case 'damage': return `Gây thêm ${Math.round(e.coef * 100)}% công.`;
     case 'heal': return `Hồi thêm ${Math.round(e.coef * 100)}% công phép.`;
     case 'shield': return `Tạo khiên bằng ${e.pctMaxHp}% HP trong ${e.duration} giây.`;
+    case 'summon': return `Tồn tại ${e.durationSec} giây, tối đa ${e.maxAlive} cùng lúc.`;
     case 'deploy': return `Đặt vùng bán kính ${e.radius} m trong ${e.duration} giây, mỗi ${e.tickSec} giây một lần. ${describe(e.effect, name)}`;
     default: return '';
   }
@@ -16,6 +17,6 @@ function describe(e: EffectDef, name: string): string {
 
 export function skillText(sk: SkillDef): string {
   const name = getSect(sk.sectId)!.resource.name;
-  const extra = sk.effects.filter(e => ['resource_gen','resource_cost','deploy'].includes(e.type));
+  const extra = sk.effects.filter(e => ['resource_gen','resource_cost','deploy','summon'].includes(e.type));
   return [sk.description, ...extra.map(e => describe(e, name))].filter(Boolean).join(' ');
 }

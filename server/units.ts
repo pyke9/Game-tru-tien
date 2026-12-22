@@ -38,6 +38,9 @@ export interface Status {
 export type UnitStats = AttackerStats & DefenderStats;
 
 export interface Unit {
+  readonly ownerId?: number;
+  readonly owner?: Unit;
+  lastAttacker?: { id: number; tick: number };
   readonly id: number;
   readonly kind: 'player' | 'monster';
   readonly name: string;
@@ -89,7 +92,18 @@ export function dist2(a: { x: number; z: number }, b: { x: number; z: number }):
 export { inSafeZone };
 
 /** Quái ⇄ người chơi luôn thù địch; người chơi với nhau theo luật PK dùng chung với client. */
+export function effectiveSide(unit: Unit): Unit {
+  return unit.owner ?? unit;
+}
+
 export function isHostile(a: Unit, b: Unit): boolean {
+  if (a.owner || b.owner) {
+    if (a.owner?.alive === false || b.owner?.alive === false) return false;
+    if (inSafeZone(a.pos()) || inSafeZone(b.pos()) ||
+        (a.owner && inSafeZone(a.owner.pos())) || (b.owner && inSafeZone(b.owner.pos()))) return false;
+  }
+  a = effectiveSide(a);
+  b = effectiveSide(b);
   if (a === b) return false;
   if (a.kind === 'monster' || b.kind === 'monster') return a.kind !== b.kind;
   const pa = a.pos();

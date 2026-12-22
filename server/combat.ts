@@ -1,3 +1,5 @@
+import { getSummon } from '../shared/data/summons';
+import { Summon, type SummonManager } from './summons';
 import { SectResourceSystem } from './sectResource';
 import { DeployableManager } from './deployables';
 import { SIM_HZ } from '../shared/constants';
@@ -16,6 +18,7 @@ import type { Monster } from './monsters';
 import type { PlayerSession } from './player';
 import {
   dist3,
+  effectiveSide,
   hasStatus,
   isBehind,
   isFriendly,
@@ -29,6 +32,7 @@ import {
 
 /** Phần thế giới mà hệ thống chiến đấu cần biết. */
 export interface CombatWorld {
+  readonly summons: SummonManager;
   readonly tick: number;
   getUnit(id: number): Unit | undefined;
   unitsNear(p: Vec3, radius: number): Iterable<Unit>;
@@ -46,7 +50,7 @@ const MAX_AOE_TARGETS = 10;
 const REGEN_INTERVAL = SIM_HZ; // 1 giây
 const OUT_OF_COMBAT_TICKS = 6 * SIM_HZ;
 
-const isMonster = (u: Unit): u is Monster => u.kind === 'monster';
+const isMonster = (u: Unit): u is Monster => u.kind === 'monster' && u.ownerId === undefined;
 const isPlayer = (u: Unit): u is PlayerSession => u.kind === 'player';
 
 /**
@@ -183,6 +187,10 @@ export class CombatSystem {
       const e = raw.type === 'resource_cost' ? raw.thenBonus : raw;
       if (!e) continue;
       if (e.type === 'resource_gen') this.resources.add(p, e.amount);
+      else if (e.type === 'summon') {
+        const def = getSummon(e.summonId);
+        if (def) this.world.summons.spawn(p, def, e.durationSec, e.maxAlive, this.tick);
+      }
       else if (e.type === 'deploy') this.deployables.place(p, primary.pos(), e, sk, this.tick);
       else effects.push(e);
     }
@@ -336,13 +344,13 @@ export class CombatSystem {
 
   /** Một đòn trực tiếp: tính trúng/trượt, bạo kích, rồi trừ máu. */
   strike(src: Unit, dst: Unit, coef: number, type: 'physical' | 'magic', bonusCrit = 0): number {
-    const pvp = src.kind === 'player' && dst.kind === 'player';
+    const pvp = effectiveSide(src).kind === 'player' && effectiveSide(dst).kind === 'player';
     const roll = rollDamage(src.stats, dst.stats, { coef, type, pvp, bonusCrit, multiplier: this.damageMultiplier(src, dst) }, this.rng);
     return this.applyDamage(src, dst, roll, false);
   }
 
   private rollPeriodic(src: Unit, dst: Unit, coef: number, sk: SkillDef): number {
-    const pvp = src.kind === 'player' && dst.kind === 'player';
+    const pvp = effectiveSide(src).kind === 'player' && effectiveSide(dst).kind === 'player';
     return rollDamage(src.stats, dst.stats, { coef, type: sk.damageType, pvp, periodic: true, multiplier: this.damageMultiplier(src, dst) }, this.rng)
       .amount;
   }
@@ -350,6 +358,8 @@ export class CombatSystem {
   /** Trừ máu sau khiên; xử lý thù hận và cái chết. Trả về lượng máu thật bị trừ. */
   applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean): number {
     if (!dst.alive) return 0;
+    if ((src?.owner || dst.owner) && (!src?.alive || !isHostile(src, dst))) return 0;
+    if (src?.owner) src.owner.lastCombatTick = this.tick;
     const sid = src?.id ?? 0;
     if (src) src.lastCombatTick = this.tick;
     dst.lastCombatTick = this.tick;
@@ -382,7 +392,10 @@ export class CombatSystem {
       { k: 'hit', s: sid, d: dst.id, a: amount, h: 'dmg', ...(roll.crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) },
       dst.pos(),
     );
-    if (src) this.provoke(src, dst, amount);
+    if (src) {
+      this.provoke(src, dst, amount);
+      dst.lastAttacker = { id: src.id, tick: this.tick };
+    }
     if (dst.hp <= 0) this.kill(src, dst);
     return dealt;
   }
@@ -403,7 +416,10 @@ export class CombatSystem {
 
   /** Đánh quái thì quái ghét người đánh. */
   private provoke(src: Unit, dst: Unit, amount: number): void {
-    if (isMonster(dst) && src.kind === 'player') dst.addThreat(src.id, amount);
+    if (isMonster(dst) && effectiveSide(src).kind === 'player') {
+      dst.addThreat(src.id, amount);
+      if (src instanceof Summon && src.def.id === 'phan_than') dst.taunt(src.id);
+    }
   }
 
   private dropThreatOn(p: Unit): void {
@@ -596,7 +612,7 @@ export class CombatSystem {
       width: sp.width,
     };
     for (const u of this.world.unitsNear({ x: pending.cx, y: m.y, z: pending.cz }, sp.radius + 3)) {
-      if (u.alive && u.kind === 'player' && inTelegraph(tg, pending.cx, pending.cz, pending.yaw, u.pos().x, u.pos().z, u.bodyRadius)) {
+      if (u.alive && effectiveSide(u).kind === 'player' && inTelegraph(tg, pending.cx, pending.cz, pending.yaw, u.pos().x, u.pos().z, u.bodyRadius)) {
         this.strike(m, u, sp.coef, m.def.damageType);
       }
     }

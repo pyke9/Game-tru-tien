@@ -551,7 +551,7 @@ export class FxManager {
         if (kind === 'shield') return this.waterMirror(from);
         break;
       case 'u_minh':
-        if (kind === 'bolt') return this.ghostWisp(from, tgt, skillId === 'um_u_minh_hoa' ? 0x7dff4a : 0x9be36a, skillId === 'um_u_minh_hoa', onImpact);
+        if (kind === 'bolt') return this.ghostWisp(from, tgt, 0x9be36a, false, onImpact);
         if (kind === 'stun') return this.curse(tgt);
         if (kind === 'ring') return this.soulCircle(from, radius);
         if (kind === 'dash') return this.dashTrail(from, yaw, 0x6fbf5a, true);

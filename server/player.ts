@@ -33,6 +33,7 @@ export class PlayerSession implements Unit {
   statuses: Status[] = [];
   alive = true;
   lastCombatTick = -100000;
+  lastAttacker?: { id: number; tick: number };
   diedTick = 0;
 
   // Mạng / di chuyển

@@ -213,15 +213,15 @@ export class MonsterView implements UnitView {
   hpPct = 100;
   dead = false;
   private tag: THREE.Sprite;
-  private hpBar: HpBar;
+  protected hpBar: HpBar;
 
   constructor(
     readonly id: number,
-    defId: string,
+    defId: string | MonsterDef,
     readonly level: number,
     factory: ModelFactory = proceduralFactory,
   ) {
-    this.def = getMonster(defId)!;
+    this.def = typeof defId === 'string' ? getMonster(defId)! : defId;
     this.model = factory.monster(this.def);
     this.height = this.model.height;
     this.root.add(this.model.root);

@@ -299,22 +299,22 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - File `tests/sectResource.test.ts`
 
 - [ ] 10. Triệu hồi thật (Summon)
-  - [ ] 10.1 Khai báo Summon và thay kỹ năng tạm
+  - [x] 10.1 Khai báo Summon và thay kỹ năng tạm
     - Tạo `shared/data/summons.ts` (`hon_ma`, `phan_than`) với `statMul`, `attackRange`, `moveSpeed`, `followDistance = 30`
     - `shared/data/skills.ts`: thay `um_u_minh_hoa` bằng Chiêu Hồn và `ha_doan_hau` bằng Phân Thân dùng hiệu ứng `summon` (`durationSec`, `maxAlive`)
     - _Requirements: 3.1, 3.2, 3.3_
-  - [ ] 10.2 Hợp nhất luật thù địch cho Summon
+  - [x] 10.2 Hợp nhất luật thù địch cho Summon
     - `server/units.ts`: thêm `ownerId?` vào `Unit`, `effectiveSide`, sửa `isHostile` theo thiết kế; không sửa `playersHostile` trong `shared/combat.ts`
     - _Requirements: 3.9, 3.10_
-  - [ ] 10.3 Viết `server/summons.ts`
+  - [x] 10.3 Viết `server/summons.ts`
     - `Summon implements Unit`, chỉ số = chỉ số chủ × `statMul`; dải id `SUMMON_ID_BASE`
     - `SummonManager.spawn` (giới hạn `maxAlive`), `update` (theo chủ, đánh mục tiêu của chủ hoặc kẻ đang đánh chủ, quay về khi xa quá 30 m), hết giờ thì xoá kèm sự kiện biến mất, `removeAllOf(ownerId, filter?)`
     - _Requirements: 3.3, 3.4, 3.5, 3.6_
-  - [ ] 10.4 Nối Summon vào combat và World
+  - [x] 10.4 Nối Summon vào combat và World
     - `server/combat.ts`: xử lý hiệu ứng `summon`; Summon chết gửi sự kiện chết, không phát exp/đồ rơi
     - `server/world.ts`: `onKill` quy người hạ là Summon về `ownerId` (exp, tiến độ nhiệm vụ, đồ rơi); xoá Summon khi chủ chết/thoát/về chọn nhân vật; đưa Summon vào snapshot theo AOI 200 m kèm tên "X của Y"
     - _Requirements: 3.5, 3.6, 3.7, 3.8, 3.11, 3.12_
-  - [ ] 10.5 Hiển thị Summon ở client
+  - [x] 10.5 Hiển thị Summon ở client
     - Tạo `client/src/entities/summonView.ts` dùng lại `MonsterModel` (đổi màu/hào quang) với thanh máu và tên có tên chủ; `client/src/game.ts` cho chọn Summon làm mục tiêu
     - _Requirements: 3.11_
   - [ ]* 10.6 Viết property test cho chỉ số Summon
