@@ -1,6 +1,7 @@
-import { SPAWN_PLATEAU_HEIGHT, STEP_UP } from './constants';
+import { PLAZA_RADIUS, SPAWN_PLATEAU_HEIGHT, STEP_UP } from './constants';
 import { SECTS } from './data/sects';
 import type { Heightfield } from './terrain';
+import { ROCK_COLLIDE_HEIGHT, computeRockSpots, rockColliderRadius, type RockSpot } from './world/rockLayout';
 
 /**
  * Bố cục công trình quanh sơn môn và khối va chạm của chúng, dùng chung server / client.
@@ -13,7 +14,7 @@ import type { Heightfield } from './terrain';
  *   cao hơn thì chặn như tường (nhảy lên được nếu đủ cao).
  */
 
-export const PLAZA_RADIUS = 31;
+export { PLAZA_RADIUS, ROCK_COLLIDE_HEIGHT };
 export const BODY_RADIUS = 0.35;
 export const BODY_HEIGHT = 1.8;
 
@@ -122,7 +123,7 @@ function toWorld(ox: number, oz: number, rot: number, lx: number, lz: number): {
   return { x: ox + lx * c + lz * s, z: oz - lx * s + lz * c };
 }
 
-function buildColliders(hf: Heightfield): Collider[] {
+function buildStructureColliders(hf: Heightfield): Collider[] {
   const y = SPAWN_PLATEAU_HEIGHT;
   const out: Collider[] = [];
 
@@ -183,6 +184,54 @@ function buildColliders(hf: Heightfield): Collider[] {
   return out;
 }
 
+/**
+ * Bố cục công trình đã dựng (chỉ công trình, chưa có đá) — dùng để chặn chỗ đặt đá trang trí.
+ * Trả đúng mảng sẽ nằm trong `collidersFor`, nên không có vòng import với `rockLayout.ts`.
+ */
+const structureCache = new WeakMap<Heightfield, Collider[]>();
+
+export function structureColliders(hf: Heightfield): Collider[] {
+  let list = structureCache.get(hf);
+  if (!list) {
+    list = buildStructureColliders(hf);
+    structureCache.set(hf, list);
+  }
+  return list;
+}
+
+/** Điểm (x, z) có nằm trong hình chiếu của một công trình (nới `pad`) không. */
+function hitsStructure(hf: Heightfield, x: number, z: number, pad: number): boolean {
+  for (const c of structureColliders(hf)) {
+    if (Math.abs(x - c.x) > c.reach + pad || Math.abs(z - c.z) > c.reach + pad) continue;
+    if (contains(c, x, z, pad)) return true;
+  }
+  return false;
+}
+
+/** Đá trang trí: một bộ dùng chung cho client dựng hình và server tạo va chạm. */
+const rockCache = new WeakMap<Heightfield, RockSpot[]>();
+
+export function decorativeRocks(hf: Heightfield): RockSpot[] {
+  let list = rockCache.get(hf);
+  if (!list) {
+    // Chừa lề bằng bán kính cơ thể để không viên đá nào chạm tường / cột.
+    list = computeRockSpots(hf, (x, z) => hitsStructure(hf, x, z, BODY_RADIUS + 0.4));
+    rockCache.set(hf, list);
+  }
+  return list;
+}
+
+function buildColliders(hf: Heightfield): Collider[] {
+  const out = structureColliders(hf).slice();
+  // Đá trang trí cao trên 1,2 m có Collider tròn (cùng dữ liệu với client).
+  for (const r of decorativeRocks(hf)) {
+    if (r.height <= ROCK_COLLIDE_HEIGHT) continue;
+    const y = hf.heightAt(r.x, r.z);
+    out.push(circle('đá', r.x, r.z, rockColliderRadius(r), y - 0.4, y + r.height));
+  }
+  return out;
+}
+
 const cache = new WeakMap<Heightfield, Collider[]>();
 
 /** Mọi khối va chạm của bản đồ (tính một lần cho mỗi heightfield). */
@@ -193,6 +242,64 @@ export function collidersFor(hf: Heightfield): Collider[] {
     cache.set(hf, list);
   }
   return list;
+}
+
+// ---------- Chỉ mục lưới không gian cho truy vấn va chạm (giữ đúng thứ tự danh sách gốc) ----------
+
+const GRID_CELL = 32;
+const GRID_MIN = -1024;
+const GRID_DIM = 64; // phủ [-1024, 1024)
+const GRID_PAD = BODY_RADIUS + 0.5;
+
+interface ColliderIndex {
+  cells: (number[] | undefined)[];
+  /** Mảng tạm gom kết quả truy vấn theo thứ tự gốc, tránh cấp phát mỗi lần gọi. */
+  out: Collider[];
+}
+
+const indexCache = new WeakMap<Collider[], ColliderIndex>();
+
+function cellOf(v: number): number {
+  const c = Math.floor((v - GRID_MIN) / GRID_CELL);
+  return c < 0 ? 0 : c >= GRID_DIM ? GRID_DIM - 1 : c;
+}
+
+function getIndex(hf: Heightfield): ColliderIndex {
+  const list = collidersFor(hf);
+  let idx = indexCache.get(list);
+  if (idx) return idx;
+  const cells: (number[] | undefined)[] = new Array(GRID_DIM * GRID_DIM);
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    const r = c.reach + GRID_PAD;
+    const x0 = cellOf(c.x - r);
+    const x1 = cellOf(c.x + r);
+    const z0 = cellOf(c.z - r);
+    const z1 = cellOf(c.z + r);
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const k = cz * GRID_DIM + cx;
+        (cells[k] ??= []).push(i);
+      }
+    }
+  }
+  idx = { cells, out: [] };
+  indexCache.set(list, idx);
+  return idx;
+}
+
+/**
+ * Các khối có bbox (đã nới `GRID_PAD` ≥ BODY_RADIUS) chứa (x, z), theo đúng thứ tự trong `collidersFor`.
+ * Chỉ đọc ngay sau khi gọi: mảng trả về được tái dùng ở lần truy vấn sau.
+ */
+function collidersNear(hf: Heightfield, x: number, z: number): Collider[] {
+  const idx = getIndex(hf);
+  const list = collidersFor(hf);
+  const out = idx.out;
+  out.length = 0;
+  const bucket = idx.cells[cellOf(z) * GRID_DIM + cellOf(x)];
+  if (bucket) for (let i = 0; i < bucket.length; i++) out.push(list[bucket[i]]);
+  return out;
 }
 
 /** Điểm (x, z) nằm trong hình chiếu của khối (mở rộng thêm `pad`). */
@@ -209,7 +316,7 @@ function contains(c: Collider, x: number, z: number, pad = 0): boolean {
 /** Nền công trình cao nhất dưới chân (đứng lên được từ độ cao `feetY`), hoặc -Infinity. */
 export function floorAt(hf: Heightfield, x: number, z: number, feetY: number): number {
   let best = -Infinity;
-  for (const c of collidersFor(hf)) {
+  for (const c of collidersNear(hf, x, z)) {
     if (!c.floor || c.top > feetY + STEP_UP || c.top <= best) continue;
     if (Math.abs(x - c.x) > c.reach || Math.abs(z - c.z) > c.reach) continue;
     if (contains(c, x, z)) best = c.top;
@@ -226,7 +333,7 @@ function blocks(c: Collider, feetY: number): boolean {
 
 /** Điểm có một mái tĩnh nằm phía trên; phần Structure_Set động nối thêm ở task 19.1. */
 export function isSheltered(hf: Heightfield, x: number, y: number, z: number): boolean {
-  for (const c of collidersFor(hf)) {
+  for (const c of collidersNear(hf, x, z)) {
     if (!c.roof || c.bottom <= y) continue;
     if (Math.abs(x - c.x) > c.reach || Math.abs(z - c.z) > c.reach) continue;
     if (contains(c, x, z)) return true;
@@ -239,11 +346,10 @@ export function isSheltered(hf: Heightfield, x: number, y: number, z: number): b
  * Đẩy theo pháp tuyến nên đi chéo vào tường thì trượt dọc tường.
  */
 export function resolveCollisions(hf: Heightfield, x: number, z: number, feetY: number): { x: number; z: number } {
-  const list = collidersFor(hf);
   const R = BODY_RADIUS;
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
-    for (const c of list) {
+    for (const c of collidersNear(hf, x, z)) {
       const lim = c.reach + R;
       if (Math.abs(x - c.x) > lim || Math.abs(z - c.z) > lim) continue;
       if (!blocks(c, feetY)) continue;

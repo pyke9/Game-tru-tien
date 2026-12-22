@@ -588,8 +588,8 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - Game_Clock, Weather_State Zone hiện tại, `offset` đồng hồ, số hạt thời tiết
     - _Requirements: 5.18, 15.10_
 
-- [ ] 16. Địa hình nhiều lớp, đường mòn và đá
-  - [ ] 16.1 Viết `shared/world/terrainLayers.ts`
+- [x] 16. Địa hình nhiều lớp, đường mòn và đá
+  - [x] 16.1 Viết `shared/world/terrainLayers.ts`
     - `LAYERS`, hằng ngưỡng, `layerWeights(h, slopeDeg, trail, snowCover)`, `topLayers(w, k)`
     - _Requirements: 6.1, 6.3, 6.9_
   - [ ]* 16.2 Viết property test cho trọng số lớp
@@ -600,7 +600,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 37: Chế độ Thấp giữ 3 lớp địa hình trội**
     - **Validates: Requirements 6.9**
     - File `tests/terrain.test.ts`
-  - [ ] 16.4 Viết Trail_Network
+  - [x] 16.4 Viết Trail_Network
     - `shared/world/trails.ts`: `Trail`, `TRAILS` (5 đường `ROADS` giữ tọa độ, cộng đường tới lối vào mỗi Zone), `trailMask`, `nearestTrailPoint`; `roadMask` trong `client/src/world/shared.ts` thành bí danh
     - `server/tools/planTrails.ts` chạy một lần bằng `findPath` có phạt dốc, kết quả ghi tay vào `trails.ts`
     - _Phụ thuộc spec lối chơi: task 12 (lối vào Zone); trước đó chỉ có 5 đường hiện có_
@@ -609,7 +609,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 34: Đường mòn đi được và đúng bề rộng**
     - **Validates: Requirements 6.4**
     - File `tests/terrain.test.ts`
-  - [ ] 16.6 Viết đá trang trí
+  - [x] 16.6 Viết đá trang trí
     - `shared/world/rockLayout.ts`: `RockSpot`, `computeRockSpots(hf)`, `ROCK_COLLIDE_HEIGHT`; `collidersFor` thêm Collider tròn cho đá cao trên 1,2 m
     - Client dựng 6 kiểu đá bằng `InstancedMesh` với `displace`
     - _Phụ thuộc spec lối chơi: task 3 (cách thêm Collider cây vào `collidersFor`)_
@@ -622,7 +622,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - **Property 36: Đá cao có Collider**
     - **Validates: Requirements 6.7**
     - File `tests/terrain.test.ts`
-  - [ ] 16.9 Đổi shader địa hình sang trộn theo điểm ảnh
+  - [x] 16.9 Đổi shader địa hình sang trộn theo điểm ảnh
     - `terrain.ts`: `GLSL_LAYERS` cùng công thức `layerWeights`, texture canvas 512×512 cho 5 lớp, lấy mẫu hai tỉ lệ (4 m và 37 m) trộn nhiễu thấp tần, macro `LAYER_TOPK 3` ở Thấp, uniform `uSnowCover`, bản đồ ướt khi mưa
     - _Requirements: 6.1, 6.2, 6.5, 6.9, 5.12, 5.14_
   - [ ]* 16.10 Viết test đường mòn đi được tới mọi Zone
@@ -630,7 +630,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - File `tests/trailPath.test.ts`
     - _Requirements: 6.8_
 
-- [ ] 17. Checkpoint - Ensure all tests pass
+- [x] 17. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 18. Nước phản chiếu và thác

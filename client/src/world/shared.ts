@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import { SPAWN_PLATEAU_RADIUS, WATER_LEVEL } from '../../../shared/constants';
+import { PLAZA_RADIUS, SPAWN_PLATEAU_RADIUS, WATER_LEVEL } from '../../../shared/constants';
 import type { Heightfield } from '../../../shared/terrain';
+import { TRAILS, trailMask } from '../../../shared/world/trails';
+
+export { PLAZA_RADIUS, TRAILS };
 
 /**
  * Dữ liệu dùng chung giữa các phần đồ họa thế giới:
  * - Thời gian toàn cục cho gió, nước, mây (một uniform, mọi shader cùng tham chiếu).
- * - Texture độ cao + mặt nạ đường đi để shader (cỏ, nước) đọc địa hình trên GPU.
+ * - Texture độ cao + mặt nạ đường mòn để shader (cỏ, nước) đọc địa hình trên GPU.
  * - Hàm noise / hash GLSL.
  */
 
@@ -17,32 +20,24 @@ export const globalUniforms = {
   uPlayer: { value: new THREE.Vector3() },
 };
 
-/** Đường mòn: các đoạn thẳng nối quảng trường với các vùng quái (tọa độ thế giới). */
-export const ROADS: [number, number][][] = [
-  [[-30, 0], [-70, 4], [-130, 0], [-175, -40], [-173, -100]],
-  [[-130, 0], [-180, 30], [-222, 60]],
-  [[-175, -40], [-215, -95], [-234, -135]],
-  [[-24, 18], [-45, 45], [-64, 64], [-40, 95], [-28, 106]],
-  [[0, -30], [0, -64]],
-];
-export const ROAD_HALF_WIDTH = 2.6;
+/** Bí danh giữ tương thích: mặt nạ đường mòn lấy từ Trail_Network dùng chung. */
+export const roadMask = trailMask;
 
-function distToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
-}
+/** Bán kính Collider đá dùng chung với shared/world/rockLayout.ts. */
+export { ROCK_COLLIDE_HEIGHT, ROCK_KINDS, computeRockSpots, rockColliderRadius, type RockSpot } from '../../../shared/world/rockLayout';
 
-/** 0 = không phải đường, 1 = giữa đường. */
-export function roadMask(x: number, z: number): number {
-  let d = Infinity;
-  for (const r of ROADS) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, distToSegment(x, z, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]));
-  return 1 - THREE.MathUtils.smoothstep(d, ROAD_HALF_WIDTH * 0.6, ROAD_HALF_WIDTH * 1.4);
-}
-
-/** Bán kính sàn đá quảng trường (không mọc cỏ / cây trong này). */
-export const PLAZA_RADIUS = 31;
+/** Các lớp địa hình và công thức trọng số dùng chung. */
+export {
+  LAYERS,
+  ROCK_SLOPE_DEG,
+  SAND_ABOVE_WATER,
+  SNOW_HEIGHT,
+  SNOW_MAX_SLOPE_DEG,
+  layerWeights,
+  slopeDegOf,
+  topLayers,
+  type LayerId,
+} from '../../../shared/world/terrainLayers';
 
 let cached: { tex: THREE.DataTexture; hf: Heightfield } | null = null;
 

@@ -20,6 +20,8 @@ export const TERRAIN_SEED = 20261210;
 export const WATER_LEVEL = 2;
 export const SPAWN_PLATEAU_HEIGHT = 10;
 export const SPAWN_PLATEAU_RADIUS = 35;
+/** Bán kính sàn đá quảng trường (không mọc cỏ / cây / đá trong này). */
+export const PLAZA_RADIUS = 31;
 
 // ---- Di chuyển ----
 export const GRAVITY = 24;

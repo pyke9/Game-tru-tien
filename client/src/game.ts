@@ -67,7 +67,8 @@ import { gameHours, DEFAULT_DAY_MINUTES, DEFAULT_TZ } from '../../shared/gameClo
 import type { WeatherState } from '../../shared/gameClock';
 import { skyState } from './world/skyState';
 import { WORLD_ZONE_ID, WORLD_ZONE_SEED, DEFAULT_WEATHER } from './entities/windState';
-import { isSheltered } from '../../shared/structures';
+import { isSheltered, ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../shared/structures';
+import { TRAILS } from '../../shared/world/trails';
 
 const log = createLogger('game');
 
@@ -209,6 +210,10 @@ export class Game {
   private currentZoneId = WORLD_ZONE_ID;
   private dayMinutes = DEFAULT_DAY_MINUTES;
   private tz = DEFAULT_TZ;
+  /** Số liệu Trail_Network và đá trang trí cho Debug Panel. */
+  private readonly trailsCount = TRAILS.length;
+  private readonly rockCount: number;
+  private readonly rockColliderCount: number;
 
   constructor(
     private conn: Connection,
@@ -218,6 +223,9 @@ export class Game {
     uiRoot: HTMLElement,
   ) {
     this.hf = getHeightfield();
+    const rocks = decorativeRocks(this.hf);
+    this.rockCount = rocks.length;
+    this.rockColliderCount = rocks.filter((r) => r.height > ROCK_COLLIDE_HEIGHT).length;
     const container = document.getElementById('game')!;
     // Khử răng cưa do PostFx lo (MSAA trên render target), canvas không cần antialias.
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -1565,6 +1573,7 @@ export class Game {
       'Near Shadow GPU': this.nearShadow.gpuStatus,
       'Blob shadow': String(this.nearShadow.blobCount),
       'Thời tiết': `${weather.kind} (${Math.round(weather.intensity * 100)}%)`,
+      'Địa hình / đá': `${this.trailsCount} đường / ${this.rockCount} đá (${this.rockColliderCount} có va chạm, ${this.quality === 'high' ? 'bóng Cao' : 'không bóng'})`,
       'Trời': sky.stars > 0.5 ? 'Đêm' : sky.sunIntensity > 0.5 ? 'Trưa' : 'Hạng/dao',
       'Băng thông': `↓ ${(lb.inRate / 1024).toFixed(1)} KB/s  ↑ ${(lb.outRate / 1024).toFixed(1)} KB/s`,
     });

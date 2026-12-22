@@ -6,7 +6,9 @@ import { GrassField } from './grass';
 import { globalUniforms } from './shared';
 import { SKY, SUN_DIR, applySkyState, createDistantMountains, createSkyDome } from './sky';
 import type { SkyState } from './skyState';
-import { createTerrain, createWater } from './terrain';
+import { createTerrain, createWater, setTerrainQuality } from './terrain';
+import { createRocks } from './rocks';
+import { ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../../shared/structures';
 import { Vegetation } from './vegetation';
 
 export type GfxQuality = 'high' | 'low';
@@ -25,6 +27,8 @@ export class Environment {
   private ambient: Ambient;
   private hemi: THREE.HemisphereLight;
   private scene: THREE.Scene;
+  private terrain: THREE.Mesh;
+  private rocks: THREE.Group;
   private sunDir = SUN_DIR.clone();
 
   constructor(scene: THREE.Scene, hf: Heightfield) {
@@ -50,8 +54,11 @@ export class Environment {
     this.sun.shadow.normalBias = 0.5;
     scene.add(this.sun, this.sun.target);
 
-    scene.add(createTerrain(hf));
+    this.terrain = createTerrain(hf);
+    scene.add(this.terrain);
     scene.add(createWater(hf));
+    this.rocks = createRocks(hf, decorativeRocks(hf), ROCK_COLLIDE_HEIGHT);
+    scene.add(this.rocks);
     this.grass = new GrassField(hf, 90000, 70, 'grass');
     this.flowers = new GrassField(hf, 6000, 70, 'flower');
     scene.add(this.grass.mesh, this.flowers.mesh);
@@ -104,6 +111,11 @@ export class Environment {
     this.flowers.setDensity(high ? 1 : 0.4);
     this.vegetation.setShadows(high);
     this.ambient.setParticles(high);
+    setTerrainQuality(this.terrain, q);
+    // Đá lớn chỉ đổ bóng ở mức Cao (mỗi kiểu đá là một InstancedMesh riêng).
+    this.rocks.traverse((o) => {
+      if (o instanceof THREE.InstancedMesh) o.castShadow = high && o.userData.tallRock === true;
+    });
     const size = high ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
