@@ -298,7 +298,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Validates: Requirements 2.13**
     - File `tests/sectResource.test.ts`
 
-- [ ] 10. Triệu hồi thật (Summon)
+- [x] 10. Triệu hồi thật (Summon)
   - [x] 10.1 Khai báo Summon và thay kỹ năng tạm
     - Tạo `shared/data/summons.ts` (`hon_ma`, `phan_than`) với `statMul`, `attackRange`, `moveSpeed`, `followDistance = 30`
     - `shared/data/skills.ts`: thay `um_u_minh_hoa` bằng Chiêu Hồn và `ha_doan_hau` bằng Phân Thân dùng hiệu ứng `summon` (`durationSec`, `maxAlive`)
@@ -317,37 +317,37 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - [x] 10.5 Hiển thị Summon ở client
     - Tạo `client/src/entities/summonView.ts` dùng lại `MonsterModel` (đổi màu/hào quang) với thanh máu và tên có tên chủ; `client/src/game.ts` cho chọn Summon làm mục tiêu
     - _Requirements: 3.11_
-  - [ ]* 10.6 Viết property test cho chỉ số Summon
+  - [x]* 10.6 Viết property test cho chỉ số Summon
     - **Property 11: Summon được tạo với chỉ số suy đúng công thức từ chủ**
     - **Validates: Requirements 3.1, 3.2**
     - File `tests/summonManager.test.ts`
-  - [ ]* 10.7 Viết property test cho giới hạn Summon
+  - [x]* 10.7 Viết property test cho giới hạn Summon
     - **Property 12: Số Summon đồng thời của một người chơi không vượt giới hạn kỹ năng**
     - **Validates: Requirements 3.3**
-  - [ ]* 10.8 Viết property test cho hành vi đi theo và chọn mục tiêu
+  - [x]* 10.8 Viết property test cho hành vi đi theo và chọn mục tiêu
     - **Property 13: Summon luôn ở trong tầm theo chủ và chỉ đánh mục tiêu hợp lệ**
     - **Validates: Requirements 3.4**
-  - [ ]* 10.9 Viết property test cho hết thời gian tồn tại
+  - [x]* 10.9 Viết property test cho hết thời gian tồn tại
     - **Property 14: Summon biến mất đúng khi hết thời gian tồn tại**
     - **Validates: Requirements 3.5**
-  - [ ]* 10.10 Viết property test cho xoá Summon khi chủ rời
+  - [x]* 10.10 Viết property test cho xoá Summon khi chủ rời
     - **Property 15: Chủ chết, thoát game hoặc về chọn nhân vật xoá sạch Summon của chủ**
     - **Validates: Requirements 3.6**
     - File `tests/summonWorld.test.ts`
-  - [ ]* 10.11 Viết property test cho Summon chết không thưởng
+  - [x]* 10.11 Viết property test cho Summon chết không thưởng
     - **Property 16: Summon bị diệt không tạo kinh nghiệm hay đồ rơi**
     - **Validates: Requirements 3.7**
-  - [ ]* 10.12 Viết property test cho Summon hạ quái
+  - [x]* 10.12 Viết property test cho Summon hạ quái
     - **Property 17: Summon hạ quái tính kinh nghiệm và đồ rơi giống hệt chủ tự hạ**
     - **Validates: Requirements 3.8**
-  - [ ]* 10.13 Viết property test cho luật thù địch của Summon
+  - [x]* 10.13 Viết property test cho luật thù địch của Summon
     - **Property 18: Luật thù địch và vùng an toàn của Summon trùng khớp với chủ**
     - **Validates: Requirements 3.9, 3.10**
     - File `tests/hostility.test.ts`
-  - [ ]* 10.14 Viết property test cho AOI của Summon
+  - [x]* 10.14 Viết property test cho AOI của Summon
     - **Property 19: Summon tuân theo cùng bán kính hiển thị (AOI) như đơn vị khác**
     - **Validates: Requirements 3.12**
-  - [ ]* 10.15 Viết property test cho tên hiển thị Summon
+  - [x]* 10.15 Viết property test cho tên hiển thị Summon
     - **Property 20: Tên hiển thị của Summon chứa tên Summon và tên chủ**
     - **Validates: Requirements 3.11**
 
