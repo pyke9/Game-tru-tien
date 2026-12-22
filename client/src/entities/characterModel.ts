@@ -71,12 +71,14 @@ import {
 } from "./motion/expression";
 import { AnimBlender, ZERO_POSE, type AnimState, type Pose } from "./animBlender";
 import { KNOCK_DUR, knockOffset } from "../fx/hitFeedback";
-import { slopeLean, strideLen } from "./gait";
+import { slopeLean, stanceOffset, strideLen } from "./gait";
 import { getHeightfield } from "../../../shared/terrain";
 import { NPC_IDLE, SECT_IDLE, nextFidget } from "./motion/idle";
-import { stanceAt } from "./motion/stance";
+import { floorAt } from "../../../shared/structures";
+import { pickTransition, transitionProgress, flyWeaponBezier, FLY_ON, FLY_OFF } from "./motion/transitions";
+import { stanceAt, weaponHold } from "./motion/stance";
 import { LOOK, lookAngles, pickLookTarget, stepAngle, type LookCandidates } from "./motion/lookAt";
-import { createTorsoState, torsoTwist, type TorsoState } from "./motion/torso";
+import { createTorsoState, torsoTwist, TORSO_MAX, type TorsoState } from "./motion/torso";
 import { FOOT_IK, MOTION_TIERS, solveFeet } from "./motion/footIk";
 import {
   ATTACK_PHASES,
@@ -348,6 +350,7 @@ const _rest: Vec3 = { x: 0, y: 0, z: 0 };
 const _air: Vec3 = { x: 0, y: 0, z: 0 };
 const _dir: Vec3 = { x: 0, y: 0, z: 0 };
 const _sp: Vec3 = { x: 0, y: 0, z: 0 };
+const LEG_DOWN = new THREE.Vector3(0, -1, 0);
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 /** Gió và quán tính đổi ra đơn vị `flow` của vải (≈ 9 m/s cho 1). */
@@ -477,6 +480,12 @@ export class CharacterModel implements CharacterView {
   private snapNext = false;
   private phase = 0;
   private flyBlend = 0;
+  private readonly leftTarget = new THREE.Vector3();
+  private readonly rightTarget = new THREE.Vector3();
+  private readonly hipInverse = new THREE.Matrix4();
+  private readonly backPose = new THREE.Matrix4();
+  private readonly relativePose = new THREE.Matrix4();
+  private readonly flightEnd = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
   /** Thời gian đã chạy của đòn hiện tại (giây, thời gian model); âm = không đánh. */
   private attackE = -1;
   /** Hệ số tua phần đòn trước khung trúng, đặt bởi `setTimeScale` theo `scheduleImpact` (4.4). */
@@ -673,6 +682,9 @@ export class CharacterModel implements CharacterView {
 
     // Phi kiếm dưới chân
     this.swordTrail = this.buildFlyingSword(sect);
+    if (L.weapon !== "none") {
+      for (const part of this.sword.children) part.visible = part === this.swordTrail;
+    }
     this.sword.visible = false;
     this.root.add(this.sword);
 
@@ -1328,6 +1340,8 @@ export class CharacterModel implements CharacterView {
     const L = this.look;
     this.backWeapon = make();
     this.mountBack(this.backWeapon, make);
+    this.backWeapon.updateMatrix();
+    this.backPose.copy(this.backWeapon.matrix);
     this.handWeapons = [];
     const grip = (limb: Limb, w: THREE.Group) => {
       w.rotation.x = Math.PI / 2;
@@ -2190,6 +2204,11 @@ export class CharacterModel implements CharacterView {
   private applyLod(l: Lod): void {
     if (l !== this.lod) {
       if (l !== "full") {
+        this.curFidget = null;
+        this.nextFidgetAt = 0;
+        this.idleClock = 0;
+        this.setEyeLook(0, 0);
+        if (this.expr !== "neutral") this.applyExpression("neutral");
         // Giản lược: vải về dáng phẳng gốc rồi chỉ lay bằng xoay cả mảnh (2.15).
         for (const r of this.ribbons) r.restFlat();
         for (const sk of this.skirts) {
@@ -2213,8 +2232,10 @@ export class CharacterModel implements CharacterView {
   knock(dirX: number, dirZ: number): void {
     const len = Math.hypot(dirX, dirZ);
     if (!(len > 1e-4)) return;
-    this.knockDirX = dirX / len;
-    this.knockDirZ = dirZ / len;
+    const yaw = (this.root.parent?.rotation.y ?? 0) + this.hips.rotation.y;
+    const scale = len * this._look.build;
+    this.knockDirX = (dirX * Math.cos(yaw) - dirZ * Math.sin(yaw)) / scale;
+    this.knockDirZ = (dirZ * Math.cos(yaw) + dirX * Math.sin(yaw)) / scale;
     this.knockT = 0;
   }
   /** Tua phần còn lại của lấy đà và ra đòn `s` lần cho khung trúng khớp lúc hiện số sát thương (4.4); thu đòn chạy thường. */
@@ -2281,6 +2302,7 @@ export class CharacterModel implements CharacterView {
 
   update(dt: number, a: AnimInput, time: number): void {
     this.setStealth(!!a.stealth);
+    if (dt <= 0 && !this.snapNext) return;
     this.hitT = Math.max(0, this.hitT - dt);
     // Đẩy thân trên tiến đồng hồ; dt = 0 (dừng hình) không cộng.
     if (this.knockT < KNOCK_DUR && dt > 0) this.knockT = Math.min(KNOCK_DUR, this.knockT + dt);
@@ -2302,12 +2324,17 @@ export class CharacterModel implements CharacterView {
       }
     }
 
-    this.updateExpression(dt, !!a.dead);
+    if (MOTION_TIERS[this.lod].expression) this.updateExpression(dt, !!a.dead);
+    else this.exprClock += dt;
 
     this.deadBlend +=
       ((a.dead ? 1 : 0) - this.deadBlend) * (1 - Math.exp(-5 * dt));
-    this.flyBlend +=
-      ((a.flying && !a.dead ? 1 : 0) - this.flyBlend) * (1 - Math.exp(-7 * dt));
+    const flying = a.flying && !a.dead;
+    const clip = pickTransition((this.flyBlend > 0 && !flying) || this.flyBlend >= 1 ? "fly" : "walk", flying ? "fly" : "walk", false);
+    if (clip === "flyOn") this.flyBlend = transitionProgress(clip, this.flyBlend * FLY_ON + dt);
+    if (clip === "flyOff") this.flyBlend = 1 - transitionProgress(clip, (1 - this.flyBlend) * FLY_OFF + dt);
+    const anchor = this.root.parent instanceof THREE.Group ? this.root.parent : this.root;
+    const facing = this.lookCands?.forwardYaw ?? anchor.rotation.y;
     if (this.lod === "proxy") {
       // Khối đơn giản: chỉ giữ ngã khi trọng thương và ẩn khi tàng hình, bỏ toàn bộ tư thế.
       this.root.rotation.x = (-Math.PI / 2) * this.deadBlend;
@@ -2321,7 +2348,6 @@ export class CharacterModel implements CharacterView {
       (this.drawnT > 0 || !!a.casting || this.npcStyle === "smith") &&
       !a.dead &&
       this.look.weapon !== "none";
-    this.setDrawn(drawn);
 
     const run = a.flying ? 0 : Math.min(1, a.speed / 6.5);
     const air = !a.grounded && !a.flying ? 1 : 0;
@@ -2330,7 +2356,7 @@ export class CharacterModel implements CharacterView {
     const walkIdle = 3.2 * 0.4; // đứng yên vẫn khẽ dao động như cũ
     const walkRun = stride > 0 ? a.speed / stride : 0;
     this.phase += dt * (run > 0.05 ? walkRun : walkIdle);
-    const ph = this.phase;
+    const ph = this.phase * Math.PI; // One step advances half a cycle.
     const T = this.tgt;
     Object.assign(T, ZERO_POSE);
 
@@ -2351,8 +2377,8 @@ export class CharacterModel implements CharacterView {
     this.npcIdle(T, time);
     // Tư thế chờ của phái / NPC (4.14) và fidget (4.15): chỉ áp khi đứng yên, không đang đánh / vận công,
     // tắt ở LOD 'reduced'.
-    const idling = run <= 0.02 && !air && !a.casting && !a.combat && !a.dead && this.attackE < 0;
-    if (idling && this.lod === "full") {
+    const idling = run <= 0.02 && !a.flying && !air && !a.casting && !a.combat && !a.dead && this.attackE < 0;
+    if (idling && MOTION_TIERS[this.lod].basePose) {
       this.idleClock += dt;
       // Áp base của phái (nếu người chơi) hoặc của NPC.
       const base = this.npcStyle ? NPC_IDLE[this.npcStyle](time) : SECT_IDLE[this.sect.id]?.base(time);
@@ -2360,8 +2386,11 @@ export class CharacterModel implements CharacterView {
         for (const k of Object.keys(base) as (keyof Pose)[]) T[k] += (base[k] as number) ?? 0;
       }
       // Fidget: lên lịch và nội suy theo u ∈ [0, 1].
-      const fidgets = this.npcStyle ? null : SECT_IDLE[this.sect.id]?.fidgets ?? null;
+      const fidgets = this.npcStyle || !MOTION_TIERS[this.lod].fidget ? null : SECT_IDLE[this.sect.id]?.fidgets ?? null;
       if (fidgets && fidgets.length > 0) {
+        if (!this.nextFidgetAt) {
+          this.nextFidgetAt = nextFidget(this.blinkSeed ^ 0x9d2c5680, this.fidgetK, fidgets.length).wait;
+        }
         if (!this.curFidget && this.idleClock >= this.nextFidgetAt) {
           const n = nextFidget(this.blinkSeed ^ 0x9d2c5680, this.fidgetK, fidgets.length);
           this.curFidget = { index: n.index, started: this.idleClock, dur: fidgets[n.index].dur };
@@ -2384,6 +2413,7 @@ export class CharacterModel implements CharacterView {
       // Rời idle: huỷ fidget đang chạy; AnimBlender sẽ trộn mượt sang trạng thái mới (4.15).
       this.curFidget = null;
       this.idleClock = 0;
+      this.nextFidgetAt = 0;
     }
     // Trạng thái combat (4.16): theo dõi để quyết định thủ thế.
     const inCombatNow = this.attackE >= 0 || !!a.casting || !!a.combat;
@@ -2397,7 +2427,8 @@ export class CharacterModel implements CharacterView {
     const stance = stanceAt(time, this.lastCombatAt, inCombatNow);
     const sheathing = !stance.stance && stance.sheathing < 1;
     const weaponInHand = drawn || stance.stance || (sheathing && stance.sheathing < 0.5);
-    this.setDrawn(weaponInHand);
+    const hold = weaponHold(stance, this.flyBlend > 0);
+    this.setDrawn(hold !== "fly" && weaponInHand);
     if (drawn || stance.stance) this.readyStance(T);
     if (sheathing) {
       // Cất vũ khí trong 0,4 giây: tay phải vòng ra sau, vũ khí đổi tay → lưng ở giữa clip.
@@ -2438,9 +2469,9 @@ export class CharacterModel implements CharacterView {
 
     // Nghiêng theo dốc địa hình khi đi/đứng trên mặt đất (không áp khi ngự kiếm hoặc nhảy), 4.12.
     if (a.grounded && !a.flying && !a.dead) {
-      const p = this.root.position;
+      const p = anchor.position;
       // Lấy mẫu cách 0,5 m theo hướng nhân vật.
-      const yaw = this.root.rotation.y;
+      const yaw = facing;
       const fx = Math.sin(yaw);
       const fz = Math.cos(yaw);
       const probe = 0.5;
@@ -2552,49 +2583,6 @@ export class CharacterModel implements CharacterView {
     // LOD tier (4.25): quyết định tầng motion nào chạy. Cần trước Anim_Blender để Foot_IK trộn mượt.
     const tier = MOTION_TIERS[this.lod];
 
-    // Foot_IK (4.21): hạ hông và điều chỉnh chân khi đứng trên dốc; chỉ áp ở LOD 'full', không chạy, không đánh.
-    if (tier.footIk && a.grounded && !a.flying && !a.dead && run < 0.05 && this.attackE < 0) {
-      const p = this.root.position;
-      const yaw = this.root.rotation.y;
-      const sx = Math.sin(yaw);
-      const cz = Math.cos(yaw);
-      // Chân trái ở side -0.2, chân phải +0.2 (theo buildLeg).
-      const footSpacing = 0.2 * this._look.build;
-      const lx = p.x - cz * footSpacing;
-      const lz = p.z + sx * footSpacing;
-      const rx = p.x + cz * footSpacing;
-      const rz = p.z - sx * footSpacing;
-      const gL = this.heightAt(lx, lz);
-      const gR = this.heightAt(rx, rz);
-      if (Number.isFinite(gL) && Number.isFinite(gR)) {
-        const thigh = 0.45 * this._look.height;
-        const shin = 0.45 * this._look.height;
-        const pelvisY = p.y + 1.0 * this._look.height;
-        const res = solveFeet({
-          pelvis: { x: p.x, y: pelvisY, z: p.z },
-          leftFoot: { x: lx, y: gL, z: lz },
-          rightFoot: { x: rx, y: gR, z: rz },
-          groundL: gL,
-          groundR: gR,
-          thigh,
-          shin,
-          forwardYaw: yaw,
-          phase: 0.25,
-        });
-        const drop = Math.min(FOOT_IK.maxPelvisDrop, res.pelvisDrop);
-        // Áp pelvisDrop vào bob (sẽ trộn qua AnimBlender), và góc chân vào legLX/kneeL.
-        T.bob -= drop;
-        if (res.left) {
-          T.legLX = res.left.hipX;
-          T.kneeL = res.left.kneeX;
-        }
-        if (res.right) {
-          T.legRX = res.right.hipX;
-          T.kneeR = res.right.kneeX;
-        }
-      }
-    }
-
     // Anim_Blender: trộn sang trạng thái mới theo BLEND_TIME, bám tư thế đích, giới hạn 15°/khung (4.1, 4.2).
     this.blender.setState(this.animState(a, run, air > 0));
     if (this.snapNext) {
@@ -2607,26 +2595,26 @@ export class CharacterModel implements CharacterView {
     // Look_At + Torso (4.17, 4.20): chỉ áp ở LOD 'full', không đổi root.rotation.y.
     if (tier.lookAt && this.lookCands && !a.dead) {
       const pick = pickLookTarget(this.lookCands);
-      const want = lookAngles(this.root.rotation.y, this.lookCands.self, pick);
+      // Quay chest theo pick: twist thêm, không đổi root.rotation.y.
+      const targetBodyYaw = pick && pick === this.lookCands.target
+        ? Math.atan2(pick.x - this.lookCands.self.x, pick.z - this.lookCands.self.z)
+        : facing;
+      const tw = torsoTwist(
+        facing,
+        targetBodyYaw,
+        this.torsoState,
+        dt,
+      );
+      this.torsoState = tw.next;
+      this.chest.rotation.y = THREE.MathUtils.clamp(this.chest.rotation.y + tw.chest, -TORSO_MAX, TORSO_MAX);
+      this.hips.rotation.y = tw.hip;
+      const want = lookAngles(facing + tw.hip + this.chest.rotation.y, this.lookCands.self, pick);
       this.lookHeadYaw = stepAngle(this.lookHeadYaw, want.headYaw, dt, LOOK.maxSpeed);
       this.lookHeadPitch = stepAngle(this.lookHeadPitch, want.headPitch, dt, LOOK.maxSpeed);
       // Cộng vào head rotation (đã do applyPose đặt) để quay thêm, không ghi đè nét gật đầu/nghiêng.
       this.head.rotation.y += this.lookHeadYaw;
       this.head.rotation.x += this.lookHeadPitch;
       this.setEyeLook(want.eyeYaw, want.eyePitch);
-      // Quay chest theo pick: twist thêm, không đổi root.rotation.y.
-      const targetBodyYaw = pick
-        ? Math.atan2(pick.x - this.lookCands.self.x, pick.z - this.lookCands.self.z)
-        : this.root.rotation.y;
-      const tw = torsoTwist(
-        this.root.rotation.y,
-        this.attackE >= 0 ? this.root.rotation.y : targetBodyYaw,
-        this.torsoState,
-        dt,
-      );
-      this.torsoState = tw.next;
-      this.chest.rotation.y += tw.chest;
-      this.hips.rotation.y = tw.hip;
     } else {
       // Rời LOD full hoặc chết: về 0 từ từ để không snap.
       this.lookHeadYaw = stepAngle(this.lookHeadYaw, 0, dt, LOOK.maxSpeed);
@@ -2636,6 +2624,10 @@ export class CharacterModel implements CharacterView {
     }
 
     // Vải, tóc, phụ kiện
+    if (tier.footIk && a.grounded && !a.flying && !a.dead && this.attackE < 0 && f === 0) {
+      this.plantFeet(anchor.position, facing, run, stride);
+    }
+
     const flow = THREE.MathUtils.clamp(
       0.12 +
         run * 0.55 +
@@ -2656,10 +2648,10 @@ export class CharacterModel implements CharacterView {
     if (this.ringSprite) this.ringSprite.scale.setScalar(0.085 * (1 + 0.18 * Math.sin(time * 3.1)));
 
     // Phi kiếm
-    this.sword.visible = f > 0.05;
-    this.sword.scale.setScalar(Math.min(1, f * 1.4));
+    this.sword.visible = f > 0;
     this.sword.position.y = C.bob - 0.04;
     this.sword.rotation.x = C.lean * 0.4;
+    this.updateFlightWeapon(f, C.bob);
     this.swordTrail.scale.z = 0.3 + Math.min(1, a.speed / 14);
     (this.swordTrail.material as THREE.MeshBasicMaterial).opacity =
       0.3 + 0.5 * Math.min(1, a.speed / 14);
@@ -2688,15 +2680,108 @@ export class CharacterModel implements CharacterView {
 
   triggerFidget(): void {
     this.curFidget = null;
-    this.nextFidgetAt = 0;
+    this.nextFidgetAt = -1;
   }
 
   setGroundHeight(fn: ((x: number, z: number) => number) | null): void {
     this.groundHeight = fn;
   }
 
+  /** Solve after blending so the planted ankle compensates for body lean and bob. */
+  private plantFeet(p: THREE.Vector3, yaw: number, run: number, stride: number): void {
+    const { height, build } = this._look;
+    const standing = run < 0.05;
+    const left = Math.round(this.phase) % 2 === 1;
+    const step = standing ? 0 : this.phase - Math.round(this.phase);
+    const weight = 1 - THREE.MathUtils.smoothstep(Math.abs(step), 0.18, 0.36);
+    if (weight <= 0) return;
+    const offset = stanceOffset(step, stride);
+    const sx = Math.sin(yaw), cz = Math.cos(yaw);
+    const spacing = 0.095 * build;
+    const x = p.x + sx * offset, z = p.z + cz * offset;
+    const l = this.leftTarget.set(x - cz * spacing, 0, z + sx * spacing);
+    const r = this.rightTarget.set(x + cz * spacing, 0, z - sx * spacing);
+    l.y = this.heightAt(l.x, l.z);
+    r.y = this.heightAt(r.x, r.z);
+    if (!Number.isFinite(l.y + r.y) || Math.abs(l.y - r.y) > FOOT_IK.maxStep) return;
+    // Account for the boot sole and horizontal reach when lowering the pelvis.
+    const sole = 0.055 * height;
+    const reach = Math.sqrt(Math.max(0, 0.88 ** 2 - (offset / build) ** 2)) * height;
+    const pelvis = { x: p.x, y: p.y + this.body.position.y + HIPS_Y * height - sole, z: p.z };
+    const res = solveFeet({ pelvis, leftFoot: l, rightFoot: r, groundL: l.y, groundR: r.y,
+      thigh: reach / 2, shin: reach / 2, forwardYaw: yaw, phase: left ? 0 : 0.5, standing });
+    this.hips.updateWorldMatrix(true, false);
+    this.hipInverse.copy(this.hips.matrixWorld).invert();
+    // A leaning body moves the hip forward. Solve the extra vertical drop in
+    // hip space, including non-uniform build/height scaling.
+    const drop = Math.max(res.pelvisDrop,
+      res.left ? this.requiredDrop(this.legL, l, sole) : 0,
+      res.right ? this.requiredDrop(this.legR, r, sole) : 0);
+    this.body.position.y -= Math.min(drop, FOOT_IK.maxPelvisDrop) * weight;
+    this.hips.updateWorldMatrix(true, false);
+    this.hipInverse.copy(this.hips.matrixWorld).invert();
+    if (res.left) this.plantLeg(this.legL, l, sole, weight);
+    if (res.right) this.plantLeg(this.legR, r, sole, weight);
+  }
+
+  private requiredDrop(leg: Limb, target: THREE.Vector3, sole: number): number {
+    _v1.copy(target);
+    _v1.y += sole;
+    _v1.applyMatrix4(this.hipInverse).sub(leg.upper.position);
+    const c = _v1.lengthSq() - 0.88 ** 2;
+    if (c <= 0) return 0;
+    _v2.setFromMatrixColumn(this.hipInverse, 1);
+    const b = _v1.dot(_v2), a = _v2.lengthSq();
+    const discriminant = b * b - a * c;
+    return discriminant > 0 ? Math.max(0, (-b - Math.sqrt(discriminant)) / a) : 0;
+  }
+
+  private plantLeg(leg: Limb, target: THREE.Vector3, sole: number, weight: number): void {
+    target.y += sole;
+    target.applyMatrix4(this.hipInverse).sub(leg.upper.position);
+    const length = target.length();
+    if (length < 0.01 || length > 0.88 + FOOT_IK.tolerance) return;
+    const bend = Math.acos(Math.min(1, length / 0.88));
+    _q1.setFromUnitVectors(LEG_DOWN, target.normalize());
+    _q1.multiply(_q2.setFromAxisAngle(AXIS_X, -bend));
+    leg.upper.quaternion.slerp(_q1, weight);
+    leg.lower.rotation.x = THREE.MathUtils.lerp(leg.lower.rotation.x, 2 * bend, weight);
+    _q1.copy(this.body.quaternion).multiply(this.hips.quaternion)
+      .multiply(leg.upper.quaternion).multiply(leg.lower.quaternion).invert();
+    leg.end.quaternion.slerp(_q1, weight);
+  }
+
+  private updateFlightWeapon(f: number, bob: number): void {
+    if (this.look.weapon === "none") return;
+    const w = this.backWeapon;
+    if (f <= 0) {
+      if (w.parent === this.sword) {
+        this.chest.add(w);
+        this.backPose.decompose(w.position, w.quaternion, w.scale);
+      }
+      return;
+    }
+    if (w.parent !== this.sword) this.sword.add(w);
+    const pair = w.userData.pair as THREE.Object3D | undefined;
+    if (pair) pair.visible = false;
+    w.visible = true;
+    this.chest.updateWorldMatrix(true, false);
+    this.sword.updateWorldMatrix(true, false);
+    this.relativePose.copy(this.sword.matrixWorld).invert()
+      .multiply(this.chest.matrixWorld).multiply(this.backPose)
+      .decompose(w.position, w.quaternion, w.scale);
+    const { x, y, z } = w.position;
+    w.position.set(...flyWeaponBezier([x, y, z], [1.2, 1.8 - bob, 0.3], [0, 0, -0.35], f));
+    w.quaternion.slerp(this.flightEnd, f);
+    w.scale.lerp(_v1.setScalar(this.look.weapon === "fan" ? 1.8 : 1.15), f);
+    this.swordTrail.visible = f > 0.8;
+  }
+
   private heightAt(x: number, z: number): number {
-    return this.groundHeight?.(x, z) ?? getHeightfield().heightAt(x, z);
+    if (this.groundHeight) return this.groundHeight(x, z);
+    const hf = getHeightfield();
+    const feetY = this.root.parent instanceof THREE.Group ? this.root.parent.position.y : this.root.position.y;
+    return Math.max(hf.heightAt(x, z), floorAt(hf, x, z, feetY));
   }
 
   /** Anim_State hiện tại suy từ đầu vào; `run` có trễ ngưỡng `RUN_ENTER`/`RUN_EXIT`. */
@@ -2924,10 +3009,10 @@ export class CharacterModel implements CharacterView {
     );
     this.legL.upper.rotation.set(C.legLX, 0, C.legLZ);
     this.legL.lower.rotation.x = C.kneeL;
-    this.legL.end.rotation.x = -(C.legLX + C.kneeL) * 0.6;
+    this.legL.end.rotation.set(-(C.legLX + C.kneeL) * 0.6, 0, 0);
     this.legR.upper.rotation.set(C.legRX, 0, C.legRZ);
     this.legR.lower.rotation.x = C.kneeR;
-    this.legR.end.rotation.x = -(C.legRX + C.kneeR) * 0.6;
+    this.legR.end.rotation.set(-(C.legRX + C.kneeR) * 0.6, 0, 0);
     this.armL.upper.rotation.set(C.shLX, 0, C.shLZ);
     this.armL.lower.rotation.x = C.elbL;
     this.armL.end.rotation.x = C.wristL;
@@ -3211,6 +3296,7 @@ export class CharacterModel implements CharacterView {
   private updateFloaters(time: number, dt: number): void {
     if (this.orbs) this.orbs.rotation.y += dt * 1.6;
     for (const o of this.floaters) {
+      if (o.parent === this.sword) continue;
       const slot = o.userData.slot as number | undefined;
       if (slot === undefined) {
         // Pháp ấn sau lưng xoay chậm, lơ lửng

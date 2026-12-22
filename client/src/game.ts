@@ -1,3 +1,4 @@
+import { DeployableView } from './fx/deployableView';
 import * as THREE from 'three';
 import { INTERP_DELAY_TICKS, SIM_DT, SIM_HZ } from '../../shared/constants';
 import { moveModifiers, playersHostile } from '../../shared/combat';
@@ -116,6 +117,7 @@ const SNAP_DIST = 4;
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  private deployables = new DeployableView(this.scene);
   private camera: THREE.PerspectiveCamera;
   private orbit: OrbitCamera;
   private env: Environment;
@@ -245,7 +247,8 @@ export class Game {
     this.orbit = new OrbitCamera(this.camera, this.hf);
     this.env = new Environment(this.scene, this.hf);
     this.post = new PostFx(this.renderer, this.scene, this.camera);
-    this.nearShadow = new NearShadow(this.scene, this.renderer);
+    this.nearShadow = new NearShadow(this.scene, this.renderer, this.env.sun);
+    this.nearShadow.receive(this.env.terrain);
     this.weather = new WeatherRenderer(this.scene, welcome.env.weather[0]);
     this.applyQuality(loadQuality());
     this.input = new Input(this.renderer.domElement);
@@ -283,7 +286,9 @@ export class Game {
     this.serverTick = welcome.tick;
     this.selfAvatar = new Avatar(this.self);
     this.scene.add(this.selfAvatar.root);
-    this.skills = sectSkills(this.self.sectId);
+    this.skills = sectSkills(this.self.sectId).map(sk => ({
+      ...sk, description: welcome.skillTexts?.[sk.id] ?? sk.description,
+    }));
     this.combatUi = new CombatUi(
       uiRoot,
       this.skills,
@@ -630,6 +635,7 @@ export class Game {
     this.hitFx.reset();
     this.skillFx.dispose();
     this.telegraphs.dispose();
+    this.deployables.dispose();
     this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
     hideTooltip();
@@ -662,6 +668,8 @@ export class Game {
       this.updatePkButton();
     }
     this.partyFrame.setTuples(m.pt);
+    this.hud.setResource(m.me.resource);
+    this.deployables.sync(m.dp ?? [], this.hf);
     this.hud.setVitals(m.me.hp, m.me.mp, m.me.maxHp, m.me.maxMp);
     this.selfAvatar.dead = m.me.dead;
     this.selfAvatar.setHp((m.me.hp / m.me.maxHp) * 100);
@@ -814,6 +822,10 @@ export class Game {
         const tv = ev.d !== null ? this.viewOf(ev.d) : undefined;
         if (ev.sk === 'mon_special') this.telegraphs.cancel(ev.s, 0.08);
         this.skillFx.onUse(ev);
+        if (v instanceof Avatar && ev.s !== this.selfId) {
+          if (ev.d === null || ev.d === ev.s) this.lastLook.delete(v);
+          else this.lastLook.set(v, { id: ev.d, until: this.time + 6 });
+        }
         if (ev.s === this.selfId && tv && ev.d !== this.selfId) this.faceTowards(tv.root.position);
         return;
       }
@@ -901,12 +913,15 @@ export class Game {
    *   2. NPC đang hội thoại nếu avatar là chính mình
    *   3. Avatar gần nhất (không phải mình) ≤ 4 m
    */
+  private readonly lastLook = new WeakMap<Avatar, { id: number; until: number }>();
+
   private lookCandsFor(a: Avatar): import('./entities/motion/lookAt').LookCandidates {
     const self = { x: a.root.position.x, y: a.root.position.y + a.height * 0.9, z: a.root.position.z };
     const isSelf = a === this.selfAvatar;
     let target: { x: number; y: number; z: number } | null = null;
-    if (isSelf) {
-      const tv = this.targetView();
+    const last = this.lastLook.get(a);
+    if (isSelf || (last && this.time <= last.until)) {
+      const tv = isSelf ? this.targetView() : this.viewOf(last!.id);
       if (tv) target = { x: tv.root.position.x, y: tv.root.position.y + tv.height * 0.9, z: tv.root.position.z };
     }
     let npcDialog: { x: number; y: number; z: number } | null = null;
@@ -926,7 +941,7 @@ export class Game {
         nearest = e.view;
       }
     }
-    if (!isSelf && !nearest && a !== this.selfAvatar) {
+    if (!isSelf) {
       const dx = this.selfAvatar.root.position.x - a.root.position.x;
       const dz = this.selfAvatar.root.position.z - a.root.position.z;
       const d = Math.hypot(dx, dz);
@@ -1303,6 +1318,7 @@ export class Game {
     this.updateEnvironment(dt);
     this.updateWater(dt);
     buildQueue.run();
+    this.updateNearShadows();
     this.post.render();
     this.updateStats(dt, now);
   };
@@ -1324,6 +1340,13 @@ export class Game {
     for (const lod of lv) this.lodCounts[lod]++;
     for (let i = 0; i < avatars.length; i++) avatars[i].setLod(lv[i]);
     this.selfAvatar.setLod('full');
+  }
+
+  private updateNearShadows(): void {
+    const avatars: Avatar[] = [];
+    for (const e of this.entities.values()) {
+      if (e.view instanceof Avatar && e.view.root.visible) avatars.push(e.view);
+    }
 
     // Near_Shadow (1.20 đến 1.22): cập nhật blob shadow cho chế độ Thấp theo khoảng cách camera.
     // Avatar ở trong bán kính bóng chung quanh player (Environment.sun ortho 60 m, bám player) đã có
@@ -1332,13 +1355,12 @@ export class Game {
     const camDists = [this.camera.position.distanceTo(this.selfAvatar.root.position)];
     const playerPos = this.selfAvatar.root.position;
     const SUN_SHADOW_RADIUS = 60;
-    const shaded: boolean[] = [playerPos.distanceTo(playerPos) < SUN_SHADOW_RADIUS];
+    const shaded: boolean[] = [true];
     for (const a of avatars) {
       feet.push(a.root.position);
       camDists.push(this.camera.position.distanceTo(a.root.position));
       shaded.push(a.root.position.distanceTo(playerPos) < SUN_SHADOW_RADIUS);
     }
-    // nearShadowSet dùng cho pass bóng gần (Cao); hiện chỉ giữ API (xem TODO trong nearShadow.ts).
     const near = nearShadowSet(camDists, this.quality);
     const casters: THREE.Object3D[] = [];
     if (near[0]) casters.push(this.selfAvatar.root);

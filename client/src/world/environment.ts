@@ -34,7 +34,7 @@ export class Environment {
   private ambient: Ambient;
   private hemi: THREE.HemisphereLight;
   private scene: THREE.Scene;
-  private terrain: THREE.Mesh;
+  readonly terrain: THREE.Mesh;
   private rocks: THREE.Group;
   readonly water: WaterRenderer;
   readonly waterfalls: WaterfallRenderer;

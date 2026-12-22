@@ -15,6 +15,8 @@ export class Hud {
   private expBar: HTMLElement;
   private hpText: HTMLElement;
   private mpText: HTMLElement;
+  private resourceBar: HTMLElement;
+  private resourceText: HTMLElement;
   private expText: HTMLElement;
   private flyEl: HTMLElement;
   private onlineEl: HTMLElement;
@@ -38,6 +40,7 @@ export class Hud {
         <div class="pmeta"></div>
         <div class="bar hp"><div class="fill"></div><span></span></div>
         <div class="bar mp"><div class="fill"></div><span></span></div>
+        <div class="bar resource" hidden><div class="fill"></div><span></span></div>
         <div class="bar exp"><div class="fill"></div><span></span></div>
         <div class="fly-state"></div>
         <button class="pk-btn" style="display:none" title="Chế độ PK (Trung lập): đánh được mọi người ngoài vùng an toàn"></button>
@@ -61,6 +64,8 @@ export class Hud {
     this.expBar = q('.bar.exp .fill');
     this.hpText = q('.bar.hp span');
     this.mpText = q('.bar.mp span');
+    this.resourceBar = q('.bar.resource .fill');
+    this.resourceText = q('.bar.resource span');
     this.expText = q('.bar.exp span');
     this.flyEl = q('.fly-state');
     this.onlineEl = q('.online');
@@ -102,6 +107,15 @@ export class Hud {
   }
 
   private lastVitals = '';
+  setResource(resource: import('../../../shared/protocol').SelfCombat['resource']): void {
+    this.resourceBar.parentElement!.hidden = !resource;
+    if (!resource) return;
+    const { name, value, max } = resource;
+    this.resourceBar.style.width = (100 * value / max) + '%';
+    const text = name + ' ' + Math.floor(value * 10) / 10 + ' / ' + max;
+    if (this.resourceText.textContent !== text) this.resourceText.textContent = text;
+  }
+
   setVitals(hp: number, mp: number, maxHp: number, maxMp: number): void {
     const key = `${hp}/${maxHp}/${mp}/${maxMp}`;
     if (key === this.lastVitals) return;

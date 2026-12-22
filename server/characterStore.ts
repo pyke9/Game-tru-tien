@@ -11,6 +11,8 @@ import type { Logger } from './logger';
  */
 
 export interface CharacterRecord {
+  sectRes?: number;
+  sectResAt?: number;
   /** Id bền vững trong cơ sở dữ liệu (không đổi khi đổi tên, dùng cho bang hội...). */
   id: number;
   /** Tài khoản sở hữu; null = nhân vật cũ (trước khi có tài khoản) chưa ai nhận. */

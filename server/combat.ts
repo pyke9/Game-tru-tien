@@ -1,3 +1,5 @@
+import { SectResourceSystem } from './sectResource';
+import { DeployableManager } from './deployables';
 import { SIM_HZ } from '../shared/constants';
 import {
   GLOBAL_COOLDOWN,
@@ -53,6 +55,18 @@ const isPlayer = (u: Unit): u is PlayerSession => u.kind === 'player';
  * chết và hồi máu ngoài giao tranh. Mọi kết quả phát ra dưới dạng sự kiện cho client vẽ.
  */
 export class CombatSystem {
+  readonly resources = new SectResourceSystem();
+  readonly deployables = new DeployableManager();
+
+  private cost(sk: SkillDef): number {
+    return sk.effects.reduce((sum, e) => e.type === 'resource_cost' ? sum + e.amount : sum, 0);
+  }
+
+  updateZones(): void {
+    this.deployables.update(this.tick, (pos, radius) => this.world.unitsNear(pos, radius), (owner, dst, effect, skill) => {
+      this.applyEffect(owner, dst, effect, skill, false);
+    });
+  }
   events: QueuedEvent[] = [];
 
   constructor(
@@ -92,6 +106,7 @@ export class CombatSystem {
     const target = this.resolveTarget(p, sk, targetId);
     if (typeof target === 'string') return target;
 
+    if ((p.record.sectRes ?? 0) < this.cost(sk)) return `Không đủ ${p.sect.resource.name}.`;
     if (sk.castTime > 0) {
       const end = this.tick + secToTicks(sk.castTime);
       p.cast = { skillId: sk.id, targetId: target.id, start: this.tick, end, x: p.state.x, z: p.state.z };
@@ -147,6 +162,11 @@ export class CombatSystem {
 
   /** Ra chiêu thật: trừ linh lực, đặt hồi chiêu, áp hiệu ứng lên các mục tiêu. */
   private execute(p: PlayerSession, sk: SkillDef, primary: Unit): void {
+    // Spend once on successful completion, never per target or on cancelled casts.
+    if (!this.resources.trySpend(p, this.cost(sk))) {
+      this.world.notice(p, `Không đủ ${p.sect.resource.name}.`);
+      return;
+    }
     p.mp -= sk.mpCost;
     p.cooldowns.set(sk.id, this.tick + secToTicks(sk.cooldown));
     if (sk.slot !== 0) p.gcdUntil = Math.max(p.gcdUntil, this.tick + secToTicks(GLOBAL_COOLDOWN));
@@ -158,11 +178,19 @@ export class CombatSystem {
     // Lướt/dịch chuyển trước, rồi mới tính sát thương ở vị trí mới.
     for (const e of sk.effects) if (e.type === 'dash') this.applyDash(p, e, primary);
 
+    const effects: EffectDef[] = [];
+    for (const raw of sk.effects) {
+      const e = raw.type === 'resource_cost' ? raw.thenBonus : raw;
+      if (!e) continue;
+      if (e.type === 'resource_gen') this.resources.add(p, e.amount);
+      else if (e.type === 'deploy') this.deployables.place(p, primary.pos(), e, sk, this.tick);
+      else effects.push(e);
+    }
     const targets = this.collectTargets(p, sk, primary);
     const lifesteal = sk.effects.find((e) => e.type === 'lifesteal');
     let dealt = 0;
     for (const t of targets) {
-      for (const e of sk.effects) {
+      for (const e of effects) {
         if (e.type === 'dash' || e.type === 'lifesteal') continue;
         if (e.type === 'stealth') {
           this.addStatus(p, p, sk, 'stealth', e.duration, { name: 'Tàng hình' });

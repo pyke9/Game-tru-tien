@@ -229,112 +229,112 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
 - [x] 6. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 7. Animation, cảm giác đòn đánh và bóng đổ
+- [x] 7. Animation, cảm giác đòn đánh và bóng đổ
   - [x] 7.1 Viết `client/src/entities/animBlender.ts`
     - `AnimState`, `BLEND_TIME`, `MAX_JOINT_STEP`, `AnimBlender.setState/step/snap`; xuất kiểu `Pose`
     - Chuyển phần nội suy `cur → tgt` của `CharacterModel.update` sang `AnimBlender`; snap khi server dịch chuyển trên 4 m
     - _Requirements: 4.1, 4.2_
-  - [ ]* 7.2 Viết property test cho Anim_Blender
+  - [x]* 7.2 Viết property test cho Anim_Blender
     - **Property 17: Anim_Blender giữ góc khớp liên tục**
     - **Validates: Requirements 4.2**
     - File `tests/anim.test.ts`
-  - [ ]* 7.3 Viết unit test cho bảng trộn và pha đòn
+  - [x]* 7.3 Viết unit test cho bảng trộn và pha đòn
     - Mọi giá trị `BLEND_TIME` trong [0,12; 0,25]; mọi `ATTACK_PHASES.windup` trong [0,08; 0,15]
     - File `tests/anim.test.ts`
     - _Requirements: 4.1, 4.3_
-  - [ ] 7.4 Viết `client/src/entities/attackTiming.ts` và hẹn giờ trúng đòn
+  - [x] 7.4 Viết `client/src/entities/attackTiming.ts` và hẹn giờ trúng đòn
     - `ATTACK_PHASES`, `scheduleImpact`; `playAttack` chạy lấy đà, ra đòn, thu đòn; `game.ts` hẹn hiển thị số sát thương và hiệu ứng theo `delay`, model tua theo `timeScale`
     - Server không đổi thời điểm sát thương, hồi chiêu, `GLOBAL_COOLDOWN`
     - _Requirements: 4.3, 4.4, 4.5_
-  - [ ]* 7.5 Viết property test cho `scheduleImpact`
+  - [x]* 7.5 Viết property test cho `scheduleImpact`
     - **Property 18: Hiển thị trúng đòn đúng hạn và khớp khung**
     - **Validates: Requirements 4.4**
     - File `tests/anim.test.ts`
-  - [ ] 7.6 Viết `client/src/fx/hitFeedback.ts` và nối vào game
+  - [x] 7.6 Viết `client/src/fx/hitFeedback.ts` và nối vào game
     - `planHitFeedback`, `shakeOffset`, `knockOffset`, lớp `HitFeedback` (dừng hình bằng `dt = 0`, đẩy nhóm `chest`)
     - `OrbitCamera.update` cộng `shakeOffset` sau bước né Collider; `settingsUi.ts` thêm "Rung camera" lưu `vtl.shake`, mặc định bật
     - `MonsterModel` và NPC nhận Hit_Feedback qua `HitReceiver`
     - _Requirements: 4.6, 4.7, 4.8, 4.9, 4.10, 4.13_
-  - [ ]* 7.7 Viết property test cho dừng hình
+  - [x]* 7.7 Viết property test cho dừng hình
     - **Property 19: Dừng hình đúng đối tượng và thời lượng**
     - **Validates: Requirements 4.6**
     - File `tests/anim.test.ts`
-  - [ ]* 7.8 Viết property test cho rung camera
+  - [x]* 7.8 Viết property test cho rung camera
     - **Property 20: Rung camera trong giới hạn và tôn trọng tùy chọn tắt**
     - **Validates: Requirements 4.7, 4.8**
     - File `tests/anim.test.ts`
-  - [ ]* 7.9 Viết property test cho đẩy lùi
+  - [x]* 7.9 Viết property test cho đẩy lùi
     - **Property 21: Đẩy lùi thân trên trong giới hạn**
     - **Validates: Requirements 4.10**
     - File `tests/anim.test.ts`
-  - [ ] 7.10 Viết `client/src/entities/gait.ts` và nhịp chạy theo tốc độ
+  - [x] 7.10 Viết `client/src/entities/gait.ts` và nhịp chạy theo tốc độ
     - `strideLen`, `footSlip`; `phase += speed * dt / strideLen(heightScale)`; nghiêng thân theo dốc từ `Heightfield` tối đa 15°
     - _Requirements: 4.11, 4.12_
-  - [ ]* 7.11 Viết property test cho trượt bàn chân
+  - [x]* 7.11 Viết property test cho trượt bàn chân
     - **Property 22: Trượt bàn chân trong giới hạn**
     - **Validates: Requirements 4.11**
     - File `tests/anim.test.ts`
-  - [ ] 7.12 Viết tư thế chờ, động tác chờ và thủ thế
+  - [x] 7.12 Viết tư thế chờ, động tác chờ và thủ thế
     - `motion/idle.ts`: `SECT_IDLE` 6 phái (mỗi phái tối thiểu 3 fidget), `NPC_IDLE` cho 5 kiểu NPC hiện có, `nextFidget`
     - `motion/stance.ts`: `STANCE_HOLD`, `SHEATHE_TIME`, `WeaponHold`, `stanceAt`
     - `CharacterModel.update` xếp tầng theo sơ đồ thiết kế; di chuyển, dùng kỹ năng, vào giao tranh hủy fidget bằng `AnimBlender`
     - _Requirements: 4.14, 4.15, 4.16_
-  - [ ]* 7.13 Viết property test cho lịch động tác chờ
+  - [x]* 7.13 Viết property test cho lịch động tác chờ
     - **Property 66: Lịch động tác chờ hợp lệ và tất định**
     - **Validates: Requirements 4.15**
     - File `tests/motion.test.ts`
-  - [ ]* 7.14 Viết property test cho thủ thế
+  - [x]* 7.14 Viết property test cho thủ thế
     - **Property 67: Thủ thế giữ 6 giây sau đòn cuối rồi cất vũ khí**
     - **Validates: Requirements 4.16**
     - File `tests/motion.test.ts`
-  - [ ]* 7.15 Viết unit test cho số tư thế chờ
+  - [x]* 7.15 Viết unit test cho số tư thế chờ
     - Mỗi phái có `base` và tối thiểu 3 fidget; mỗi kiểu NPC có tư thế chờ
     - File `tests/motion.test.ts`
     - _Requirements: 4.14_
-  - [ ] 7.16 Viết Look_At và quay thân trên
+  - [x] 7.16 Viết Look_At và quay thân trên
     - `motion/lookAt.ts`: `LOOK`, `pickLookTarget`, `lookAngles`, `stepAngle`; áp lên `neck`/`head` và con ngươi
     - `motion/torso.ts`: `TORSO_MAX`, `HIP_FOLLOW_TIME`, `torsoTwist`; không đổi `root.rotation.y`
     - Ứng viên: `Game.target`, NPC trong `NpcDialog`, `Avatar` gần nhất; nhân vật khác lấy mục tiêu từ `d` của `use` cuối trong 6 giây
     - _Requirements: 4.17, 4.20_
-  - [ ]* 7.17 Viết property test cho Look_At
+  - [x]* 7.17 Viết property test cho Look_At
     - **Property 68: Look_At chọn đúng ưu tiên và giữ giới hạn góc, tốc độ**
     - **Validates: Requirements 4.17**
     - File `tests/motion.test.ts`
-  - [ ]* 7.18 Viết property test cho quay thân trên
+  - [x]* 7.18 Viết property test cho quay thân trên
     - **Property 71: Quay thân trên trong giới hạn, không đổi hướng gốc**
     - **Validates: Requirements 4.20**
     - File `tests/motion.test.ts`
-  - [ ] 7.19 Viết Foot_IK và bảng tầng theo LOD
+  - [x] 7.19 Viết Foot_IK và bảng tầng theo LOD
     - `motion/footIk.ts`: `FOOT_IK`, `solveFeet`, `footPosition`; mặt đỡ là `max(hf.heightAt, floorTop)` với Collider cờ `floor` hiện có trong `shared/structures.ts`; chỉ chân ở pha chạm đất
     - Mức `reduced` bỏ fidget, Look_At, Foot_IK, Expression; giữ tư thế gốc, thủ thế, chuyển cảnh
     - _Requirements: 4.21, 4.25_
-  - [ ]* 7.20 Viết property test cho Foot_IK
+  - [x]* 7.20 Viết property test cho Foot_IK
     - **Property 72: Foot_IK đặt chân đúng sai số hoặc bỏ IK**
     - **Validates: Requirements 4.21**
     - File `tests/motion.test.ts`
-  - [ ]* 7.21 Viết unit test cho bảng tầng theo LOD
+  - [x]* 7.21 Viết unit test cho bảng tầng theo LOD
     - `full` bật mọi tầng; `reduced` chỉ giữ tư thế gốc, thủ thế, chuyển cảnh
     - File `tests/motion.test.ts`
     - _Requirements: 4.25_
-  - [ ] 7.22 Viết chuyển cảnh ngự kiếm (và khung cho Mount)
+  - [x] 7.22 Viết chuyển cảnh ngự kiếm (và khung cho Mount)
     - `motion/transitions.ts`: hằng thời lượng, `pickTransition`, `transitionProgress`; vật ngự là mesh vũ khí bay Bezier lưng ↔ chân, `WeaponHold = 'fly'`
     - `root.position` theo snapshot ngay từ khung đầu, clip chỉ dịch hông và chân cục bộ
     - Nhánh `mountOn`/`mountOff`/`mountOffFast` viết sẵn trong hàm thuần; nối với Mount thật ở task 13.8
     - _Requirements: 4.22, 4.23, 4.24_
-  - [ ]* 7.23 Viết property test cho chuyển cảnh
+  - [x]* 7.23 Viết property test cho chuyển cảnh
     - **Property 73: Chuyển cảnh Mount và ngự kiếm đúng loại và đơn điệu**
     - **Validates: Requirements 4.22, 4.23**
     - File `tests/motion.test.ts`
-  - [ ] 7.24 Viết `client/src/world/nearShadow.ts`
+  - [x] 7.24 Viết `client/src/world/nearShadow.ts`
     - `NEAR_SHADOW`, `nearShadowSet`, lớp `NearShadow` (render target 2048, camera trực giao 20 m bám Player, layer 3, PCF 3×3 qua `onBeforeCompile`, lấy `min` với bóng chung)
     - Thấp: giữ bóng 1024, `blobShadow` `InstancedMesh` dưới chân nhân vật ngoài vùng bóng chung
     - _Requirements: 1.20, 1.21, 1.22_
-  - [ ]* 7.25 Viết property test cho chọn bóng gần
+  - [x]* 7.25 Viết property test cho chọn bóng gần
     - **Property 62: Chọn nhân vật bật bóng gần đúng ngân sách**
     - **Validates: Requirements 1.20, 1.21**
     - File `tests/lod.test.ts`
 
-- [ ] 8. Checkpoint - Ensure all tests pass
+- [x] 8. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 - [x] 9. Hiệu ứng kỹ năng chia pha (phần không phụ thuộc spec lối chơi)
@@ -347,25 +347,25 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - `planTimeline(i)`: vận công dài `castTime`, lấy đà tức thời 80 đến 150 ms từ `predictedAt ?? useAt`, nén phóng và bay để `impact ≤ hitAt + 0,15`, nhiều đòn mỗi `hit` một pha trúng, `lingerEnd`
     - Mở rộng `scheduleImpact` nhận tổng `release + travel`
     - _Requirements: 18.4, 18.6, 18.9, 4.4_
-  - [ ]* 9.3 Viết property test cho lịch pha
+  - [x]* 9.3 Viết property test cho lịch pha
     - **Property 74: Lịch Fx_Phase đúng thứ tự và khớp lịch trúng**
     - **Validates: Requirements 4.4, 18.4, 18.6, 18.9**
     - File `tests/skillFx.test.ts`
   - [x] 9.4 Viết dự đoán lấy đà `client/src/fx/skillFx/prediction.ts`
     - `predictable(sk, me)`, `predictionOutcome(pressAt, useAt, rejectedAt, now)` hủy sau 300 ms hoặc khi có thông báo từ chối
     - _Requirements: 18.7, 18.8_
-  - [ ]* 9.5 Viết property test cho dự đoán
+  - [x]* 9.5 Viết property test cho dự đoán
     - **Property 75: Dự đoán lấy đà xác nhận hoặc hủy đúng**
     - **Validates: Requirements 18.7, 18.8**
     - File `tests/skillFx.test.ts`
   - [x] 9.6 Viết biến thể trúng và bậc Skill_Level `client/src/fx/skillFx/variants.ts`
     - `impactKind`, `CRIT_SCALE`, `levelTier`, `TIER_PARTICLES`, `TIER_SIZE`, `resolvePhase(def, phase, l, dao)` (decal không nhân `TIER_SIZE`)
     - _Requirements: 18.10, 18.11, 18.17_
-  - [ ]* 9.7 Viết property test cho biến thể trúng
+  - [x]* 9.7 Viết property test cho biến thể trúng
     - **Property 76: Phân loại biến thể trúng đúng**
     - **Validates: Requirements 18.10**
     - File `tests/skillFx.test.ts`
-  - [ ]* 9.8 Viết property test cho bậc Skill_Level
+  - [x]* 9.8 Viết property test cho bậc Skill_Level
     - **Property 77: Biến thể theo Skill_Level đúng mốc**
     - **Validates: Requirements 18.11**
     - File `tests/skillFx.test.ts`
@@ -373,7 +373,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - Thuần: `DecalShape`, `decalVertices`, `decalFill`, `decalColor`
     - Lưới bám địa hình, shader viền rõ và vòng lấp theo `uFill`, `depthWrite = false`, `polygonOffset`
     - _Requirements: 18.15, 18.16_
-  - [ ]* 9.10 Viết property test cho Ground_Decal
+  - [x]* 9.10 Viết property test cho Ground_Decal
     - **Property 80: Lấp đầy Ground_Decal đúng thời điểm nổ**
     - **Validates: Requirements 18.15, 18.16**
     - File `tests/skillFx.test.ts`
@@ -381,15 +381,15 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - `FX_BUDGET`, `allocateFx`, `fxScale`, `FxRelation`, `OthersFx`, `fxAlpha`
     - `settingsUi.ts`: lựa chọn đầy đủ/giảm/tối thiểu, lưu `vtl.othersFx`, mặc định `reduced`
     - _Requirements: 18.22, 18.23, 18.24, 18.25_
-  - [ ]* 9.12 Viết property test cho độ sáng hiệu ứng
+  - [x]* 9.12 Viết property test cho độ sáng hiệu ứng
     - **Property 82: Độ sáng hiệu ứng theo quan hệ và tùy chọn**
     - **Validates: Requirements 18.22, 18.23**
     - File `tests/skillFx.test.ts`
-  - [ ]* 9.13 Viết property test cho Fx_Budget
+  - [x]* 9.13 Viết property test cho Fx_Budget
     - **Property 83: Phân bổ Fx_Budget tôn trọng giới hạn và ưu tiên**
     - **Validates: Requirements 18.24**
     - File `tests/skillFx.test.ts`
-  - [ ]* 9.14 Viết property test cho chế độ Thấp của hiệu ứng
+  - [x]* 9.14 Viết property test cho chế độ Thấp của hiệu ứng
     - **Property 84: Giảm hiệu ứng ở chế độ Thấp vẫn giữ lớp chính**
     - **Validates: Requirements 18.25**
     - File `tests/skillFx.test.ts`
@@ -397,7 +397,7 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - `client/src/audio/voices.ts`: `MAX_VOICES`, `pickVoiceToSteal`, `skillVolume`
     - `audio.ts`: `cue(id, opts)` tổng hợp Web Audio, `VoicePool` 24 giọng, lên lịch bằng `AudioContext.currentTime`
     - _Requirements: 18.26_
-  - [ ]* 9.16 Viết property test cho cắt giọng
+  - [x]* 9.16 Viết property test cho cắt giọng
     - **Property 85: Cắt giọng âm thanh theo ưu tiên và tắt ngoài 60 m**
     - **Validates: Requirements 18.26**
     - File `tests/skillFx.test.ts`
@@ -411,15 +411,15 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
     - Đẩy `ExprLayer` `shout` (ô 5, 8) và `focus` (vận công) vào model; gọi `model.flashGlow()` đầu pha phóng
     - `server/combat.ts`: `cast` thêm `x`, `z` tâm vùng
     - _Requirements: 18.4, 18.5, 18.6, 18.7, 18.8, 18.9, 18.10, 18.16, 18.22, 18.24, 3.10, 4.19_
-  - [ ]* 9.19 Viết unit test dữ liệu Skill_Fx_Def
+  - [x]* 9.19 Viết unit test dữ liệu Skill_Fx_Def
     - Mọi kỹ năng trong `shared/data/skills.ts` và chiêu quái có mục; thời lượng pha trong `PHASE_LIMITS`; mọi `builder` có trong `FX_BUILDERS`; hạt mỗi lần dùng ở mọi Skill_Level không vượt `perUse`; tổ hợp phóng, trúng, animation khác nhau trong cùng phái
     - File `tests/skillFxData.test.ts`
     - _Requirements: 18.1, 18.2, 18.3, 18.28_
-  - [ ]* 9.20 Viết unit test cho hủy vận công
+  - [x]* 9.20 Viết unit test cho hủy vận công
     - Dùng `FxManager` giả: nhận `int` thì mọi `FxHandle` pha vận công gọi `stop(0.2)` và âm vận công dừng
     - File `tests/skillFx.test.ts`
     - _Requirements: 18.5_
-  - [ ]* 9.21 Viết kiểm thử tĩnh import cho hiệu ứng
+  - [x]* 9.21 Viết kiểm thử tĩnh import cho hiệu ứng
     - `server/` và `shared/combat.ts` không import `client/src/fx`
     - File `tests/staticImports.test.ts`
     - _Requirements: 18.27_

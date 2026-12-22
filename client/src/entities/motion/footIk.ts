@@ -35,6 +35,7 @@ export interface FootIkInput {
   forwardYaw: number;
   /** 0..1: < 0.5 chân trái đang chạm đất, ngược lại chân phải. Chỉ chân chạm đất IK. */
   phase: number;
+  standing?: boolean;
 }
 
 export interface FootIkResult {
@@ -47,7 +48,7 @@ function solveLeg(hipY: number, footY: number, thigh: number, shin: number): Leg
   const d = hipY - footY;
   const legLen = thigh + shin;
   // Xa quá: chân không với tới, bỏ IK.
-  if (d > legLen - 0.01) return null;
+  if (d > legLen + 1e-6 || d <= Math.abs(thigh - shin)) return null;
   // Gần quá (quặp nhiều): clamp.
   const dist = Math.max(Math.abs(thigh - shin) + 0.01, d);
   const cosKnee = (thigh * thigh + shin * shin - dist * dist) / (2 * thigh * shin);
@@ -55,7 +56,7 @@ function solveLeg(hipY: number, footY: number, thigh: number, shin: number): Leg
   // Góc gối theo quy ước `legLX = 0` thẳng đứng, gối co lên bằng góc `kneeX > 0`.
   const kneeX = Math.PI - kneeFlex;
   // Hip nghiêng về trước / sau một nửa phần bù để giữ bàn chân thẳng đứng.
-  const hipX = -kneeX * 0.5;
+  const hipX = -Math.atan2(shin * Math.sin(kneeX), thigh + shin * Math.cos(kneeX));
   // Ankle bù cho hip + gối để bàn chân phẳng.
   const ankleX = -(hipX + kneeX) * 0.6;
   return { hipX, kneeX, ankleX };
@@ -66,15 +67,16 @@ export function solveFeet(i: FootIkInput): FootIkResult {
   // Chênh lớn: coi là bậc, bỏ IK chân cao.
   const bigStep = Math.abs(diff) > FOOT_IK.maxStep;
   // Pha chạm đất: < 0.5 = trái, >= 0.5 = phải (rough; CharacterModel có `phase` theo sin/cos).
-  const leftStance = i.phase < 0.5;
-  const rightStance = !leftStance;
-  // Hông hạ về phía bàn chân thấp để chân kia không ngập đất.
-  const wantPelvisY = Math.min(i.groundL, i.groundR) + Math.max(i.thigh + i.shin - 0.05, 0.3);
+  if (bigStep) return { pelvisDrop: 0, left: null, right: null };
+  const leftStance = i.standing || i.phase < 0.5;
+  const rightStance = i.standing || !leftStance;
+  const support = i.standing ? Math.min(i.groundL, i.groundR) : leftStance ? i.groundL : i.groundR;
+  const wantPelvisY = support + i.thigh + i.shin;
   const dropRaw = Math.max(0, i.pelvis.y - wantPelvisY);
   const pelvisDrop = Math.min(FOOT_IK.maxPelvisDrop, dropRaw);
   const hipY = i.pelvis.y - pelvisDrop;
-  const left = leftStance && !bigStep ? solveLeg(hipY, i.groundL, i.thigh, i.shin) : null;
-  const right = rightStance && !bigStep ? solveLeg(hipY, i.groundR, i.thigh, i.shin) : null;
+  const left = leftStance ? solveLeg(hipY, i.groundL, i.thigh, i.shin) : null;
+  const right = rightStance ? solveLeg(hipY, i.groundR, i.thigh, i.shin) : null;
   return { pelvisDrop, left, right };
 }
 

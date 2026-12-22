@@ -142,7 +142,10 @@ export interface StatusView {
 }
 
 /** Trạng thái chiến đấu của chính mình, gửi kèm mỗi snapshot. */
+export type DeployableTuple = [id: number, x: number, z: number, radius: number, ticksLeft: number];
+
 export interface SelfCombat {
+  resource?: { name: string; value: number; max: number };
   hp: number;
   mp: number;
   maxHp: number;
@@ -197,6 +200,7 @@ export type ServerMessage =
   | { t: 'lobby_error'; code: string; message: string }
   | {
       t: 'welcome';
+      skillTexts?: Record<string, string>;
       selfId: number;
       tick: number;
       dev: boolean;
@@ -212,6 +216,7 @@ export type ServerMessage =
   | { t: 'error'; code: string; message: string }
   | {
       t: 'snap';
+      dp?: DeployableTuple[];
       tick: number;
       ack: number;
       you: MoveState;
@@ -262,4 +267,5 @@ export function validateName(raw: unknown): string | null {
 
 /** Id quái bắt đầu từ số này để không trùng id người chơi. */
 export const MONSTER_ID_BASE = 1_000_000;
-export const isMonsterId = (id: number) => id >= MONSTER_ID_BASE;
+export const DEPLOYABLE_ID_BASE = 2_000_000_000;
+export const isMonsterId = (id: number) => id >= MONSTER_ID_BASE && id < DEPLOYABLE_ID_BASE;

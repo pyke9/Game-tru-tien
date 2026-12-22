@@ -580,8 +580,10 @@ export class MonsterModel implements MonsterModelApi {
   knock(dirX: number, dirZ: number): void {
     const len = Math.hypot(dirX, dirZ);
     if (!(len > 1e-4)) return;
-    this.knockDirX = dirX / len;
-    this.knockDirZ = dirZ / len;
+    const yaw = this.root.parent?.rotation.y ?? 0;
+    const scale = len * this.body.scale.x;
+    this.knockDirX = (dirX * Math.cos(yaw) - dirZ * Math.sin(yaw)) / scale;
+    this.knockDirZ = (dirZ * Math.cos(yaw) + dirX * Math.sin(yaw)) / scale;
     this.knockT = 0;
   }
   /** Tua phần còn lại của lấy đà và ra đòn theo `scheduleImpact` (4.4). */
@@ -590,6 +592,7 @@ export class MonsterModel implements MonsterModelApi {
   }
 
   update(dt: number, speed: number, dead: boolean, time: number): void {
+    if (dt <= 0) return;
     this.hitT = Math.max(0, this.hitT - dt);
     // Đẩy thân khi trúng đòn (4.10); dt = 0 (dừng hình) không cộng.
     if (this.knockT < KNOCK_DUR && dt > 0) this.knockT = Math.min(KNOCK_DUR, this.knockT + dt);

@@ -127,11 +127,11 @@ export function shakeOffset(
   const a = Math.min(SHAKE_AMP_MAX, amp);
   const k = 1 - t / dur; // suy giảm tuyến tính
   const phase = Math.floor(t * 60); // 60 Hz
-  return {
-    x: noise(seed, phase * 3) * a * k,
-    y: noise(seed, phase * 3 + 1) * a * k * 0.7,
-    z: noise(seed, phase * 3 + 2) * a * k,
-  };
+  const x = noise(seed, phase * 3);
+  const y = noise(seed, phase * 3 + 1) * 0.7;
+  const z = noise(seed, phase * 3 + 2);
+  const scale = a * k / Math.max(1, Math.hypot(x, y, z));
+  return { x: x * scale, y: y * scale, z: z * scale };
 }
 
 /** Độ lệch thân trên tại `t` giây sau khi va, biên theo `KNOCK_MAX`, về 0 ở `KNOCK_DUR`. */

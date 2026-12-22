@@ -82,9 +82,8 @@ export function lookAngles(forwardYaw: number, from: Vec3, to: Vec3 | null): Loo
   if (Math.abs(headYaw) > LOOK.headYaw) return { headYaw: 0, headPitch: 0, eyeYaw: 0, eyePitch: 0 };
   const rawPitch = dh > 0 ? Math.atan2(dy, dh) : 0;
   if (Math.abs(rawPitch) > LOOK.headPitch) return { headYaw: 0, headPitch: 0, eyeYaw: 0, eyePitch: 0 };
-  // Mắt theo pitch nhỏ để tạo cảm giác tinh tế; yaw mắt để 0 (đầu đã quay đủ trong giới hạn).
   const eyePitch = clamp(rawPitch * 0.3, -LOOK.eyePitch, LOOK.eyePitch);
-  return { headYaw, headPitch: rawPitch, eyeYaw: 0, eyePitch };
+  return { headYaw, headPitch: rawPitch, eyeYaw: clamp(headYaw * 0.2, -LOOK.eyeYaw, LOOK.eyeYaw), eyePitch };
 }
 
 function clamp(x: number, lo: number, hi: number): number {

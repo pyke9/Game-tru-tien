@@ -2,13 +2,30 @@
  * Near_Shadow (Yêu cầu 1.20 đến 1.22): bóng đổ chi tiết cho một nhóm nhỏ nhân vật quanh camera.
  *
  * Mức Thấp giữ bóng chung 1024 và vẽ đĩa tối (`blobShadow`) dưới chân nhân vật nằm ngoài vùng bóng
- * chung (`InstancedMesh`). API uniform của mức Cao được giữ ổn định để nối depth pass 2048 + PCF 3×3
- * vào shader địa hình/nhân vật mà không đổi caller.
+ * chung. High quality uses a separate depth texture for PCF.
  *
  * `nearShadowSet` là thuần toán (không Three.js) để dễ kiểm thử.
  */
 import * as THREE from 'three';
 import type { GfxQuality } from '../world/environment';
+
+const nearGlsl = `
+uniform sampler2D uNearDepth;
+uniform float uNearOn;
+varying vec4 vNearClip;
+float nearVisibility() {
+  if (uNearOn < 0.5) return 1.0;
+  vec3 p = vNearClip.xyz / vNearClip.w * 0.5 + 0.5;
+  if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;
+  float lit = 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      lit += step(p.z - 0.00045, texture2D(uNearDepth, p.xy + vec2(float(x),float(y)) / 2048.0).r);
+    }
+  }
+  return lit / 9.0;
+}
+`;
 
 export const NEAR_SHADOW = {
   mapSize: 2048,
@@ -28,8 +45,8 @@ export const NEAR_SHADOW = {
  */
 export function nearShadowSet(dists: readonly number[], q: GfxQuality, budget: number = NEAR_SHADOW.budget): boolean[] {
   const out = new Array<boolean>(dists.length).fill(false);
-  if (q !== 'high') return out;
-  const order = dists.map((_, i) => i).sort((a, b) => (dists[a] ?? Infinity) - (dists[b] ?? Infinity));
+  if (q !== 'high' || budget <= 0) return out;
+  const order = dists.map((_, i) => i).filter(i => dists[i] >= 0).sort((a, b) => (dists[a] ?? Infinity) - (dists[b] ?? Infinity));
   let used = 0;
   for (const i of order) {
     const d = dists[i];
@@ -75,7 +92,7 @@ export class NearShadow {
     return this.blob.count;
   }
 
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, maxInstances = 64) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, private readonly sun: THREE.DirectionalLight, maxInstances = 64) {
     this.scene = scene;
     this.renderer = renderer;
     this.maxInstances = maxInstances;
@@ -89,7 +106,9 @@ export class NearShadow {
     const half = NEAR_SHADOW.extent * 0.5;
     this.camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 60);
     this.camera.layers.set(NEAR_SHADOW.layer);
-    this.uniforms.uNearDepth.value = this.target.texture;
+    this.target.depthTexture = new THREE.DepthTexture(NEAR_SHADOW.mapSize, NEAR_SHADOW.mapSize);
+    this.depthMaterial.colorWrite = false;
+    this.uniforms.uNearDepth.value = this.target.depthTexture;
     const gl = renderer.getContext();
     if (gl instanceof WebGL2RenderingContext) {
       this.timerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') as typeof this.timerExt;
@@ -107,6 +126,34 @@ export class NearShadow {
     this.blob.renderOrder = -1;
     this.blob.visible = false;
     scene.add(this.blob);
+  }
+
+  private readonly receivers = new WeakSet<THREE.Material>();
+
+  receive(mesh: THREE.Mesh): void {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (!(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshPhongMaterial || material instanceof THREE.MeshLambertMaterial)) continue;
+      mesh.receiveShadow = true;
+      if (this.receivers.has(material)) continue;
+      this.receivers.add(material);
+      const before = material.onBeforeCompile;
+      const key = material.customProgramCacheKey();
+      material.customProgramCacheKey = () => key + ":near-pcf";
+      material.onBeforeCompile = (shader, renderer) => {
+        before.call(material, shader, renderer);
+        Object.assign(shader.uniforms, this.uniforms);
+        shader.vertexShader = "uniform mat4 uNearVp; varying vec4 vNearClip;\n" +
+          shader.vertexShader.replace("#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nvNearClip = uNearVp * modelMatrix * vec4(transformed, 1.0);");
+        const lights = THREE.ShaderChunk.lights_fragment_begin.replace(
+          /getShadow\( directionalShadowMap[^;]+?\)/,
+          match => "min(nearVisibility(), " + match + ")"
+        );
+        shader.fragmentShader = nearGlsl + shader.fragmentShader.replace("#include <lights_fragment_begin>", lights);
+      };
+      material.needsUpdate = true;
+    }
   }
 
   setQuality(q: GfxQuality): void {
@@ -128,7 +175,8 @@ export class NearShadow {
   ): void {
     if (this.quality === 'high') {
       this.blob.count = 0;
-      if (feetWorld[0]) this.renderDepth(feetWorld[0], casters);
+      this.uniforms.uNearOn.value = feetWorld.length && casters.length ? 1 : 0;
+      if (this.uniforms.uNearOn.value) this.renderDepth(feetWorld[0], casters);
       return;
     }
     let n = 0;
@@ -156,13 +204,17 @@ export class NearShadow {
   private renderDepth(center: THREE.Vector3, casters: readonly THREE.Object3D[]): void {
     this.pollQuery();
     const enabled: THREE.Object3D[] = [];
-    for (const root of casters) root.traverse((o) => {
+    for (const root of casters) root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
+      this.receive(o);
       if (!o.layers.isEnabled(NEAR_SHADOW.layer)) {
         o.layers.enable(NEAR_SHADOW.layer);
         enabled.push(o);
       }
     });
-    this.camera.position.set(center.x + 18, center.y + 24, center.z + 14);
+    this.camera.position.subVectors(this.sun.position, this.sun.target.position)
+      .normalize().multiplyScalar(30).add(center);
+    this.camera.position.y += 1;
     this.camera.lookAt(center.x, center.y + 1, center.z);
     this.camera.updateMatrixWorld();
     this.uniforms.uNearVp.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
@@ -170,17 +222,22 @@ export class NearShadow {
     const oldTarget = this.renderer.getRenderTarget();
     const oldOverride = this.scene.overrideMaterial;
     const oldAutoClear = this.renderer.autoClear;
-    this.scene.overrideMaterial = this.depthMaterial;
-    this.renderer.autoClear = true;
-    this.beginQuery();
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.clear();
-    this.renderer.render(this.scene, this.camera);
-    this.endQuery();
-    this.renderer.setRenderTarget(oldTarget);
-    this.scene.overrideMaterial = oldOverride;
-    this.renderer.autoClear = oldAutoClear;
-    for (const o of enabled) o.layers.disable(NEAR_SHADOW.layer);
+    const shadows = this.renderer.shadowMap.autoUpdate;
+    try {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.scene.overrideMaterial = this.depthMaterial;
+      this.renderer.autoClear = true;
+      this.beginQuery();
+      this.renderer.setRenderTarget(this.target);
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      this.endQuery();
+      this.renderer.setRenderTarget(oldTarget);
+      this.scene.overrideMaterial = oldOverride;
+      this.renderer.autoClear = oldAutoClear;
+      this.renderer.shadowMap.autoUpdate = shadows;
+      for (const o of enabled) o.layers.disable(NEAR_SHADOW.layer);
+    }
   }
 
   private beginQuery(): void {

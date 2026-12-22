@@ -11,6 +11,10 @@ export type DamageType = 'physical' | 'magic';
 export type BuffStat = 'damageTaken' | 'damageDealt' | 'moveSpeed';
 
 export type EffectDef =
+  | { type: 'resource_gen'; amount: number }
+  | { type: 'resource_cost'; amount: number; thenBonus?: EffectDef }
+  | { type: 'deploy'; radius: number; tickSec: number; duration: number; effect: EffectDef }
+  | { type: 'summon'; summonId: string; durationSec: number; maxAlive: number }
   | { type: 'damage'; coef: number; hits?: number }
   | { type: 'heal'; coef: number }
   | { type: 'dot'; coef: number; duration: number; interval?: number }
@@ -29,6 +33,7 @@ export type EffectDef =
 export type EffectType = EffectDef['type'];
 /** Danh sách loại hiệu ứng server đã xử lý. Kiểm thử bắt lỗi nếu dữ liệu dùng loại chưa có. */
 export const IMPLEMENTED_EFFECTS: readonly EffectType[] = [
+  'resource_gen', 'resource_cost', 'deploy',
   'damage', 'heal', 'dot', 'hot', 'shield', 'stun', 'root', 'slow', 'buff', 'taunt', 'dash', 'lifesteal', 'stealth', 'cleanse',
 ];
 

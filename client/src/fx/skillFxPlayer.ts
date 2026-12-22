@@ -165,17 +165,13 @@ export class SkillFxPlayer {
   onInterrupt(sourceId: number, at = nowSec()): void {
     const active = this.casts.get(sourceId);
     if (active) {
-      const view = this.opts.viewOf(sourceId);
       const sk = getSkill(active.skillId);
       const def = getSkillFx(active.skillId);
-      stopHandles(active.handles, 0.2);
-      active.voice?.stop(0.15);
-      if (view instanceof Avatar) view.model.clearExpression('focus');
+      this.stopCast(sourceId, 0.2);
       if (def && sk) {
         const ctx = this.context(sk.id, sk.sectId, sourceId, null, 'impact', at, 0.2);
         buildFx(this.opts.fx, ctx, { builder: 'fizzle', particles: 12, color: 'sect' }, this.scale(this.relation(sourceId, null)));
       }
-      this.casts.delete(sourceId);
     }
   }
 

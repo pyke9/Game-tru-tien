@@ -7,18 +7,20 @@ export const PREDICTION_CANCEL_BLEND = 0.15;
 
 export type PredictionOutcome = 'pending' | 'confirmed' | 'cancel';
 
-type PredictionCombat = Pick<SelfCombat, 'mp' | 'cds' | 'gcd' | 'st'> & { now?: number; tick?: number };
+type PredictionCombat = Pick<SelfCombat, 'mp' | 'resource' | 'cds' | 'gcd' | 'st'> & { now?: number; tick?: number };
 
 const DISABLING: ReadonlySet<StatusType | 'silence'> = new Set(['stun', 'root', 'silence']);
 
 /** Client-side eligibility only. The server remains authoritative. */
-export function predictable(skill: Pick<SkillDef, 'id' | 'castTime' | 'mpCost'>, me: PredictionCombat): boolean {
+export function predictable(skill: Pick<SkillDef, 'id' | 'castTime' | 'mpCost'> & Partial<Pick<SkillDef, 'effects'>>, me: PredictionCombat): boolean {
   const now = Number.isFinite(me.now) ? me.now! : Number.isFinite(me.tick) ? me.tick! : 0;
   const cooldownEnd = Number.isFinite(me.cds[skill.id]) ? me.cds[skill.id] : 0;
   const gcdEnd = Number.isFinite(me.gcd) ? me.gcd : 0;
   return (
     skill.castTime === 0 &&
     me.mp >= skill.mpCost &&
+    (me.resource?.value ?? 0) >= (skill.effects?.reduce((sum, e) =>
+      e.type === 'resource_cost' ? sum + e.amount : sum, 0) ?? 0) &&
     cooldownEnd <= now &&
     gcdEnd <= now &&
     !me.st.some((status) => DISABLING.has(status.type))

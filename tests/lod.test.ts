@@ -1,3 +1,5 @@
+import fc from 'fast-check';
+import { nearShadowSet } from '../client/src/world/nearShadow';
 import { describe, expect, it } from 'vitest';
 import { LOD_LIMITS, assignLod } from '../client/src/entities/lod';
 import { BuildQueue } from '../client/src/entities/buildQueue';
@@ -44,5 +46,18 @@ describe('BuildQueue', () => {
     expect(q.run()).toBe(1);
     expect(q.run()).toBe(1);
     expect(q.run()).toBe(0);
+  });
+});
+
+describe('Near shadows', () => {
+  const unit = fc.integer({ min: 0, max: 1000 }).map(n => n / 1000);
+  it('62 selects the nearest eligible casters within budget', () => {
+    fc.assert(fc.property(fc.array(unit), fc.integer({min:0,max:8}), (values,budget) => {
+      const ds = values.map(x => x * 20);
+      const selected = nearShadowSet(ds,'high',budget);
+      expect(nearShadowSet(ds,'low',budget).some(Boolean)).toBe(false);
+      expect(ds.filter((_,i)=>selected[i]).sort((a,b)=>a-b))
+        .toEqual(ds.filter(d=>d<=15).sort((a,b)=>a-b).slice(0,budget));
+    }));
   });
 });

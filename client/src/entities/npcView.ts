@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { npcYaw, type NpcDef } from '../../../shared/data/npcs';
 import { getSect } from '../../../shared/data/sects';
-import { proceduralFactory, type CharacterView, type ModelFactory, type NpcStyle } from './modelApi';
+import { proceduralFactory, type HitReceiver, type CharacterView, type ModelFactory, type NpcStyle } from './modelApi';
 import { createNameTag } from './nameTag';
 import { seedFromId } from './motion/expression';
 
@@ -17,7 +17,11 @@ const NPC_STYLE: Record<string, NpcStyle> = {
 export type NpcMarker = 'available' | 'ready' | 'pending' | null;
 
 /** NPC đứng yên ở quảng trường: dùng lại model nhân vật với màu áo riêng, có dấu ! / ? trên đầu. */
-export class NpcView {
+export class NpcView implements HitReceiver {
+  flashHit(): void { this.model.flashHit(); }
+  knock(x: number, z: number): void { this.model.knock(x, z); }
+  setTimeScale(scale: number): void { this.model.setTimeScale(scale); }
+
   readonly root = new THREE.Group();
   readonly hitProxy: THREE.Mesh;
   private model: CharacterView;

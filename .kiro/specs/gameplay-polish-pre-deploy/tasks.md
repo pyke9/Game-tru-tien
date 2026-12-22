@@ -242,58 +242,58 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - Mock `server/logger.ts`, kiểm tra lời gọi có id kẻ giết và nạn nhân
     - _Requirements: 5.10_
 
-- [ ] 8. Checkpoint - Ensure all tests pass
+- [x] 8. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 9. Cơ chế riêng của môn phái (Sect_Resource, Deployable)
-  - [ ] 9.1 Khai báo dữ liệu tài nguyên phái và hiệu ứng mới
+- [x] 9. Cơ chế riêng của môn phái (Sect_Resource, Deployable)
+  - [x] 9.1 Khai báo dữ liệu tài nguyên phái và hiệu ứng mới
     - `shared/data/sects.ts`: `SectResourceDef` (name, max, perGenerate, decayPerSecOutOfCombat, maxDeployables) cho 6 phái
     - `shared/combat.ts`: thêm `EffectDef` `resource_gen`, `resource_cost` (kèm `thenBonus`), `deploy`, `summon`
     - Tạo `shared/sectResource.ts` thuần: `clampResource`, `applyOfflineDecay(saved, rate, sec)`
     - _Requirements: 2.1, 2.5, 2.13_
-  - [ ] 9.2 Viết `server/sectResource.ts` và nối vào `useSkill`
+  - [x] 9.2 Viết `server/sectResource.ts` và nối vào `useSkill`
     - `SectResourceSystem.add`, `trySpend`, `update` (giảm khi ngoài giao tranh)
     - `server/combat.ts` `useSkill`: xử lý `resource_gen`; với `resource_cost` gọi `trySpend` trước, thiếu thì trả `"Không đủ {tên tài nguyên}."`, đủ thì áp `thenBonus`; mọi tính toán ở server
     - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.10_
-  - [ ] 9.3 Viết `server/deployables.ts` (`DeployableManager`)
+  - [x] 9.3 Viết `server/deployables.ts` (`DeployableManager`)
     - Dải id `DEPLOYABLE_ID_BASE`; `place` trong tầm kỹ năng, xoá cái cũ nhất khi đạt `maxDeployables`; `update` áp hiệu ứng lên đơn vị trong bán kính theo nhịp, xoá khi hết hạn; `removeAllOf(ownerId, filter?)`
     - _Requirements: 2.6, 2.7, 2.8, 2.9_
-  - [ ] 9.4 Cập nhật kỹ năng phái và mô tả kỹ năng
+  - [x] 9.4 Cập nhật kỹ năng phái và mô tả kỹ năng
     - `shared/data/skills.ts`: gắn `resource_gen`/`resource_cost`/`deploy` cho kỹ năng từng phái theo `docs/design/01-mon-phai.md`
     - Tạo `shared/skillText.ts`: sinh mô tả kỹ năng từ `effects` để con số trong mô tả luôn khớp giá trị dùng trong tính toán
     - _Requirements: 2.2, 2.3, 2.12_
-  - [ ] 9.5 Nối Sect_Resource và Deployable vào `World`
+  - [x] 9.5 Nối Sect_Resource và Deployable vào `World`
     - `server/world.ts`, `server/player.ts`: gọi `update` mỗi tick; xử lý hiệu ứng `deploy`; xoá Deployable khi chết/thoát; gửi `dp` trong `snap` với đúng bán kính tác dụng và `resource` trong `SelfCombat`
     - Lưu `sectRes`; khi nạp áp `applyOfflineDecay` theo thời gian ngoại tuyến
     - _Requirements: 2.6, 2.9, 2.11, 2.13_
-  - [ ] 9.6 Hiển thị Sect_Resource và Deployable ở client
+  - [x] 9.6 Hiển thị Sect_Resource và Deployable ở client
     - `client/src/ui/hud.ts` thêm thanh tài nguyên; tạo `client/src/fx/deployableView.ts` vẽ vòng hiệu ứng đúng bán kính; `client/src/game.ts` đọc `dp`
     - _Requirements: 2.11_
-  - [ ]* 9.7 Viết property test cho giới hạn Sect_Resource
+  - [x]* 9.7 Viết property test cho giới hạn Sect_Resource
     - **Property 3: Sect_Resource luôn trong [0, max]**
     - **Validates: Requirements 2.1, 2.2, 2.5**
     - File `tests/sectResource.test.ts`
-  - [ ]* 9.8 Viết property test cho tiêu hao tài nguyên
+  - [x]* 9.8 Viết property test cho tiêu hao tài nguyên
     - **Property 4: Kỹ năng tiêu hao tài nguyên trừ đúng lượng hoặc bị từ chối**
     - **Validates: Requirements 2.3, 2.4**
-  - [ ]* 9.9 Viết property test cho giới hạn Deployable
+  - [x]* 9.9 Viết property test cho giới hạn Deployable
     - **Property 5: Số Deployable của một người chơi không vượt giới hạn phái**
     - **Validates: Requirements 2.7, 2.8**
     - File `tests/deployables.test.ts`
-  - [ ]* 9.10 Viết property test cho hiệu ứng trong bán kính
+  - [x]* 9.10 Viết property test cho hiệu ứng trong bán kính
     - **Property 6: Deployable áp hiệu ứng đúng cho mọi đơn vị trong bán kính mỗi nhịp**
     - **Validates: Requirements 2.6**
-  - [ ]* 9.11 Viết property test cho xoá Deployable khi thoát/chết
+  - [x]* 9.11 Viết property test cho xoá Deployable khi thoát/chết
     - **Property 7: Thoát game hoặc chết xoá sạch Deployable của người chơi**
     - **Validates: Requirements 2.9**
-  - [ ]* 9.12 Viết property test cho bán kính hiển thị
+  - [x]* 9.12 Viết property test cho bán kính hiển thị
     - **Property 8: Bán kính hiển thị Deployable khớp bán kính tác dụng**
     - **Validates: Requirements 2.11**
-  - [ ]* 9.13 Viết property test cho mô tả kỹ năng
+  - [x]* 9.13 Viết property test cho mô tả kỹ năng
     - **Property 9: Mô tả kỹ năng khớp giá trị tính toán thực tế**
     - **Validates: Requirements 2.12**
     - File `tests/skillText.test.ts`
-  - [ ]* 9.14 Viết property test cho suy giảm ngoại tuyến
+  - [x]* 9.14 Viết property test cho suy giảm ngoại tuyến
     - **Property 10: Sect_Resource được khôi phục đúng sau khi trừ hao ngoại tuyến**
     - **Validates: Requirements 2.13**
     - File `tests/sectResource.test.ts`

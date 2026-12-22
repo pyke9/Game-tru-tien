@@ -14,7 +14,16 @@ export interface AttributeSet {
   than: number;
 }
 
+export interface SectResourceDef {
+  name: string;
+  max: number;
+  perGenerate: number;
+  decayPerSecOutOfCombat: number;
+  maxDeployables: number;
+}
+
 export interface SectDef {
+  resource: SectResourceDef;
   id: string;
   name: string;
   faction: Faction;
@@ -53,6 +62,7 @@ export const ROLE_NAMES: Record<Role, string> = {
 export const SECTS: readonly SectDef[] = [
   {
     id: 'lang_tieu',
+    resource: { name: 'Kiếm Ý', max: 5, perGenerate: 1, decayPerSecOutOfCombat: 0.25, maxDeployables: 0 },
     name: 'Lăng Tiêu Kiếm Tông',
     faction: 'chinh',
     role: 'melee_dps',
@@ -70,6 +80,7 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'huyen_nham',
+    resource: { name: 'Phật Lực', max: 100, perGenerate: 20, decayPerSecOutOfCombat: 4, maxDeployables: 0 },
     name: 'Huyền Nham Tự',
     faction: 'chinh',
     role: 'tank',
@@ -87,6 +98,7 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'thien_co',
+    resource: { name: 'Linh Phù', max: 6, perGenerate: 1, decayPerSecOutOfCombat: 0.2, maxDeployables: 3 },
     name: 'Thiên Cơ Các',
     faction: 'chinh',
     role: 'ranged_control',
@@ -104,6 +116,7 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'bich_thuy',
+    resource: { name: 'Thủy Ý', max: 100, perGenerate: 20, decayPerSecOutOfCombat: 3, maxDeployables: 1 },
     name: 'Bích Thủy Cung',
     faction: 'trung_lap',
     role: 'healer',
@@ -121,6 +134,7 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'u_minh',
+    resource: { name: 'Hồn Lực', max: 10, perGenerate: 2, decayPerSecOutOfCombat: 0.4, maxDeployables: 0 },
     name: 'U Minh Điện',
     faction: 'ta',
     role: 'magic_dps',
@@ -138,6 +152,7 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'huyet_anh',
+    resource: { name: 'Huyết Khí', max: 100, perGenerate: 25, decayPerSecOutOfCombat: 5, maxDeployables: 0 },
     name: 'Huyết Ảnh Môn',
     faction: 'ta',
     role: 'assassin',

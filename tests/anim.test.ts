@@ -1,5 +1,8 @@
+import fc from 'fast-check';
+import { knockOffset, planHitFeedback, shakeOffset } from '../client/src/fx/hitFeedback';
+import { footSlip, slopeLean, strideLen } from '../client/src/entities/gait';
 import { describe, expect, it } from 'vitest';
-import { AnimBlender, MAX_JOINT_STEP, POSE_KEYS, ZERO_POSE, blendTime, type Pose } from '../client/src/entities/animBlender';
+import { AnimBlender, BLEND_TIME, MAX_JOINT_STEP, POSE_KEYS, ZERO_POSE, blendTime, type Pose } from '../client/src/entities/animBlender';
 import {
   ATTACK_PHASES,
   IMPACT_MAX_DELAY,
@@ -107,5 +110,68 @@ describe('attackTiming', () => {
   it('loại vũ khí lạ dùng pha npc', () => {
     expect(phasesFor('hammer')).toBe(ATTACK_PHASES.npc);
     expect(phasesFor('sword')).toBe(ATTACK_PHASES.sword);
+  });
+});
+
+const unit = fc.integer({ min: 0, max: 1000 }).map(n => n / 1000);
+const hit = fc.record({
+  s: fc.integer({ min: 1, max: 3 }), d: fc.integer({ min: 1, max: 3 }),
+  h: fc.constantFrom('dmg' as const, 'heal' as const, 'miss' as const),
+  a: fc.integer({ min: 0, max: 200 }), c: fc.constantFrom(1 as const, undefined),
+  p: fc.constantFrom(1 as const, undefined),
+});
+
+describe('Animation and combat', () => {
+  it('17 limits angular steps across state changes', () => {
+    fc.assert(fc.property(fc.array(unit, { minLength: 2 }), values => {
+      const b = new AnimBlender();
+      let prev = 0;
+      for (const v of values) {
+        b.setState(v > 0.5 ? 'run' : 'idle');
+        const next = b.step({ ...ZERO_POSE, legLX: v * 6 - 3 }, 1 / 60).legLX;
+        expect(Math.abs(next - prev)).toBeLessThanOrEqual(MAX_JOINT_STEP + 1e-9);
+        prev = next;
+      }
+    }));
+  });
+  it('uses bounded blends and windups', () => {
+    for (const row of Object.values(BLEND_TIME)) {
+      for (const t of Object.values(row)) expect(t >= 0.12 && t <= 0.25).toBe(true);
+    }
+    for (const ph of Object.values(ATTACK_PHASES)) expect(ph.windup >= 0.08 && ph.windup <= 0.15).toBe(true);
+  });
+  it('18 aligns impact with the damage indicator', () => {
+    fc.assert(fc.property(unit, fc.constantFrom(...Object.values(ATTACK_PHASES)), (t, ph) => {
+      const { delay, timeScale } = scheduleImpact(t, ph);
+      expect(delay >= 0 && delay <= 0.15).toBe(true);
+      expect(t + delay * timeScale).toBeCloseTo(Math.max(t, impactAt(ph)), 8);
+    }));
+  });
+  it('19 stops only participating players on direct damage', () => {
+    fc.assert(fc.property(hit, ev => {
+      const stop = ev.h === 'dmg' && !ev.p && (ev.s === 1 || ev.d === 1);
+      expect(planHitFeedback(ev, 1, 100, true).stop).toBe(stop ? ev.c ? 0.08 : 0.05 : 0);
+    }));
+  });
+  it('20 limits total camera displacement and respects settings', () => {
+    fc.assert(fc.property(hit, unit, fc.integer(), (ev, t, seed) => {
+      const plan = planHitFeedback(ev, 1, 100, true);
+      expect(!!plan.shake).toBe(ev.h === 'dmg' && !ev.p && ((ev.s === 1 && !!ev.c) || (ev.d === 1 && ev.a >= 10)));
+      expect(planHitFeedback(ev, 1, 100, false)).toEqual({ ...plan, shake: null });
+      const {x,y,z} = shakeOffset(t / 3, 0.15, 0.25, seed);
+      expect(Math.hypot(x,y,z)).toBeLessThanOrEqual(t >= 0.75 ? 0 : 0.150000001);
+    }));
+  });
+  it('21 knock returns to rest', () => {
+    fc.assert(fc.property(unit, t => {
+      expect(Math.abs(knockOffset(t))).toBeLessThanOrEqual(t >= 0.2 ? 0 : 0.1);
+    }));
+  });
+  it('22 scales stride with height and bounds slip and lean', () => {
+    fc.assert(fc.property(unit, unit, (v, h) => {
+      expect(strideLen(h + 0.8)).toBeCloseTo(strideLen(1) * (h + 0.8));
+      expect(footSlip(v * 16, h + 0.8, 1 / 60)).toBeLessThanOrEqual(0.05);
+      expect(Math.abs(slopeLean(v * 10 - 5))).toBeLessThanOrEqual(Math.PI / 12);
+    }));
   });
 });

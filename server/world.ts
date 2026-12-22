@@ -1,3 +1,5 @@
+import { sectSkills } from '../shared/data/skills';
+import { skillText } from '../shared/skillText';
 import type { WebSocket } from 'ws';
 import { IDLE_STEP_AFTER_MS, INPUT_TOKENS_MAX, SIM_HZ, SNAPSHOT_EVERY_TICKS } from '../shared/constants';
 import { PK_OFF_DELAY_SEC, expForKill, moveModifiers } from '../shared/combat';
@@ -163,6 +165,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   }
 
   onKill(killer: Unit | null, victim: Unit): void {
+    if (victim.kind === 'player') this.combat.deployables.removeAllOf(victim.id);
     if (victim instanceof Monster) {
       // Mọi người chơi có tham gia đánh (trong bảng thù hận, ở gần) đều nhận kinh nghiệm.
       const base = monsterExp(victim.def, victim.level);
@@ -303,6 +306,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.store.put(record);
 
     const session = new PlayerSession(this.nextId++, ws, record, spawnState(this.hf, record.x, record.z), this.hf);
+    this.combat.resources.restore(session, Date.now());
     session.accountId = account.id;
     session.admin = account.admin || !!this.adminAll;
     const roster = [...this.sessions.values()].map((s) => s.info());
@@ -311,6 +315,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
     send(ws, {
       t: 'welcome',
+      skillTexts: Object.fromEntries(sectSkills(session.sect.id).map(sk => [sk.id, skillText(sk)])),
       selfId: session.id,
       tick: this.tick,
       dev: this.dev && session.admin,
@@ -612,6 +617,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   }
 
   private removeSession(s: PlayerSession): void {
+    this.combat.deployables.removeAllOf(s.id);
     if (!this.sessions.delete(s.id)) return;
     // Quái quên người đã thoát, người khác ngừng đánh thường vào người này.
     for (const m of this.monsters.monsters.values()) m.threat.delete(s.id);
@@ -627,6 +633,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   }
 
   private saveSession(s: PlayerSession): void {
+    s.record.sectResAt = Date.now();
     s.record.x = s.state.x;
     s.record.y = s.state.y;
     s.record.z = s.state.z;
@@ -644,6 +651,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     for (const s of this.sessions.values()) this.stepPlayerMovement(s, now);
     this.combat.update(this.allUnits(), this.sessions.values());
     this.monsters.update();
+    this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick);
+    this.combat.updateZones();
     if (this.tick % SIM_HZ === 0) {
       this.environment.update(now);
       this.trade.update();
@@ -714,7 +723,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       const pt: PartyTuple[] | undefined = members.length
         ? members.map((m) => [m.id, Math.ceil((m.hp / m.maxHp) * 100), Math.floor((m.mp / m.maxMp) * 100), r2(m.state.x), r2(m.state.z), m.alive ? 0 : 1, m.level])
         : undefined;
-      send(s.ws, { t: 'snap', tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
+      const dp = this.combat.deployables.snapshot(s.state, AOI_RADIUS, this.tick);
+      send(s.ws, { t: 'snap', dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
     }
   }
 
@@ -725,6 +735,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       else s.cooldowns.delete(k);
     }
     return {
+      resource: { name: s.sect.resource.name, value: s.record.sectRes ?? 0, max: s.sect.resource.max },
       hp: Math.max(0, Math.ceil(s.hp)),
       mp: Math.floor(s.mp),
       maxHp: s.maxHp,

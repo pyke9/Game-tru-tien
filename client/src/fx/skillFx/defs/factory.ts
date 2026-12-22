@@ -98,7 +98,7 @@ export function skillFxDef(id: string, override: Partial<SkillFxDef> = {}): Skil
       immune: [layer('immuneRing', 12)],
       heal: [layer('healBloom', 28)],
     },
-    tier10: [layer('tierCrown', 36, { size: 1 })],
+    tier10: [layer('tierCrown', 12, { size: 1 })],
     decal,
     ...override,
   };

@@ -35,12 +35,13 @@ export function footSlip(speed: number, heightScale: number, dt: number): number
   if (!(dt > 0) || !(speed > 0)) return 0;
   const stride = strideLen(heightScale);
   if (!(stride > 0)) return 0;
-  const advance = speed * dt; // m
-  const phaseStep = advance / stride;
-  // Ở `phase` tại đáy sin (chạm đất), tốc độ bàn chân thế giới ≈ (stride/(2π)) · d²x/dφ² · phaseStep²
-  // trong khoảng nhỏ. Lấy cận trên đơn giản: advance - stride · phaseStep = 0 theo công thức, nên
-  // trượt thực chỉ do xấp xỉ sin ↔ dây cung; giới hạn trên: 0.5 · advance · phaseStep.
-  return Math.min(FOOT_SLIP_PER_STEP, 0.5 * advance * phaseStep);
+  const advance = speed * dt;
+  return Math.abs(advance + stanceOffset(advance / stride, stride) - stanceOffset(0, stride));
+}
+
+/** Signed forward offset relative to the middle of a planted step. */
+export function stanceOffset(step: number, stride: number): number {
+  return -step * stride;
 }
 
 /**
