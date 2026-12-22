@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { WATER_LEVEL, WORLD_SIZE } from '../../../shared/constants';
+import { WATER_LEVEL } from '../../../shared/constants';
 import { hash2 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
 import type { LayerId } from '../../../shared/world/terrainLayers';
-import { SKY, SUN_DIR } from './sky';
-import { GLSL_NOISE, GLSL_TERRAIN, PLAZA_RADIUS, globalUniforms, terrainUniforms } from './shared';
+import { GLSL_NOISE, GLSL_TERRAIN, PLAZA_RADIUS, terrainUniforms } from './shared';
 
 /**
  * Shader trộn 5 lớp địa hình theo điểm ảnh, đồng bộ công thức `layerWeights` trong
@@ -437,84 +436,4 @@ function ensureLayerTextures(): LayerTextures {
     };
   }
   return layerTexCache;
-}
-
-/** Mặt nước: sóng tổng sin + nhiễu, Fresnel phản chiếu trời, ánh mặt trời lấp lánh, nông thì trong, bọt ven bờ. */
-export function createWater(hf: Heightfield): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE * 3, WORLD_SIZE * 3, 1, 1);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.ShaderMaterial({
-    transparent: true,
-    fog: true,
-    depthWrite: false,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    vertexShader: /* glsl */ `
-      varying vec3 vWPos;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWPos = wp.xyz;
-        vec4 mvPosition = viewMatrix * wp;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-       uniform float uTime; uniform float uRainRipples; uniform vec3 sunDir; uniform vec3 skyTop; uniform vec3 skyHorizon; uniform vec3 sunColor;
-      varying vec3 vWPos;
-      ${GLSL_TERRAIN}
-      ${GLSL_NOISE}
-      #include <fog_pars_fragment>
-      vec2 waveGrad(vec2 p, float t) {
-        vec2 g = vec2(0.0);
-        g += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 0.35 + t * 1.1) * 0.35;
-        g += vec2(-0.5, 0.9) * cos(dot(p, vec2(-0.5, 0.9)) * 0.6 + t * 1.6) * 0.22;
-        g += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 1.3 + t * 2.3) * 0.12;
-        float e = 0.15;
-        float n0 = vnoise(p * 0.9 + t * 0.4);
-        g += vec2(vnoise(p * 0.9 + vec2(e, 0.0) + t * 0.4) - n0, vnoise(p * 0.9 + vec2(0.0, e) + t * 0.4) - n0) / e * 0.08;
-        return g;
-      }
-      void main() {
-        float ground = terrainH(vWPos.xz);
-        float depth = uWater - ground;
-        if (depth < -0.05) discard;
-         vec2 g = waveGrad(vWPos.xz, uTime);
-         g += vec2(sin(vWPos.x * 5.0 + uTime * 8.0), cos(vWPos.z * 5.4 - uTime * 7.0)) * 0.025 * uRainRipples;
-        vec3 n = normalize(vec3(-g.x * 0.25, 1.0, -g.y * 0.25));
-        vec3 v = normalize(cameraPosition - vWPos);
-        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        vec3 r = reflect(-v, n);
-        vec3 sky = mix(skyHorizon, skyTop, smoothstep(0.0, 0.6, r.y));
-        vec3 deep = vec3(0.04, 0.2, 0.28);
-        vec3 shallow = vec3(0.18, 0.55, 0.55);
-        vec3 body = mix(shallow, deep, smoothstep(0.0, 6.0, depth));
-        vec3 col = mix(body, sky, clamp(fres * 1.1, 0.0, 0.85));
-        float spec = pow(max(dot(r, sunDir), 0.0), 220.0) * 6.0 + pow(max(dot(r, sunDir), 0.0), 24.0) * 0.25;
-        col += sunColor * spec;
-        // Bọt sóng ven bờ: dải nhấp nhô theo thời gian.
-        float foamLine = smoothstep(0.7, 0.0, depth) * (0.55 + 0.45 * sin(depth * 9.0 - uTime * 2.2 + vnoise(vWPos.xz * 0.6) * 5.0));
-        float foam = smoothstep(0.35, 0.8, foamLine * vnoise(vWPos.xz * 2.5 + uTime * 0.3) * 1.6);
-        col = mix(col, vec3(0.95, 0.97, 1.0), foam * 0.85);
-        float alpha = mix(0.35, 0.92, smoothstep(0.0, 2.5, depth));
-        alpha = max(alpha, foam);
-        alpha *= smoothstep(-0.05, 0.15, depth);
-        gl_FragColor = vec4(col, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  });
-  Object.assign(mat.uniforms, terrainUniforms(hf), {
-    uTime: globalUniforms.uTime,
-    sunDir: { value: SUN_DIR },
-    skyTop: { value: SKY.mid },
-    skyHorizon: { value: SKY.horizon },
-    sunColor: { value: SKY.sunColor },
-    uRainRipples: terrainWeatherUniforms.uRainRipples,
-  });
-  const m = new THREE.Mesh(geo, mat);
-  m.position.y = WATER_LEVEL;
-  m.renderOrder = 2;
-  m.name = 'water';
-  return m;
 }

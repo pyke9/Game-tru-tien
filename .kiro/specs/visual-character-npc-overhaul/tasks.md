@@ -633,12 +633,12 @@ Các task 1 đến 12 không phụ thuộc nội dung của spec lối chơi (ch
 - [x] 17. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 18. Nước phản chiếu và thác
-  - [ ] 18.1 Tách `client/src/world/water.ts`
+- [x] 18. Nước phản chiếu và thác
+  - [x] 18.1 Tách `client/src/world/water.ts`
     - Cao: `Reflector` nửa độ phân giải (địa hình, công trình, nhân vật, vòm trời; bỏ cỏ, hạt, bảng tên), méo UV theo sóng; Thấp: giữ Fresnel màu trời
     - Màu, mặt trời, mặt trăng từ `SkyState`, độ nhám khi mưa; `uRipples[8]` quanh Player lội nước
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.8_
-  - [ ] 18.2 Viết thác nước
+  - [x] 18.2 Viết thác nước
     - `shared/data/waterfalls.ts` tối thiểu 3 thác ở vách dốc cạnh nước; dải nước texture cuộn, đĩa bọt, `Points` bụi nước
     - `client/src/audio/spatial.ts`: `waterfallGain(d)`; tiếng ồn lọc dải thấp trong `audio.ts`
     - _Requirements: 7.5, 7.6, 7.7, 7.8_

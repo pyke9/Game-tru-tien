@@ -100,6 +100,8 @@ export class AudioEngine {
   private voices: VoiceState[] = [];
   private rainSource: AudioBufferSourceNode | null = null;
   private rainGain: GainNode | null = null;
+  private fallSource: AudioBufferSourceNode | null = null;
+  private fallGain: GainNode | null = null;
 
   constructor() {
     this.settings = { ...DEFAULTS, ...this.load() };
@@ -159,6 +161,36 @@ export class AudioEngine {
       this.rainGain = gain;
     }
     this.rainGain.gain.setTargetAtTime(target, ctx.currentTime, 0.35);
+  }
+
+  /** Tiếng thác: nhiễu lọc dải thấp, gain theo khoảng cách (0..1 từ `waterfallGain`). */
+  setWaterfall(amount: number): void {
+    const target = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0)) * 0.5;
+    if (target <= 0 && !this.ctx) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (!this.fallSource || !this.fallGain) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuf;
+      source.loop = true;
+      // Nhiễu dải thấp: lọc thông thấp + dải thông hẹp tạo tiếng ầm đục của nước đổ.
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 520;
+      low.Q.value = 0.7;
+      const band = ctx.createBiquadFilter();
+      band.type = 'peaking';
+      band.frequency.value = 180;
+      band.Q.value = 0.9;
+      band.gain.value = 6;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(low).connect(band).connect(gain).connect(this.sfxBus);
+      source.start();
+      this.fallSource = source;
+      this.fallGain = gain;
+    }
+    this.fallGain.gain.setTargetAtTime(target, ctx.currentTime, 0.25);
   }
 
   /** Tạo AudioContext (lần đầu có thao tác người dùng) và đồ thị trộn: sfx/nhạc → master (+ vang). */

@@ -6,12 +6,19 @@ import { GrassField } from './grass';
 import { globalUniforms } from './shared';
 import { SKY, SUN_DIR, applySkyState, createDistantMountains, createSkyDome } from './sky';
 import type { SkyState } from './skyState';
-import { createTerrain, createWater, setTerrainQuality } from './terrain';
+import { createTerrain, setTerrainQuality, terrainWeatherUniforms } from './terrain';
+import { createWater, type WaterRenderer } from './water';
+import { WaterfallRenderer } from './waterfall';
 import { createRocks } from './rocks';
 import { ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../../shared/structures';
 import { Vegetation } from './vegetation';
 
 export type GfxQuality = 'high' | 'low';
+
+/** Độ ướt hiện tại của thời tiết (uniform dùng chung với terrain/weather). */
+function terrainWetness(): number {
+  return terrainWeatherUniforms.uWetness.value;
+}
 
 /**
  * Môi trường 3D: trời + mây, núi xa, ánh sáng, địa hình, nước, cỏ, cây, sơn môn, đảo bay, hạt bay.
@@ -29,6 +36,8 @@ export class Environment {
   private scene: THREE.Scene;
   private terrain: THREE.Mesh;
   private rocks: THREE.Group;
+  readonly water: WaterRenderer;
+  readonly waterfalls: WaterfallRenderer;
   private sunDir = SUN_DIR.clone();
 
   constructor(scene: THREE.Scene, hf: Heightfield) {
@@ -56,7 +65,10 @@ export class Environment {
 
     this.terrain = createTerrain(hf);
     scene.add(this.terrain);
-    scene.add(createWater(hf));
+    this.water = createWater(hf);
+    scene.add(this.water.mesh);
+    this.waterfalls = new WaterfallRenderer();
+    scene.add(this.waterfalls.group);
     this.rocks = createRocks(hf, decorativeRocks(hf), ROCK_COLLIDE_HEIGHT);
     scene.add(this.rocks);
     this.grass = new GrassField(hf, 90000, 70, 'grass');
@@ -100,7 +112,10 @@ export class Environment {
         this.scene.fog.density = sky.fogDensity > 0 ? sky.fogDensity : 0.0021;
       }
       setNightLights(sky.nightLights);
+      // Mặt nước phản chiếu màu trời / mặt trăng theo SkyState (7.3); mưa làm tăng độ nhám.
+      this.water.setSky(sky, terrainWetness());
     }
+    this.waterfalls.update(time);
     this.ambient.update(playerPos, time);
     void camPos;
   }
@@ -112,6 +127,8 @@ export class Environment {
     this.vegetation.setShadows(high);
     this.ambient.setParticles(high);
     setTerrainQuality(this.terrain, q);
+    this.water.setQuality(q);
+    this.waterfalls.setQuality(q);
     // Đá lớn chỉ đổ bóng ở mức Cao (mỗi kiểu đá là một InstancedMesh riêng).
     this.rocks.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.castShadow = high && o.userData.tallRock === true;

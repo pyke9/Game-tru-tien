@@ -69,6 +69,9 @@ import { skyState } from './world/skyState';
 import { WORLD_ZONE_ID, WORLD_ZONE_SEED, DEFAULT_WEATHER } from './entities/windState';
 import { isSheltered, ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../shared/structures';
 import { TRAILS } from '../../shared/world/trails';
+import { isInWater } from '../../shared/movement';
+import { WATERFALLS } from '../../shared/data/waterfalls';
+import { waterfallGain } from './audio/spatial';
 
 const log = createLogger('game');
 
@@ -1298,6 +1301,7 @@ export class Game {
     this.combatUi.updatePotions(this.potionCounts(), this.me, tick);
     this.updateNpcs(dt);
     this.updateEnvironment(dt);
+    this.updateWater(dt);
     buildQueue.run();
     this.post.render();
     this.updateStats(dt, now);
@@ -1352,6 +1356,21 @@ export class Game {
     updateSceneWind(serverMs, weather, WORLD_ZONE_SEED);
     const sheltered = isSheltered(this.hf, this.camera.position.x, this.camera.position.y, this.camera.position.z);
     this.weather.update(dt, this.camera.position, sheltered, this.quality);
+  }
+
+  private updateWater(dt: number): void {
+    const pos = this.selfAvatar.root.position;
+    const inWater = isInWater(this.hf, this.state);
+    const moving = Math.hypot(this.state.x - this.prevState.x, this.state.z - this.prevState.z) > 0.002;
+    this.env.water.update(dt, pos, inWater, moving);
+    // Tiếng thác: nguồn gần nhất trong 60 m (7.7).
+    let best = 0;
+    for (const w of WATERFALLS) {
+      const d = Math.hypot(pos.x - w.bottom.x, pos.z - w.bottom.z);
+      const g = waterfallGain(d);
+      if (g > best) best = g;
+    }
+    audio.setWaterfall(best);
   }
 
   private applyQuality(q: GfxQuality): void {
