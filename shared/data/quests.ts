@@ -1,3 +1,6 @@
+import { HUNTING_GROUNDS } from './monsters';
+import { expToNext } from '../progression';
+
 /**
  * Nhiệm vụ. Chuỗi chính dẫn người chơi từ quảng trường qua lần lượt các vùng quái.
  * Mục tiêu: giết quái, thu thập vật phẩm (đếm trực tiếp trong túi), nói chuyện với NPC.
@@ -19,6 +22,7 @@ export interface QuestReward {
 export interface QuestDef {
   id: string;
   name: string;
+  zoneId?: string;
   giver: string;
   turnIn: string;
   level: number;
@@ -34,6 +38,70 @@ export interface QuestDef {
   complete: string;
   /** Mô tả ngắn hiện trong nhật ký nhiệm vụ. */
   hint: string;
+}
+
+/** Tin tuần tra và mục đích dùng tín vật tại từng chặng. */
+const FIELD_NOTES: Record<string, [string, string]> = {
+  suong_lam: ['Dấu chân của toán trinh sát mất hút bên khe nước đóng băng.', 'tìm cách phá lớp băng phủ lối qua khe'],
+  hong_son: ['Đàn lợn đỏ húc đổ cả dãy cọc chắn lũ trên đồi.', 'bọc lại những tấm khiên đã nứt'],
+  bac_dam: ['Ánh bạc trên mặt đầm dẫn người hái thuốc đi lạc mỗi đêm.', 'luyện thuốc sáng mắt cho đội tìm kiếm'],
+  loi_dinh: ['Đỉnh núi vừa dứt sấm thì những pho tượng đá bắt đầu chuyển động.', 'dẫn sét ra khỏi tháp canh'],
+  thien_hoa: ['Vết cháy trên đường núi có hình móng sói. Kho lương nằm ngay cuối dốc.', 'xác định nguồn lửa đang lan xuống núi'],
+  xich_van: ['Thủ lĩnh Xích Giáp đã phá ba lớp cửa ải. Đội giữ thành cần viện binh.', 'gia cố chốt cửa trước đợt công kích tới'],
+  bich_nham: ['Thợ mỏ nghe tiếng bước chân sau vách đá. Đã hai ngày họ chưa thể ra ngoài.', 'dò vị trí đường hầm bị lấp'],
+  hoa_mong: ['Một làn phấn hồng phủ kín rừng. Những người ngủ dưới tán cây đều không tỉnh lại.', 'điều chế hương giải mộng'],
+  kim_sa: ['Bầy thú lông vàng đã chiếm bến đò. Người lái đò đang mắc kẹt bên kia.', 'dệt dây neo chịu được cát cuốn'],
+  da_nguyet: ['Sói bạc tru đúng canh ba. Đêm nay ta phải đưa dân làng qua trảng.', 'khắc bùa giữ yên đàn ngựa'],
+  thien_kieu: ['Thiên Tinh Quân đã đảo hướng tinh bàn. Không ai xác định được lối qua cầu.', 'đặt lại sao dẫn đường trên tinh bàn'],
+  han_son: ['Băng trên đường núi đang trườn ngược dốc. Có thứ gì đó điều khiển nó.', 'cầm cơn sốt lạnh của lính gác'],
+  u_coc: ['Tiếng gọi người thân vọng ra từ đáy cốc. Đừng đáp lời, đó là bẫy.', 'dẫn những hồn lạc về đèn an tức'],
+  huyet_ai: ['Dấu ấn đỏ đã hiện trên cổng ải. Lang Vương đang gọi bầy về.', 'xóa ấn triệu hồi trên cổng'],
+  van_phong: ['Trên đèo có tiếng gió rít cả lúc trời lặng. Đội tiền vệ vừa phát tín hiệu cầu cứu.', 'làm còi hiệu xuyên qua gió đèo'],
+  vo_cuc: ['Thạch Vương đã thức tỉnh. Hạ nó trước khi trận nhãn dưới đài vỡ tan.', 'khép trận nhãn và trả bình yên cho sơn môn'],
+};
+
+function expeditionQuests(): QuestDef[] {
+  const result: QuestDef[] = [];
+  let requires = 'lang_vuong';
+  for (const [i, g] of HUNTING_GROUNDS.entries()) {
+    const { monster, minLevel, maxLevel, relic } = g;
+    const [report, purpose] = FIELD_NOTES[g.id];
+    const reward = (level: number) => ({
+      exp: Math.round(expToNext(Math.min(level, 59)) * 0.75), gold: level * 12,
+    });
+    const huntId = g.id + '_hunt';
+    const count = monster.boss ? 1 : 5;
+    const hint = 'Hạ ' + count + ' ' + monster.name + ' tại ' + g.name + ' (' + g.x + ', ' + g.z + ').';
+    result.push({
+      id: huntId, zoneId: g.id, name: 'Mở đường qua ' + g.name, requires, level: minLevel,
+      giver: 'ly_tuan_son', turnIn: 'ly_tuan_son',
+      objectives: [{ type: 'kill', monster: monster.id, count }], rewards: reward(minLevel),
+      offer: report + ' ' + hint,
+      progress: hint, hint, complete: 'Ta sẽ báo cho đội tuần tra ở ' + g.name + ' biết đường đã an toàn.',
+    });
+    if (i % 2 === 0) {
+      result.push({
+        id: g.id + '_report', zoneId: g.id, name: 'Tin từ ' + g.name, requires: huntId,
+        level: minLevel + 1, giver: 'ly_tuan_son', turnIn: 'van_hac',
+        objectives: [{ type: 'talk', npc: 'van_hac' }], rewards: reward(minLevel + 1),
+        offer: 'Báo cho trưởng lão biết dấu vết của ' + monster.name + ' ở ' + g.name + '.',
+        hint: 'Tìm Vân Hạc ở quảng trường.', progress: 'Trưởng lão đang đợi tin.',
+        complete: 'Ta sẽ đưa ' + g.name + ' vào tuyến tuần tra.',
+      });
+    }
+    const amount = monster.boss ? 1 : 3;
+    const collect = 'Thu ' + amount + ' ' + relic + ' từ ' + monster.name + ' ở ' + g.name + '.';
+    requires = g.id + '_relic';
+    result.push({
+      id: requires, zoneId: g.id, name: 'Truy tìm ' + relic, requires: huntId, level: maxLevel,
+      giver: 'thanh_y', turnIn: 'thanh_y',
+      objectives: [{ type: 'collect', item: 'q_' + g.id, count: amount }],
+      rewards: { ...reward(maxLevel), items: [{ id: 'mat_tier_' + g.tier, n: 3 }] },
+      offer: 'Ta cần ' + relic + ' để ' + purpose + '. ' + collect, hint: collect,
+      progress: collect, complete: 'Đủ rồi! Giờ ta có thể ' + purpose + '.',
+    });
+  }
+  return result;
 }
 
 export const QUESTS: readonly QuestDef[] = [
@@ -162,6 +230,7 @@ export const QUESTS: readonly QuestDef[] = [
     complete: 'Quả không phụ kỳ vọng. Binh khí này sơn môn cất giữ đã lâu, nay giao cho ngươi.',
     hint: 'Hạ Hắc Phong Lang Vương ở giữa Hắc Phong Cốc.',
   },
+  ...expeditionQuests(),
 ];
 
 const byId = new Map(QUESTS.map((q) => [q.id, q]));

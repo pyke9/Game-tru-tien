@@ -103,7 +103,7 @@ export class Hud {
     if (this.lastVitals === '') this.setVitals(stats.maxHp, stats.maxMp, stats.maxHp, stats.maxMp);
     const need = expToNext(c.level);
     this.expBar.style.width = need ? `${Math.min(100, (c.exp / need) * 100)}%` : '100%';
-    this.expText.textContent = need ? `Kinh nghiệm ${c.exp} / ${need}` : 'Đã đạt cấp tối đa';
+    this.expText.textContent = need ? `Kinh nghiệm ${c.exp} / ${need}` : 'Đạt cấp tối đa';
   }
 
   private lastVitals = '';

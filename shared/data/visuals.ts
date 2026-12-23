@@ -1,4 +1,4 @@
-import { ITEMS, getItem, type ItemDef } from './items';
+import { ITEMS, ITEM_TIERS, TIER_LEVELS, getItem, type ItemDef } from './items';
 import type { EnhanceMap, Equipment } from '../inventory';
 
 /**
@@ -7,7 +7,7 @@ import type { EnhanceMap, Equipment } from '../inventory';
  * (`characterParts.ts`, task 5.11). File này không import client và không ảnh hưởng chỉ số (2.10).
  *
  * Bậc 1 mộc mạc (gỗ, vải, cỏ), bậc 2 có viền và kim loại thường, bậc 3 tinh xảo (khắc, ngọc, tua).
- * Bậc 4 đến 6 thêm ở task 13.1.
+ * Bậc 4–6 dùng bộ màu và phụ kiện theo cảnh giới.
  */
 
 export type VisualSlot = 'weapon' | 'head' | 'body' | 'feet';
@@ -51,6 +51,7 @@ export interface VisualDef {
   tier: VisualTier;
   /** Tên kiểu dựng trong `characterParts.ts` (ví dụ 'swordSteel', 'robeLeather'). */
   shape: string;
+  baseShape?: string;
   material: Material;
   /** Màu chính, phụ, điểm nhấn. */
   palette: readonly [number, number, number];
@@ -174,13 +175,26 @@ const UNIQUE: readonly (VisualDef & { itemId: string })[] = [
   },
 ];
 
-/** Số bậc đã có hình (bậc 4–6 thêm ở task 13.1). */
-const VISUAL_TIERS = 3;
+const ADVANCED_COLORS: readonly VisualDef['palette'][] = [
+  [0x19404b, 0x75e3d8, 0xe0fff7],
+  [0x282854, 0xc2afff, 0xffdc82],
+  [0x481935, 0xf1b655, 0xfff0cb],
+];
+
+function advancedVariant(base: VisualDef, tier: VisualTier): VisualDef {
+  const palette = ADVANCED_COLORS[tier - 4];
+  return {
+    ...base, tier, id: base.id.replace(/t3$/, 't' + tier),
+    shape: base.shape + 'T' + tier, baseShape: base.shape,
+    palette: base.weaponKind ? [base.palette[0], palette[1], palette[2]] : palette,
+    size: base.weaponKind ? base.size + (tier - 3) * 0.03 : base.size,
+  };
+}
 
 function buildVisuals(): { visuals: VisualDef[]; itemVisuals: Record<string, string> } {
   const visuals: VisualDef[] = [];
   const itemVisuals: Record<string, string> = {};
-  for (let t = 1; t <= VISUAL_TIERS; t++) {
+  for (let t = 1; t <= 3; t++) {
     const tier = t as VisualTier;
     for (const [sectId, kind] of Object.entries(SECT_WEAPON_KIND)) {
       const spec = WEAPON_SPECS[kind][t - 1];
@@ -192,6 +206,14 @@ function buildVisuals(): { visuals: VisualDef[]; itemVisuals: Record<string, str
       const id = `${SLOT_PREFIX[slot]}_t${t}`;
       visuals.push({ id, slot, tier, ...ARMOR_SPECS[slot][t - 1] });
       itemVisuals[`${slot}_${t}`] = id;
+    }
+  }
+  for (const base of visuals.filter(v => v.tier === 3)) {
+    for (let t = 4; t <= ITEM_TIERS; t++) {
+      const variant = advancedVariant(base, t as VisualTier);
+      visuals.push(variant);
+      const prefix = base.sectId ? 'w_' + base.sectId : base.slot;
+      itemVisuals[prefix + '_' + t] = variant.id;
     }
   }
   for (const { itemId, ...vis } of UNIQUE) {
@@ -211,8 +233,6 @@ export function getVisual(id: string): VisualDef | undefined {
   return visById.get(id);
 }
 
-/** Cấp tối thiểu của từng bậc (khớp `TIERS` trong items.ts). Bậc 4–6 thêm ở task 13.1. */
-const TIER_LEVELS: readonly number[] = [1, 6, 12];
 
 /** Bậc của vật phẩm từ `level` (1→1, 6→2, 12→3). */
 export function tierOf(item: Pick<ItemDef, 'level'>): number {

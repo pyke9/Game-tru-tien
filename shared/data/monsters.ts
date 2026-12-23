@@ -41,7 +41,7 @@ export interface MonsterDef {
   special?: MonsterSpecial;
 }
 
-export const MONSTERS: readonly MonsterDef[] = [
+const STARTER_MONSTERS: readonly MonsterDef[] = [
   { id: 'da_tru', name: 'Dã Trư', shape: 'boar', color: 0x6b4a32, scale: 1, aggressive: false, damageType: 'physical', hpMul: 1, atkMul: 0.9, defMul: 1, attackRange: 2.2, attackCooldown: 2, moveSpeed: 5, aggroRange: 0, leashRange: 35, expBase: 30 },
   { id: 'thanh_lang', name: 'Thanh Lang', shape: 'wolf', color: 0x5d7f8a, scale: 1, aggressive: true, damageType: 'physical', hpMul: 0.9, atkMul: 1, defMul: 0.9, attackRange: 2.2, attackCooldown: 1.8, moveSpeed: 6.5, aggroRange: 12, leashRange: 40, expBase: 34 },
   { id: 'moc_linh', name: 'Mộc Linh', shape: 'spirit', color: 0x7ed36b, scale: 1, aggressive: true, damageType: 'magic', hpMul: 0.8, atkMul: 1.1, defMul: 0.7, attackRange: 15, attackCooldown: 2.4, moveSpeed: 4.5, aggroRange: 14, leashRange: 40, expBase: 36 },
@@ -53,6 +53,54 @@ export const MONSTERS: readonly MonsterDef[] = [
     special: { name: 'Phong Lang Hống', cooldown: 10, radius: 9, coef: 1.4 },
   },
 ];
+
+/** One hunting ground per encounter. Keep starter indices stable for snapshots. */
+export interface HuntingGround extends SpawnZone {
+  name: string;
+  tier: 4 | 5 | 6;
+  monster: MonsterDef;
+  relic: string;
+}
+
+function ground(id: string, name: string, x: number, z: number, minLevel: number, maxLevel: number,
+  monsterId: string, monsterName: string, shape: MonsterShape, color: number, relic: string,
+  special?: string): HuntingGround {
+  const base = STARTER_MONSTERS.find(m => m.shape === shape)!;
+  const monster: MonsterDef = { ...base, id: monsterId, name: monsterName, color };
+  if (special) {
+    Object.assign(monster, {
+      boss: true, scale: 2, aggressive: true, aggroRange: 16, leashRange: 50,
+      hpMul: 6, atkMul: 1.45, defMul: 1.4, expBase: 240,
+      special: { name: special, cooldown: 12, radius: 9, coef: 1.5 },
+    });
+  }
+  return {
+    id, name, x, z, minLevel, maxLevel, monsterId, monster, relic,
+    tier: minLevel < 31 ? 4 : minLevel < 46 ? 5 : 6,
+    radius: special ? 4 : 15, count: special ? 1 : 6, respawnSec: special ? 120 : 22,
+  };
+}
+
+export const HUNTING_GROUNDS: readonly HuntingGround[] = [
+  ground('suong_lam', 'Khe Sương Lam', -247, -179, 13, 15, 'suong_lang', 'Sương Lang', 'wolf', 0x82b8d4, 'Nanh Băng'),
+  ground('hong_son', 'Đồi Hồng Sa', -270, -143, 16, 18, 'hong_tru', 'Hồng Sa Trư', 'boar', 0xb75c38, 'Da Hồng Sa'),
+  ground('bac_dam', 'Đầm Bạc', 9, -295, 19, 21, 'ngan_linh', 'Ngân Linh', 'spirit', 0xc9eaff, 'Giọt Sương Bạc'),
+  ground('loi_dinh', 'Đỉnh Lôi Âm', 93, -301, 22, 24, 'loi_khoi', 'Lôi Khôi', 'golem', 0x7764b5, 'Lôi Thạch'),
+  ground('thien_hoa', 'Dốc Thiên Hỏa', 335, -277, 25, 27, 'viem_lang', 'Viêm Lang', 'wolf', 0xe35327, 'Tàn Lửa'),
+  ground('xich_van', 'Ải Xích Vân', 278, -126, 28, 30, 'xich_vuong', 'Xích Giáp Vương', 'boar', 0x912628, 'Giáp Xích Vân', 'Chấn Sơn'),
+  ground('bich_nham', 'Vách Bích Nham', 365, -11, 31, 33, 'ngoc_khoi', 'Ngọc Khôi', 'golem', 0x37b299, 'Mảnh Ngọc'),
+  ground('hoa_mong', 'Rừng Hoa Mộng', 355, 174, 34, 36, 'diep_linh', 'Điệp Linh', 'spirit', 0xf294c8, 'Phấn Mộng'),
+  ground('kim_sa', 'Bãi Kim Sa', 230, 330, 37, 39, 'kim_tru', 'Kim Mao Trư', 'boar', 0xd9a344, 'Lông Vàng'),
+  ground('da_nguyet', 'Trảng Dạ Nguyệt', 169, 346, 40, 42, 'nguyet_lang', 'Nguyệt Lang', 'wolf', 0xb3a1ee, 'Nguyệt Nha'),
+  ground('thien_kieu', 'Cầu Thiên Tinh', -11, 345, 43, 45, 'tinh_quan', 'Thiên Tinh Quân', 'spirit', 0x4265fd, 'Tinh Túy', 'Tinh Vũ'),
+  ground('han_son', 'Núi Hàn Sương', -85, 355, 46, 48, 'bang_khoi', 'Băng Khôi', 'golem', 0x75d6ee, 'Băng Tủy'),
+  ground('u_coc', 'U Minh Cốc', -248, 320, 49, 51, 'am_linh', 'Âm Linh', 'spirit', 0x9135cc, 'Hồn Châu'),
+  ground('huyet_ai', 'Ải Huyết Ảnh', -367, 194, 52, 54, 'huyet_vuong', 'Huyết Lang Vương', 'wolf', 0x8b173e, 'Huyết Ấn', 'Huyết Nguyệt'),
+  ground('van_phong', 'Đèo Vân Phong', -361, 57, 55, 57, 'van_lang', 'Vân Lang', 'wolf', 0xd6e4de, 'Phong Nha'),
+  ground('vo_cuc', 'Đài Vô Cực', -397, -55, 58, 60, 'vo_cuc_vuong', 'Vô Cực Thạch Vương', 'golem', 0x544184, 'Tâm Vô Cực', 'Thiên Băng'),
+];
+
+export const MONSTERS: readonly MonsterDef[] = [...STARTER_MONSTERS, ...HUNTING_GROUNDS.map(g => g.monster)];
 
 const byId = new Map(MONSTERS.map((m) => [m.id, m]));
 export function getMonster(id: string): MonsterDef | undefined {
@@ -115,4 +163,5 @@ export const SPAWN_ZONES: readonly SpawnZone[] = [
   { id: 'thach_coc', monsterId: 'thach_khoi', minLevel: 8, maxLevel: 10, x: -222, z: 60, radius: 25, count: 7, respawnSec: 25 },
   { id: 'hac_phong_coc', monsterId: 'hac_lang', minLevel: 9, maxLevel: 11, x: -234, z: -135, radius: 20, count: 5, respawnSec: 25 },
   { id: 'lang_vuong', monsterId: 'hac_phong_vuong', minLevel: 12, maxLevel: 12, x: -234, z: -135, radius: 4, count: 1, respawnSec: 120 },
+  ...HUNTING_GROUNDS,
 ];

@@ -140,7 +140,7 @@ describe('Equipment_Visual phần thuần (gear.ts)', () => {
     const h = slotVisual('head', 'h_t9', 'lang_tieu');
     expect(h.fallback).toBe(true);
     expect(h.vis?.slot).toBe('head');
-    expect(h.vis?.tier).toBe(3);
+    expect(h.vis?.tier).toBe(ITEM_TIERS);
     expect(h.vis?.unique).toBeFalsy();
     const b = slotVisual('body', 'h_t2', 'lang_tieu');
     expect(b.fallback).toBe(true);

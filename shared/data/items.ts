@@ -1,3 +1,4 @@
+import { HUNTING_GROUNDS } from './monsters';
 import { SECTS } from './sects';
 
 /**
@@ -61,6 +62,7 @@ export interface ItemDef {
   description: string;
   // Trang bị
   slot?: EquipSlot;
+  tier?: number;
   level?: number;
   /** Chỉ môn phái này dùng được (vũ khí). */
   sectId?: string;
@@ -84,6 +86,9 @@ const TIERS: readonly Tier[] = [
   { tier: 1, level: 1, power: 1, prefix: 'Sơ', armor: { head: 'Khăn Vải', body: 'Áo Vải Thô', feet: 'Giày Cỏ', ring: 'Nhẫn Đồng' } },
   { tier: 2, level: 6, power: 2.2, prefix: 'Luyện', armor: { head: 'Mũ Da', body: 'Áo Da Thú', feet: 'Ủng Da', ring: 'Nhẫn Bạc' } },
   { tier: 3, level: 12, power: 3.6, prefix: 'Huyền', armor: { head: 'Quan Thiết Diệp', body: 'Giáp Thiết Diệp', feet: 'Hài Thiết Diệp', ring: 'Nhẫn Ngọc Bích' } },
+  { tier: 4, level: 20, power: 6, prefix: 'Lôi Âm', armor: { head: 'Lôi Quan', body: 'Giáp Lôi Âm', feet: 'Hài Điện Quang', ring: 'Lôi Giới' } },
+  { tier: 5, level: 35, power: 10, prefix: 'Thiên Tinh', armor: { head: 'Tinh Quan', body: 'Giáp Thiên Tinh', feet: 'Hài Trục Nguyệt', ring: 'Tinh Giới' } },
+  { tier: 6, level: 50, power: 14, prefix: 'Vô Cực', armor: { head: 'Vô Cực Quan', body: 'Giáp Vô Cực', feet: 'Hài Lăng Vân', ring: 'Vô Cực Giới' } },
 ];
 
 /** Tên vũ khí theo môn phái và bậc. */
@@ -114,16 +119,18 @@ function buildEquipment(): ItemDef[] {
   const out: ItemDef[] = [];
   for (const t of TIERS) {
     const p = t.power;
+    const rarity: Rarity = t.tier >= 6 ? 'epic' : t.tier === 5 ? 'rare' : t.tier === 4 ? 'fine' : 'common';
     const price = r(20 * p * p);
     for (const sect of SECTS) {
       out.push({
         id: `w_${sect.id}_${t.tier}`,
         name: WEAPON_NAMES[sect.id]?.[t.tier - 1] ?? `${t.prefix} ${sect.weapon}`,
         kind: 'equip',
-        rarity: 'common',
+        rarity,
         stack: 1,
         slot: 'weapon',
         level: t.level,
+        tier: t.tier,
         sectId: sect.id,
         bonus: weaponBonus(sect.id, p),
         sell: r(price / 4),
@@ -142,10 +149,11 @@ function buildEquipment(): ItemDef[] {
         id: `${slot}_${t.tier}`,
         name: t.armor[slot as 'head' | 'body' | 'feet' | 'ring'],
         kind: 'equip',
-        rarity: 'common',
+        rarity,
         stack: 1,
         slot,
         level: t.level,
+        tier: t.tier,
         bonus,
         sell: r(price / 5),
         buy: r((price * 3) / 2),
@@ -157,6 +165,20 @@ function buildEquipment(): ItemDef[] {
 }
 
 const SPECIAL: ItemDef[] = [
+  ...HUNTING_GROUNDS.map<ItemDef>(g => ({
+    id: 'q_' + g.id, name: g.relic, kind: 'quest', rarity: 'common', stack: 20,
+    sell: 0, buy: 0, description: 'Tín vật từ ' + g.monster.name + ' ở ' + g.name + '.',
+  })),
+  ...['Lôi Sa', 'Tinh Ngọc', 'Vân Tủy'].map<ItemDef>((name, i) => ({
+    id: 'mat_tier_' + (4 + i), name, kind: 'material', rarity: 'rare', stack: 99,
+    sell: 12 + i * 8, buy: 0, description: 'Nguyên liệu rèn trang bị và luyện đan bậc ' + (4 + i) + '.',
+  })),
+  { id: 'tay_tuy_dan', name: 'Tẩy Tủy Đan', kind: 'material', rarity: 'epic', stack: 20,
+    sell: 0, buy: 0, description: 'Dùng khi đổi nhánh Đạo của môn phái.' },
+  { id: 'pot_hp_3', name: 'Cửu Chuyển Đan', kind: 'consumable', rarity: 'rare', stack: 20,
+    sell: 20, buy: 0, use: { hp: 1500, cooldownGroup: 'pot_hp', cooldown: 10 }, description: 'Hồi ngay 1500 sinh lực.' },
+  { id: 'pot_mp_3', name: 'Thiên Linh Đan', kind: 'consumable', rarity: 'rare', stack: 20,
+    sell: 20, buy: 0, use: { mp: 900, cooldownGroup: 'pot_mp', cooldown: 10 }, description: 'Hồi ngay 900 linh lực.' },
   // Trang bị hiếm từ thủ lĩnh và quái mạnh
   {
     id: 'ring_lang_vuong', name: 'Lang Vương Nha Giới', kind: 'equip', rarity: 'epic', stack: 1, slot: 'ring', level: 12,
@@ -228,4 +250,5 @@ export function weaponFor(sectId: string, tier: number): string {
   return `w_${sectId}_${tier}`;
 }
 
+export const TIER_LEVELS = TIERS.map(t => t.level);
 export const ITEM_TIERS = TIERS.length;

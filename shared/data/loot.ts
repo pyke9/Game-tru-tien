@@ -1,3 +1,4 @@
+import { HUNTING_GROUNDS } from './monsters';
 /**
  * Bảng rơi đồ theo loại quái. Mỗi dòng tung xúc xắc độc lập.
  * `quest`: chỉ rơi khi người chơi đang làm nhiệm vụ đó và chưa gom đủ.
@@ -103,3 +104,18 @@ export const LOOT: Record<string, LootTable> = {
     ],
   },
 };
+
+for (const g of HUNTING_GROUNDS) {
+  const boss = g.monster.boss;
+  const base = g.minLevel * (boss ? 8 : 1);
+  LOOT[g.monsterId] = {
+    gold: [base, base * 2],
+    drops: [
+      { item: 'q_' + g.id, quest: g.id + '_relic', chance: boss ? 1 : 0.55 },
+      { item: 'mat_tier_' + g.tier, chance: boss ? 1 : 0.4, min: 1, max: boss ? 4 : 1 },
+      { item: 'mat_luyen_thach', chance: 0.12 },
+      { item: g.monster.damageType === 'magic' ? 'pot_mp_3' : 'pot_hp_3', chance: 0.08 },
+      { weaponTier: g.tier, chance: boss ? 0.25 : 0.015 },
+    ],
+  };
+}

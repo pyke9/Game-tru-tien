@@ -1,3 +1,4 @@
+import { HUNTING_GROUNDS } from '../../../shared/data/monsters';
 import * as THREE from 'three';
 import { SPAWN_PLATEAU_HEIGHT } from '../../../shared/constants';
 import { SECTS } from '../../../shared/data/sects';
@@ -394,6 +395,30 @@ function plazaFloorTexture(): THREE.CanvasTexture {
 }
 
 /** Toàn bộ khu sơn môn quanh điểm xuất phát. Trả về vị trí đỉnh hương (cho khói). */
+/** Paired stone needles and floating realm crystals, two draw calls for all zones. */
+function zoneBeacons(hf: Heightfield): THREE.Group {
+  const group = new THREE.Group();
+  const pillars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.85, 6, 5),
+    new THREE.MeshStandardMaterial({ color: 0x656374 }), HUNTING_GROUNDS.length * 2);
+  const crystals = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
+    new THREE.MeshBasicMaterial(), HUNTING_GROUNDS.length);
+  const matrix = new THREE.Matrix4();
+  HUNTING_GROUNDS.forEach((zone, i) => {
+    const { x, z, monster } = zone;
+    const height = monster.boss ? 9 : 6;
+    const y = hf.heightAt(x, z);
+    for (let side = 0; side < 2; side++) {
+      const px = x + (side ? 3 : -3);
+      const base = hf.heightAt(px, z);
+      pillars.setMatrixAt(i * 2 + side, matrix.makeScale(1, height / 6, 1).setPosition(px, base + height / 2 - 0.4, z));
+    }
+    crystals.setMatrixAt(i, matrix.makeScale(1, 1.8, 1).setPosition(x, y + height, z));
+    crystals.setColorAt(i, new THREE.Color(monster.color));
+  });
+  group.add(pillars, crystals);
+  return group;
+}
+
 export function buildSanctuary(hf: Heightfield): { group: THREE.Group; incense: THREE.Vector3; lanterns: THREE.Vector3[] } {
   const g = new THREE.Group();
   const y = SPAWN_PLATEAU_HEIGHT;
@@ -463,6 +488,7 @@ export function buildSanctuary(hf: Heightfield): { group: THREE.Group; incense: 
     const top = Math.max(sy, ground + 0.1);
     g.add(mesh(new THREE.BoxGeometry(2.0, Math.max(0.4, top - ground + 0.6), 6), MAT.stone, sx, (top + ground - 0.6) / 2, 0));
   }
+  g.add(zoneBeacons(hf));
   return { group: g, incense: new THREE.Vector3(9, y + 3, -9), lanterns };
 }
 

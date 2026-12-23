@@ -188,7 +188,14 @@ export function buildGearWeapon(vis: VisualDef, kit: GearKit): THREE.Group {
   const [c0, c1, c2] = vis.palette;
   const has = (d: VisualDetail) => vis.details.includes(d);
   const M = kit.M;
-  switch (vis.shape) {
+  if (vis.tier >= 4) {
+    const count = vis.tier - 3;
+    for (let i = 0; i < count; i++) {
+      const x = (i - (count - 1) / 2) * 0.064;
+      add(w, G(() => new THREE.OctahedronGeometry(0.04).scale(0.8, 1.6, 1).translate(x, 0.12, 0.05)), kit.mat('gem', c2));
+    }
+  }
+  switch (vis.baseShape ?? vis.shape) {
     // ---- Kiếm
     case 'swordWood': {
       const wood = kit.mat('wood', c0);
@@ -391,7 +398,7 @@ export function buildGearWeapon(vis: VisualDef, kit: GearKit): THREE.Group {
     }
     case 'fanSilk':
     case 'fanJade': {
-      const jade = vis.shape === 'fanJade';
+      const jade = (vis.baseShape ?? vis.shape) === 'fanJade';
       const silk = kit.mat('cloth', jade ? c1 : c0, kit.painting('landscape', c2));
       const ribMat = jade ? kit.mat('jade', c0) : kit.mat('wood', c1);
       const edge = jade ? M.gold : kit.mat('leather', c1);
@@ -569,7 +576,7 @@ export function buildHat(vis: VisualDef, gender: Gender, kit: GearKit): THREE.Gr
   const G = kit.scope(`h-${vis.shape}-${gender}`);
   const [c0, c1, c2] = vis.palette;
   const has = (d: VisualDetail) => vis.details.includes(d);
-  switch (vis.shape) {
+  switch (vis.baseShape ?? vis.shape) {
     case 'headCloth': {
       // Khăn vấn (nam) / khăn trùm có trâm gỗ (nữ), đuôi khăn sau gáy bay theo gió.
       const cloth = kit.mat('cloth', c0);
@@ -897,7 +904,7 @@ export function buildBodyGear(vis: VisualDef, gender: Gender, sectColor: number,
   const has = (d: VisualDetail) => vis.details.includes(d);
   const front = (y: number, off: number) => torsoR(y) * TORSO_Z + off;
   const beltGeo = (r: number, h: number) => new THREE.CylinderGeometry(r, r, h, 28, 1, true).scale(1, 1, 0.78);
-  switch (vis.shape) {
+  switch (vis.baseShape ?? vis.shape) {
     case 'robePlain': {
       // Áo vải thô: vải nhạt pha màu phái, đai dây thừng thắt nút có hai đầu dây buông; nam vá vai, nữ thắt nơ.
       out.skin = {
@@ -1127,7 +1134,7 @@ export function buildFeetGear(vis: VisualDef, kit: GearKit): FeetGear {
     add(foot, G(() => new THREE.BoxGeometry(0.098, 0.016, 0.215).translate(0, -0.055, 0.045)), mat);
     add(foot, G(() => new THREE.BoxGeometry(0.09, 0.022, 0.05).translate(0, -0.058, -0.035)), mat);
   };
-  switch (vis.shape) {
+  switch (vis.baseShape ?? vis.shape) {
     case 'sandalStraw': {
       // Dép rơm, xà cạp vải quấn ống chân, dây buộc qua mu bàn chân.
       const wrapCloth = kit.mat('cloth', mixHex(c0, 0xffffff, 0.3));

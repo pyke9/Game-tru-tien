@@ -169,6 +169,7 @@ export class MonsterModel implements MonsterModelApi {
         this.height = this.buildGolem();
         break;
     }
+    if (def.boss && def.shape !== 'wolf') this.buildAura(def.color, 1.5);
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !this.materials.includes(o.material)) {
         this.materials.push(o.material);

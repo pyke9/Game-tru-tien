@@ -351,22 +351,22 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Property 20: Tên hiển thị của Summon chứa tên Summon và tên chủ**
     - **Validates: Requirements 3.11**
 
-- [ ] 11. Checkpoint - Ensure all tests pass
+- [x] 11. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 12. Nội dung cấp 13–60
-  - [ ] 12.1 Thêm quái, vùng sinh quái và bảng rơi
+- [x] 12. Nội dung cấp 13–60
+  - [x] 12.1 Thêm quái, vùng sinh quái và bảng rơi
     - `shared/data/monsters.ts`: ≥14 `MonsterDef` mới (biến thể màu hoặc `shape` mới), vùng sinh quái để tổng ≥8 Zone với ≥2 Zone mỗi cảnh giới, ≥1 thủ lĩnh Zone cho Trúc Cơ, Kim Đan, Nguyên Anh; đặt tâm vùng trên cạn và ngoài Collider
     - `shared/data/loot.ts`: bảng rơi cho từng quái mới, giữ tỉ lệ gốc (hệ số đi qua `dropChance`/`goldRange`)
     - _Requirements: 1.1, 1.2, 1.3, 1.10_
-  - [ ] 12.2 Thêm trang bị bậc 4–6, nguyên liệu, đan dược và công thức
+  - [x] 12.2 Thêm trang bị bậc 4–6, nguyên liệu, đan dược và công thức
     - `shared/data/items.ts`: trang bị bậc 4–6 cho mỗi ô và mỗi phái kèm điều kiện cấp; nguyên liệu, đan dược mới; vật phẩm Tẩy Tủy Đan
     - `shared/data/recipes.ts`: công thức cho trang bị bậc mới, đan dược mới và Tẩy Tủy Đan
     - _Requirements: 1.7, 1.8, 12.15_
-  - [ ] 12.3 Thêm ≥31 nhiệm vụ cấp 13–60
+  - [x] 12.3 Thêm ≥31 nhiệm vụ cấp 13–60
     - `shared/data/quests.ts`: tổng ≥40 nhiệm vụ, mỗi nhiệm vụ có cấp, tiên quyết, mục tiêu, phần thưởng; `requires` của nhiệm vụ đầu Zone N+1 trỏ nhiệm vụ cuối Zone N
     - _Requirements: 1.4, 1.5_
-  - [ ] 12.4 Hiển thị Zone và quái mới ở client, trạng thái cấp tối đa
+  - [x] 12.4 Hiển thị Zone và quái mới ở client, trạng thái cấp tối đa
     - `client/src/entities/monsterModel.ts`: biến thể màu/hình cho quái mới; `client/src/world/architecture.ts` dựng vật thể cho Zone mới (dùng LOD/instancing để giữ ≥30 FPS ở chất lượng Thấp)
     - `client/src/ui/hud.ts`: hiển thị "Đạt cấp tối đa" khi `level >= MAX_LEVEL`
     - _Requirements: 1.2, 1.6, 1.11_
@@ -374,11 +374,11 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Property 1: Hết cấp thì kinh nghiệm không tăng thêm**
     - **Validates: Requirements 1.6**
     - File `tests/content.test.ts`
-  - [ ]* 12.6 Viết property test cho vùng sinh quái
+  - [x]* 12.6 Viết property test cho vùng sinh quái
     - **Property 2: Vùng sinh quái luôn trên cạn và ngoài Collider**
     - **Validates: Requirements 1.10**
     - File `tests/spawnZones.test.ts`
-  - [ ]* 12.7 Viết unit test cho số lượng nội dung
+  - [x]* 12.7 Viết unit test cho số lượng nội dung
     - File `tests/contentData.test.ts`: ≥8 Zone (≥2 mỗi cảnh giới), ≥14 quái mới, thủ lĩnh mỗi cảnh giới từ Trúc Cơ, ≥40 nhiệm vụ, chuỗi `requires` nối các Zone kế tiếp, trang bị bậc 4–6 đủ ô/phái, công thức mới tồn tại
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.8_
 

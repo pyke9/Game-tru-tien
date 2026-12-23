@@ -1,5 +1,5 @@
 import { SECTS } from './sects';
-import { weaponFor } from './items';
+import { ITEMS, weaponFor } from './items';
 
 /**
  * Công thức chế tạo. Mỗi NPC có một lò: thợ rèn (luyện đá, nâng bậc trang bị), thảo dược sư (đan dược, bùa).
@@ -48,6 +48,17 @@ function tierUps(): RecipeDef[] {
     out.push({ id: `up_w_${s.id}_2`, npc: SMITH, out: weaponFor(s.id, 2), outN: 1, inputs: t2(weaponFor(s.id, 1)), gold: 60, level: 6, sectId: s.id });
     out.push({ id: `up_w_${s.id}_3`, npc: SMITH, out: weaponFor(s.id, 3), outN: 1, inputs: t3(weaponFor(s.id, 2)), gold: 180, level: 12, sectId: s.id });
   }
+  for (const item of ITEMS) {
+    if (item.kind !== 'equip' || !item.slot || !item.level) continue;
+    const tier = item.tier;
+    if (!tier || tier < 4) continue;
+    const prev = item.sectId ? weaponFor(item.sectId, tier - 1) : item.slot + '_' + (tier - 1);
+    out.push({
+      id: 'up_' + item.id, npc: SMITH, out: item.id, outN: 1, level: item.level,
+      sectId: item.sectId, gold: tier * 80,
+      inputs: [{ id: prev, n: 1 }, { id: 'mat_tier_' + tier, n: 5 }, { id: 'mat_luyen_thach', n: tier }],
+    });
+  }
   return out;
 }
 
@@ -61,6 +72,12 @@ export const RECIPES: readonly RecipeDef[] = [
     inputs: [{ id: 'mat_thach_phien', n: 2 }, { id: 'mat_moc_dich', n: 1 }],
   },
   ...tierUps(),
+  ...['hp', 'mp'].map(stat => ({
+    id: 'pot_' + stat + '_3', npc: HERBAL, out: 'pot_' + stat + '_3', outN: 3, level: 16, gold: 30,
+    inputs: [{ id: 'pot_' + stat + '_2', n: 2 }, { id: 'mat_tier_4', n: 1 }],
+  })),
+  { id: 'tay_tuy_dan', npc: HERBAL, out: 'tay_tuy_dan', outN: 1, level: 31, gold: 500,
+    inputs: [{ id: 'mat_tier_4', n: 5 }, { id: 'mat_tier_5', n: 5 }] },
   {
     id: 'dan_hp_2', npc: HERBAL, out: 'pot_hp_2', outN: 1, gold: 2, level: 1,
     inputs: [{ id: 'pot_hp_1', n: 2 }, { id: 'mat_moc_dich', n: 1 }],
