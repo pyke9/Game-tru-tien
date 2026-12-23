@@ -9,7 +9,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
 ## Tasks
 
 - [ ] 1. Hạ tầng dùng chung
-  - [ ] 1.1 Thêm `fast-check` và bộ sinh dữ liệu dùng chung
+  - [x] 1.1 Thêm `fast-check` và bộ sinh dữ liệu dùng chung
     - Thêm `fast-check` vào `devDependencies` trong `package.json`
     - Tạo `tests/arbitraries.ts`: arbitrary cho vị trí (x, z) trong bản đồ, cấp 1–60, id phái, túi đồ ngẫu nhiên, `CharacterRecord` hợp lệ tối thiểu
     - _Requirements: 13.7_
@@ -27,7 +27,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - Trong `server/characterStore.ts` thêm `sectRes`, `karma`, `daily`, `achievements`, `title`, `titles`, `mounts`, `pets`, `activePet`, `dao`, `skillLevels`, `skillPoints`, `skillResets`, `bossRewards`
     - `migrateRecord` bổ sung mặc định khi thiếu: 0 / rỗng / `null`; `skillPoints = level − 1`; `skillLevels = 1` cho mọi kỹ năng đã mở theo cấp hiện có
     - _Requirements: 2.13, 5.9, 13.1, 13.4_
-  - [ ] 1.5 Tạo `shared/balance.ts` khung
+  - [x] 1.5 Tạo `shared/balance.ts` khung
     - Re-export `GOLD_DROP_MULT`, `ITEM_DROP_MULT`, `QUEST_DROP_MULT`, `dropChance`, `goldRange` từ `shared/data/loot.ts` (không đổi logic)
     - Khai báo `KARMA_BALANCE` (karmaPerKill, expLossPct, goldDropPct, ngưỡng vàng/cam/đỏ), `DPS_BALANCE_TOLERANCE = 0.25`, chỗ trống cho `EXP_TIME_TARGETS`
     - Viết `validateBalanceData(data?)` thuần: trả danh sách lỗi cho giá trị âm, không hữu hạn, bảng cần tăng dần mà không tăng dần; hệ số rơi phải hữu hạn > 0
@@ -35,7 +35,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - [ ]* 1.6 Viết test ví dụ cho Schema_Migration #4
     - Trong `tests/storage.test.ts`: tạo db tạm ở phiên bản 3 có tài khoản, nhân vật, bang, trận chiến bang; chạy migration; xác nhận có file sao lưu, bảng `server_state` tồn tại, dữ liệu cũ giữ nguyên
     - _Requirements: 13.2, 13.3_
-  - [ ]* 1.7 Viết property test cho `validateBalanceData`
+  - [x]* 1.7 Viết property test cho `validateBalanceData`
     - **Property 46: Dữ liệu cân bằng không hợp lệ luôn bị phát hiện**
     - **Validates: Requirements 6.9**
     - File `tests/balance.test.ts`
@@ -44,7 +44,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 3. Va chạm cây, công trình và camera
-  - [ ] 3.1 Tách vị trí cây ra `shared/world/vegetationLayout.ts`
+  - [x] 3.1 Tách vị trí cây ra `shared/world/vegetationLayout.ts`
     - Viết `computeVegetationSpots(hf)` thuần, seed cố định `mulberry32(777)`, giữ nguyên thứ tự gọi `rand()` hiện có để cây không đổi chỗ
     - Sửa `client/src/world/vegetation.ts` gọi hàm này thay vì tự tính, giữ nguyên phần dựng `InstancedMesh`
     - _Requirements: 8.3_
@@ -53,7 +53,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - Thêm `buildGrid` (ô ~10 m) và `nearbyColliders`; `resolveCollisions` và `floorAt` duyệt `nearbyColliders` thay vì toàn bộ danh sách
     - Giữ `blocks(c, feetY)` để bay qua đỉnh không bị chặn
     - _Requirements: 8.2, 8.4, 8.5, 8.11_
-  - [ ]* 3.3 Viết property test cho tính xác định của vị trí cây
+  - [x]* 3.3 Viết property test cho tính xác định của vị trí cây
     - **Property 56: Client và server tính vị trí cây giống hệt nhau**
     - **Validates: Requirements 8.3**
     - File `tests/colliders.test.ts`
@@ -136,7 +136,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 6. Đồ rơi dưới đất (Ground_Drop)
-  - [ ] 6.1 Viết `shared/loot.ts`
+  - [x] 6.1 Viết `shared/loot.ts`
     - Kiểu `GroundDrop`, hằng `PICKUP_PRIORITY_SEC = 30`, `DROP_LIFETIME_SEC = 120`, `PICKUP_RANGE = 4`, `DROP_AOI = 60`
     - Hàm thuần `canSee`, `canPickup`, `splitGold(total, n)` (chia đều, phần dư theo quy tắc cố định), `nextRoundRobin(members, cursor)`
     - _Requirements: 4.2, 4.3, 4.7, 4.8, 4.9_
@@ -156,7 +156,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Property 21: Số Ground_Drop tạo ra khớp số mục rơi ra từ quái**
     - **Validates: Requirements 4.1**
     - File `tests/loot.test.ts`
-  - [ ]* 6.6 Viết property test cho mốc quyền nhặt 30 giây
+  - [x]* 6.6 Viết property test cho mốc quyền nhặt 30 giây
     - **Property 22: Quyền nhặt trước thay đổi đúng thời điểm 30 giây**
     - **Validates: Requirements 4.2, 4.3**
     - File `tests/lootRules.test.ts`
@@ -169,11 +169,11 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - [ ]* 6.9 Viết property test cho quyền nhặt tổ đội
     - **Property 25: Quyền nhặt theo tổ đội luôn là tập con hợp lệ các thành viên gần**
     - **Validates: Requirements 4.7**
-  - [ ]* 6.10 Viết property test cho chia vàng
+  - [x]* 6.10 Viết property test cho chia vàng
     - **Property 26: Vàng rơi chia đều và bảo toàn tổng số cho tổ đội trong 100 m**
     - **Validates: Requirements 4.8**
     - File `tests/lootRules.test.ts`
-  - [ ]* 6.11 Viết property test cho vật phẩm nhiệm vụ riêng
+  - [x]* 6.11 Viết property test cho vật phẩm nhiệm vụ riêng
     - **Property 27: Vật phẩm nhiệm vụ chỉ hiển thị và nhặt được bởi người cần**
     - **Validates: Requirements 4.9**
     - File `tests/lootRules.test.ts`
@@ -188,7 +188,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Validates: Requirements 4.13**
 
 - [ ] 7. Hình phạt PK (Karma)
-  - [ ] 7.1 Viết `shared/karma.ts`
+  - [x] 7.1 Viết `shared/karma.ts`
     - `karmaColor`, `isRedKarma`, `karmaDecayPerSec` đọc ngưỡng từ `KARMA_BALANCE` trong `shared/balance.ts`
     - _Requirements: 5.2, 5.3, 6.1_
   - [ ] 7.2 Viết `server/karma.ts` (`KarmaSystem`)
@@ -211,7 +211,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Property 32: Karma giảm dần theo thời gian trực tuyến, không dưới 0**
     - **Validates: Requirements 5.2**
     - File `tests/karmaRules.test.ts`
-  - [ ]* 7.7 Viết property test cho màu tên
+  - [x]* 7.7 Viết property test cho màu tên
     - **Property 33: Màu hiển thị tên khớp đúng ngưỡng Karma**
     - **Validates: Requirements 5.3**
     - File `tests/karmaRules.test.ts`
@@ -370,7 +370,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - `client/src/entities/monsterModel.ts`: biến thể màu/hình cho quái mới; `client/src/world/architecture.ts` dựng vật thể cho Zone mới (dùng LOD/instancing để giữ ≥30 FPS ở chất lượng Thấp)
     - `client/src/ui/hud.ts`: hiển thị "Đạt cấp tối đa" khi `level >= MAX_LEVEL`
     - _Requirements: 1.2, 1.6, 1.11_
-  - [ ]* 12.5 Viết property test cho cấp tối đa
+  - [x]* 12.5 Viết property test cho cấp tối đa
     - **Property 1: Hết cấp thì kinh nghiệm không tăng thêm**
     - **Validates: Requirements 1.6**
     - File `tests/content.test.ts`
@@ -383,7 +383,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.8_
 
 - [ ] 13. Nhánh Đạo và nâng cấp kỹ năng
-  - [ ] 13.1 Viết `shared/skillScaling.ts`
+  - [x] 13.1 Viết `shared/skillScaling.ts`
     - `maxSkillLevel`, `skillCoefMul`, `skillCooldownMul`, `skillUpgradeCost`, `skillResetCost`, `scaleEffect(effect, level)` chỉ nhân `damage/heal/shield/dot/hot`
     - _Requirements: 12.8, 12.9, 12.10, 12.11, 12.12, 12.16_
   - [ ] 13.2 Khai báo 3 Dao_Path mỗi phái và kỹ năng Đạo
@@ -415,15 +415,15 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - [ ]* 13.9 Viết property test cho nâng Skill_Level
     - **Property 92: Nâng Skill_Level trừ đúng chi phí và tôn trọng trần cấp**
     - **Validates: Requirements 12.8, 12.9**
-  - [ ]* 13.10 Viết property test cho hệ số theo Skill_Level
+  - [x]* 13.10 Viết property test cho hệ số theo Skill_Level
     - **Property 93: Hệ số hiệu ứng tỉ lệ đúng theo Skill_Level**
     - **Validates: Requirements 12.10**
     - File `tests/skillScaling.test.ts`
-  - [ ]* 13.11 Viết property test cho hồi chiêu theo mốc
+  - [x]* 13.11 Viết property test cho hồi chiêu theo mốc
     - **Property 94: Hồi chiêu giảm theo mốc Skill_Level 4/7/10**
     - **Validates: Requirements 12.11**
     - File `tests/skillScaling.test.ts`
-  - [ ]* 13.12 Viết property test cho giá trị không đổi theo cấp
+  - [x]* 13.12 Viết property test cho giá trị không đổi theo cấp
     - **Property 95: Các giá trị không theo Skill_Level giữ nguyên**
     - **Validates: Requirements 12.12**
     - File `tests/skillScaling.test.ts`
@@ -669,7 +669,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
   - [ ]* 21.5 Viết property test cho exp nhiệm vụ mỗi Zone
     - **Property 42: Kinh nghiệm nhiệm vụ một Zone đạt tối thiểu 60% yêu cầu qua Zone kế**
     - **Validates: Requirements 6.3**
-  - [ ]* 21.6 Viết property test cho giá bán và giá mua
+  - [x]* 21.6 Viết property test cho giá bán và giá mua
     - **Property 43: Giá bán không bao giờ vượt giá mua**
     - **Validates: Requirements 6.4**
   - [ ]* 21.7 Viết property test cho số đòn theo phái và cấp

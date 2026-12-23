@@ -1,23 +1,15 @@
 import * as THREE from 'three';
-import { WATER_LEVEL, WORLD_SIZE } from '../../../shared/constants';
 import { mulberry32 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
-import { PLAZA_RADIUS, addWind, displace, mergeColored, roadMask } from './shared';
+import { computeVegetationSpots, type VegetationSpecies, type VegetationSpot } from '../../../shared/world/vegetationLayout';
+import { addWind, displace, mergeColored } from './shared';
 
 /**
  * Cây cỏ rải tất định theo seed (mọi người chơi thấy giống nhau): mỗi loài một cặp InstancedMesh thân + tán,
  * màu đỉnh trong hình + màu riêng từng cây (instanceColor) cho đỡ đồng loạt.
  */
 
-type Species = 'pine' | 'broad' | 'blossom' | 'maple' | 'bamboo' | 'rock' | 'bush';
-
-interface Spot {
-  x: number;
-  y: number;
-  z: number;
-  s: number;
-  rot: number;
-}
+type Species = VegetationSpecies;
 
 const rngOf = (seed: number) => mulberry32(seed);
 
@@ -148,61 +140,13 @@ function rockGeo(seed: number) {
 
 // ---------- Rải cây ----------
 
-const ZONES = {
-  bambooGrove: { x: -64, z: 64, r: 55 },
-  blossomRing: { min: PLAZA_RADIUS + 8, max: 110 },
-};
-
 export class Vegetation {
   readonly group = new THREE.Group();
   /** Tán lá (để bật/tắt bóng đổ theo chất lượng). */
   private meshes: THREE.InstancedMesh[] = [];
 
   constructor(hf: Heightfield) {
-    const rand = mulberry32(777);
-    const spots: Record<Species, Spot[]> = { pine: [], broad: [], blossom: [], maple: [], bamboo: [], rock: [], bush: [] };
-    const half = WORLD_SIZE / 2 - 20;
-    for (let tries = 0; tries < 60000; tries++) {
-      const x = (rand() - 0.5) * 2 * half;
-      const z = (rand() - 0.5) * 2 * half;
-      const h = hf.heightAt(x, z);
-      const slope = hf.slopeAt(x, z);
-      const d0 = Math.hypot(x, z);
-      if (h < WATER_LEVEL + 1.2 || d0 < PLAZA_RADIUS + 4 || roadMask(x, z) > 0.05) continue;
-      const pick = rand();
-      const spot: Spot = { x, y: h, z, s: 0.75 + rand() * 0.6, rot: rand() * Math.PI * 2 };
-      if (slope > 0.75) {
-        if (pick < 0.25 && spots.rock.length < 900) spots.rock.push({ ...spot, s: 0.8 + rand() * 2.2 });
-        continue;
-      }
-      if (pick < 0.07 && spots.rock.length < 900) {
-        spots.rock.push({ ...spot, s: 0.4 + rand() * 1.4 });
-        continue;
-      }
-      if (pick < 0.16 && spots.bush.length < 1400 && h < 70) {
-        spots.bush.push(spot);
-        continue;
-      }
-      if (slope > 0.55) continue;
-      const db = Math.hypot(x - ZONES.bambooGrove.x, z - ZONES.bambooGrove.z);
-      if (db < ZONES.bambooGrove.r) {
-        if (rand() < 0.55 && spots.bamboo.length < 260) spots.bamboo.push({ ...spot, s: 0.8 + rand() * 0.5 });
-        continue;
-      }
-      if (d0 > ZONES.blossomRing.min && d0 < ZONES.blossomRing.max && rand() < 0.12) {
-        if (spots.blossom.length < 160) spots.blossom.push(spot);
-        continue;
-      }
-      // Thưa cây gần quảng trường, dày dần ra xa.
-      if (rand() > THREE.MathUtils.smoothstep(d0, 50, 160) * 0.9 + 0.1) continue;
-      if (h > 48) {
-        if (spots.pine.length < 1700) spots.pine.push(spot);
-      } else if (rand() < 0.08) {
-        if (spots.maple.length < 220) spots.maple.push(spot);
-      } else if (rand() < 0.45) {
-        if (spots.pine.length < 1700) spots.pine.push(spot);
-      } else if (spots.broad.length < 1500) spots.broad.push(spot);
-    }
+    const spots = computeVegetationSpots(hf);
 
     const crownMat = (wind: number, from: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
       const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...extra });
@@ -230,7 +174,7 @@ export class Vegetation {
   /** Mỗi loài 3 biến thể hình dạng, chia đều các cây. */
   private addSpecies(
     name: Species,
-    spots: Spot[],
+    spots: VegetationSpot[],
     build: (seed: number) => { trunk: THREE.BufferGeometry | null; crown: THREE.BufferGeometry | null; crownH: number },
     trunkMat: THREE.Material,
     crownMat: THREE.Material | null,
