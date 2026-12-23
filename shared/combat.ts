@@ -11,10 +11,14 @@ export type DamageType = 'physical' | 'magic';
 export type BuffStat = 'damageTaken' | 'damageDealt' | 'moveSpeed';
 
 export type EffectDef =
+  | { type: 'silence' | 'confuse' | 'bind'; duration: number }
+  | { type: 'guard' | 'mark'; pct: number; duration: number }
+  | { type: 'mana' | 'sacrifice'; pct: number }
+  | { type: 'revive'; windowSec: number; pct: number }
   | { type: 'resource_gen'; amount: number }
   | { type: 'resource_cost'; amount: number; thenBonus?: EffectDef }
   | { type: 'deploy'; radius: number; tickSec: number; duration: number; effect: EffectDef }
-  | { type: 'summon'; summonId: string; durationSec: number; maxAlive: number }
+  | { type: 'summon'; summonId: string; count?: number; durationSec: number; maxAlive: number }
   | { type: 'damage'; coef: number; hits?: number }
   | { type: 'heal'; coef: number }
   | { type: 'dot'; coef: number; duration: number; interval?: number }
@@ -33,13 +37,15 @@ export type EffectDef =
 export type EffectType = EffectDef['type'];
 /** Danh sách loại hiệu ứng server đã xử lý. Kiểm thử bắt lỗi nếu dữ liệu dùng loại chưa có. */
 export const IMPLEMENTED_EFFECTS: readonly EffectType[] = [
+  'silence', 'confuse', 'bind', 'guard', 'mark', 'mana', 'sacrifice', 'revive',
   'resource_gen', 'resource_cost', 'deploy', 'summon',
   'damage', 'heal', 'dot', 'hot', 'shield', 'stun', 'root', 'slow', 'buff', 'taunt', 'dash', 'lifesteal', 'stealth', 'cleanse',
 ];
 
 /** Trạng thái đang có trên một đơn vị (gửi về client để hiện biểu tượng). */
-export type StatusType = 'dot' | 'hot' | 'shield' | 'stun' | 'root' | 'slow' | 'buff' | 'stealth';
+export type StatusType = 'guard' | 'mark' | 'silence' | 'confuse' | 'bind' | 'dot' | 'hot' | 'shield' | 'stun' | 'root' | 'slow' | 'buff' | 'stealth';
 export const STATUS_NAMES: Record<StatusType, string> = {
+  guard: 'Hộ Pháp', mark: 'Tử Ấn', silence: 'Câm lặng', confuse: 'Hỗn loạn', bind: 'Khóa lướt',
   dot: 'Sát thương liên tục',
   hot: 'Hồi máu liên tục',
   shield: 'Khiên',
@@ -49,7 +55,7 @@ export const STATUS_NAMES: Record<StatusType, string> = {
   buff: 'Tăng cường',
   stealth: 'Tàng hình',
 };
-export const DEBUFF_TYPES: ReadonlySet<StatusType> = new Set(['dot', 'stun', 'root', 'slow']);
+export const DEBUFF_TYPES: ReadonlySet<StatusType> = new Set(['dot', 'stun', 'root', 'slow', 'silence', 'confuse', 'bind', 'mark']);
 
 export interface AttackerStats {
   level: number;

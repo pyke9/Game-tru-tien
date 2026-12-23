@@ -33,8 +33,8 @@ export class DeployableManager {
       x: owner.state.x + dx * scale, z: owner.state.z + dz * scale });
   }
 
-  removeAllOf(ownerId: number): void {
-    for (const z of this.zones.values()) if (z.owner.id === ownerId) this.zones.delete(z.id);
+  removeAllOf(ownerId: number, filter: (skill: SkillDef) => boolean = () => true): void {
+    for (const z of this.zones.values()) if (z.owner.id === ownerId && filter(z.skill)) this.zones.delete(z.id);
   }
 
   update(tick: number, units: (center: {x: number; y: number; z: number}, radius: number) => Iterable<Unit>,

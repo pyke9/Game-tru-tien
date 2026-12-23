@@ -438,8 +438,9 @@ export class AutoPilot {
     const now = this.host.nowTick();
     if (me.gcd > now) return;
     const level = this.host.level();
-    for (const sk of sectSkills(this.host.sectId())) {
+    for (const sk of sectSkills(this.host.sectId(), me.dao)) {
       if (sk.slot === 0 || level < sk.unlockLevel) continue;
+      if (sk.effects.some(e => e.type === 'resource_cost' && e.amount > (me.resource?.value ?? 0))) continue;
       if ((me.cds[sk.id] ?? 0) > now || me.mp < sk.mpCost) continue;
       if (!sk.effects.some((e) => e.type === 'damage' || e.type === 'dot')) continue;
       let d: number | null = null;

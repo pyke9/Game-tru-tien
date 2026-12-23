@@ -267,7 +267,7 @@ export function visualFor(itemId: string, slot: VisualSlot, sectId: string): { v
 
 /**
  * Hình trang bị gửi qua mạng trong tin `pvis` (Yêu cầu 2.3, 3.1): id hình từng ô (null = ô trống),
- * nhẫn `epic` hay không, cấp cường hóa vũ khí. `dao` (Dao_Path) điền ở task 13.2, hiện luôn `null`.
+ * nhẫn `epic` hay không, cấp cường hóa vũ khí. `dao` (Dao_Path) do server gắn theo nhân vật.
  */
 export interface GearVis {
   w: string | null;

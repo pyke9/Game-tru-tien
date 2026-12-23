@@ -1,5 +1,6 @@
+import { SkillSystem } from './skillSystem';
 import { Summon, SummonManager } from './summons';
-import { sectSkills } from '../shared/data/skills';
+import { getSkill, sectSkills } from '../shared/data/skills';
 import { skillText } from '../shared/skillText';
 import type { WebSocket } from 'ws';
 import { IDLE_STEP_AFTER_MS, INPUT_TOKENS_MAX, SIM_HZ, SNAPSHOT_EVERY_TICKS } from '../shared/constants';
@@ -81,6 +82,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   private adminAll?: boolean;
   readonly party: PartySystem;
   readonly chat: ChatSystem;
+  readonly skills = new SkillSystem(() => this.tick, (p, dao) => {
+    this.combat.deployables.removeAllOf(p.id, skill => skill.daoId === dao);
+    this.summons.removeAllOf(p.id, unit => !!unit.skillId && getSkill(unit.skillId)?.daoId === dao);
+  });
   readonly trade: TradeSystem;
   readonly environment: EnvironmentSystem;
   private nextId = 1;
@@ -147,7 +152,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   }
   /** Hình trang bị hiện tại của `p` (Yêu cầu 2.3, 3.1). */
   visOf(p: PlayerSession): GearVis {
-    return visOf(p.record.eq, p.record.enh, p.record.sectId);
+    return { ...visOf(p.record.eq, p.record.enh, p.record.sectId), dao: p.record.dao ?? null };
   }
   /** Gửi `pvis` của `p` cho mọi phiên trong AOI 200 m (kể cả chính `p`), ghi nhận vào `seenVis`. */
   broadcastVis(p: PlayerSession): void {
@@ -233,6 +238,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     while (p.level < MAX_LEVEL && p.record.exp >= expToNext(p.level)) {
       p.record.exp -= expToNext(p.level);
       p.level = p.level + 1;
+      this.skills.grantPointOnLevel(p);
       leveled = true;
     }
     if (p.level >= MAX_LEVEL) p.record.exp = 0;
@@ -321,6 +327,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.store.put(record);
 
     const session = new PlayerSession(this.nextId++, ws, record, spawnState(this.hf, record.x, record.z), this.hf);
+    this.skills.restore(session);
     this.combat.resources.restore(session, Date.now());
     session.accountId = account.id;
     session.admin = account.admin || !!this.adminAll;
@@ -330,7 +337,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
     send(ws, {
       t: 'welcome',
-      skillTexts: Object.fromEntries(sectSkills(session.sect.id).map(sk => [sk.id, skillText(sk)])),
+      skillTexts: this.skillTexts(session),
       selfId: session.id,
       tick: this.tick,
       dev: this.dev && session.admin,
@@ -373,6 +380,11 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     return spawnState(this.hf, Math.cos(a) * r, Math.sin(a) * r);
   }
 
+  private skillTexts(s: PlayerSession): Record<string, string> {
+    return Object.fromEntries(sectSkills(s.sect.id, s.record.dao).map(sk =>
+      [sk.id, skillText(sk, s.record.skillLevels?.[sk.id] ?? 1)]));
+  }
+
   private handleMessage(s: PlayerSession, msg: Record<string, unknown>): void {
     switch (msg.t) {
       case 'input': {
@@ -382,6 +394,26 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         s.inputs.push(inp);
         // Client gửi dồn quá nhiều thì bỏ bớt input cũ.
         if (s.inputs.length > 30) s.inputs.splice(0, s.inputs.length - 30);
+        return;
+      }
+      case 'dao':
+      case 'skillup':
+      case 'daoswitch':
+      case 'skillreset': {
+        if (this.tick < s.nextSkillChangeTick) return this.notice(s, 'Thao tác quá nhanh.');
+        s.nextSkillChangeTick = this.tick + secToTicks(0.2);
+        if (s.tradeWith !== null) return this.notice(s, 'Hãy kết thúc giao dịch trước.');
+        const id = msg.t === 'skillreset' ? '' : msg.id;
+        if (typeof id !== 'string' || id.length > 64) return this.notice(s, 'Mã không hợp lệ.');
+        const err = msg.t === 'dao' ? this.skills.chooseDao(s, id)
+          : msg.t === 'skillup' ? this.skills.upgrade(s, id)
+          : msg.t === 'daoswitch' ? this.skills.switchDao(s, id)
+          : this.skills.resetPoints(s);
+        if (err) return this.notice(s, err);
+        this.store.put(s.record);
+        this.items.sendInv(s);
+        if (msg.t === 'dao' || msg.t === 'daoswitch') this.broadcastVis(s);
+        send(s.ws, { t: 'skillbook', texts: this.skillTexts(s) });
         return;
       }
       case 'skill': {
@@ -534,6 +566,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         const lv = Math.round(Number(args[0]));
         if (!Number.isFinite(lv) || lv < 1 || lv > MAX_LEVEL) return reply(`Cấp phải từ 1 đến ${MAX_LEVEL}.`);
         s.level = lv;
+        this.skills.restore(s);
+        send(s.ws, { t: 'skillbook', texts: this.skillTexts(s) });
         s.record.exp = 0;
         s.refreshStats(true);
         this.store.put(s.record);
@@ -758,6 +792,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       else s.cooldowns.delete(k);
     }
     return {
+      skillPoints: s.record.skillPoints, skillLevels: s.record.skillLevels,
+      dao: s.record.dao, skillResets: s.record.skillResets,
       resource: { name: s.sect.resource.name, value: s.record.sectRes ?? 0, max: s.sect.resource.max },
       hp: Math.max(0, Math.ceil(s.hp)),
       mp: Math.floor(s.mp),

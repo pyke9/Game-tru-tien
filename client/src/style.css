@@ -633,3 +633,15 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
   .create-layout { grid-template-columns: 1fr; }
   .create-layout .preview { grid-column: 1; }
 }
+
+.skill-window { width: min(540px, 94vw); left: max(3vw, calc(50% - 270px)); top: 8vh; }
+.skill-window .win-body { max-height: 70vh; overflow-y: auto; line-height: 1.5; }
+.skill-window button { margin: 3px; padding: 5px 8px; background: #392c1b; border: 1px solid #957743; color: #ffe2a1; border-radius: 4px; cursor: pointer; }
+.skill-window button:disabled { cursor: default; color: #c2b7a5; background: #241f19; border-color: #504330; }
+.skill-window button:hover:enabled { background: #644821; }
+.skill-heading, .skill-summary { color: var(--gold); font-weight: bold; }
+.skill-entry { border-top: 1px solid #685535; margin-top: 7px; padding: 7px 0; font-size: 13px; }
+.skill-entry button { float: right; }
+.skill-bar { max-width: 97vw; }
+.skill-bar .slot { min-width: 0; }
+@media (max-width: 720px) { .skill-bar { gap: 2px; flex-wrap: wrap; width: 94vw; justify-content: center; } }

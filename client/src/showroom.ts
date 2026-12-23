@@ -23,8 +23,9 @@ import { FxManager } from './fx/effects';
 import { createGroundDecal, type GroundDecalHandle } from './fx/groundDecalView';
 import { getSkillFx } from './fx/skillFx/defs';
 import { planTimeline } from './fx/skillFx/timeline';
-import { resolvePhase } from './fx/skillFx/variants';
-import { PHASE_ORDER, type FxCtx, type FxLayer, type FxPhase, type FxScale, type ImpactKind } from './fx/skillFx/types';
+import { fxScale } from './fx/fxBudget';
+import { levelTier, phaseLayers } from './fx/skillFx/variants';
+import { PHASE_ORDER, type FxCtx, type FxPhase, type ImpactKind } from './fx/skillFx/types';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -370,15 +371,8 @@ field(skillGroup, 'ImpactKind', select(options<ImpactKind>(['normal', 'crit', 'a
 const particleStatus = el('div', 'status'); particleStatus.textContent = 'fx.particles: 0';
 function fxContext(skill: SkillDef, phase: FxPhase, source: THREE.Vector3, target = dummy.position): FxCtx {
   const def = getSkillFx(skill.id)!;
+  if (skill.target.startsWith('self') || skill.target === 'ally_area') target = source;
   return { sourceId: 1, targetId: 2, skillId: skill.id, sectId: skill.sectId, source: () => source, target: () => target, phase, startedAt: performance.now() / 1000, duration: (def.phases[phase]?.dur ?? 0.35) / skillSpeed, color: getSect(skill.sectId)?.color ?? 0xffffff, yaw: Math.atan2(target.x - source.x, target.z - source.z), radius: skill.radius ?? 3, impact };
-}
-const fxScale: FxScale = { particles: 1, size: 1, alpha: 1, light: true, distort: true };
-function layersFor(skill: SkillDef, phase: FxPhase): readonly FxLayer[] {
-  const def = getSkillFx(skill.id)!;
-  if (phase === 'impact' && def.impactVariants?.[impact]) {
-    return resolvePhase({ ...def, phases: { ...def.phases, impact: { ...def.phases.impact, layers: def.impactVariants[impact]! } } }, phase, skillLevel, null);
-  }
-  return resolvePhase(def, phase, skillLevel, null);
 }
 function playPhase(
   skill: SkillDef,
@@ -387,7 +381,10 @@ function playPhase(
   model?: CharacterView,
 ): void {
   const ctx = fxContext(skill, phase, source);
-  layersFor(skill, phase).forEach((layer) => buildFx(fx, ctx, layer, fxScale));
+  const def = getSkillFx(skill.id)!;
+  const layers = phaseLayers(def, phase, skillLevel, skill.daoId ?? null, phase === 'impact' ? impact : undefined);
+  const scale = fxScale(levelTier(skillLevel), quality, 1);
+  layers.forEach(layer => buildFx(fx, ctx, layer, scale));
   const phaseDef = getSkillFx(skill.id)?.phases[phase];
   if (phaseDef?.sound) audio.cue(phaseDef.sound, { vol: 0.75, pan: 0, priority: 3 });
   const actor = model ?? players[SECTS.findIndex((s) => s.id === skill.sectId)]?.m;

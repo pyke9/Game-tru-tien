@@ -42,6 +42,10 @@ export class Input {
   }
 
   /** Gọi fn một lần mỗi khi phím được nhấn xuống (không lặp khi giữ phím). */
+  bindSkillSlots(use: (slot: number) => void): void {
+    for (let slot = 0; slot <= 8; slot++) this.onPress('Digit' + (slot + 1), () => use(slot));
+  }
+
   onPress(code: string, fn: () => void): void {
     this.pressHandlers.set(code, fn);
   }

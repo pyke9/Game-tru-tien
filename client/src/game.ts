@@ -1,3 +1,6 @@
+import { SkillWindow } from './ui/skillUi';
+import { scaledSkill } from '../../shared/skillScaling';
+import { skillText } from '../../shared/skillText';
 import { SummonView } from './entities/summonView';
 import { DeployableView } from './fx/deployableView';
 import * as THREE from 'three';
@@ -141,6 +144,9 @@ export class Game {
   private self: CharacterInfo;
   private selfAvatar: Avatar;
   private skills: SkillDef[];
+  private skillWin: SkillWindow;
+  private skillTexts: Record<string, string>;
+  private skillKey = '';
   private state: MoveState;
   private prevState: MoveState;
   private pending: MoveInput[] = [];
@@ -256,6 +262,7 @@ export class Game {
     this.fx = new FxManager(this.scene);
     this.fx.setQuality(this.quality);
     this.skillFx = new SkillFxPlayer({
+      localRank: id => this.me?.skillLevels?.[id] ?? 1,
       scene: this.scene,
       hf: this.hf,
       fx: this.fx,
@@ -287,6 +294,7 @@ export class Game {
     this.serverTick = welcome.tick;
     this.selfAvatar = new Avatar(this.self);
     this.scene.add(this.selfAvatar.root);
+    this.skillTexts = welcome.skillTexts ?? {};
     this.skills = sectSkills(this.self.sectId).map(sk => ({
       ...sk, description: welcome.skillTexts?.[sk.id] ?? sk.description,
     }));
@@ -305,6 +313,7 @@ export class Game {
       tradeToggle: (slot) => this.tradeWin.toggleSlot(slot),
       forgeSelect: (src) => this.forgeWin.select(src),
     };
+    this.skillWin = new SkillWindow(uiRoot, this.ui, actions);
     this.bagWin = new BagWindow(uiRoot, this.ui, actions);
     this.charWin = new CharacterWindow(uiRoot, this.ui, actions, () => this.self.name);
     this.shopWin = new ShopWindow(uiRoot, this.ui, actions, () => {
@@ -453,6 +462,7 @@ export class Game {
   // ======================= Mạng =======================
 
   private bindNetwork(): void {
+    this.listen('skillbook', m => { this.skillTexts = m.texts; this.skillKey = ''; });
     this.listen('snap', (m) => this.onSnap(m));
     this.listen('welcome', (m) => this.onWelcome(m));
     this.listen('weather', (m) => this.onWeather(m));
@@ -663,6 +673,16 @@ export class Game {
     this.serverTickAt = performance.now();
     this.me = m.me;
     this.ui.me = m.me;
+    const skillKey = JSON.stringify([m.me.dao, m.me.skillLevels, m.me.skillResets]);
+    if (this.skillKey !== skillKey) {
+      this.skillKey = skillKey;
+      this.skills = sectSkills(this.self.sectId, m.me.dao).map(sk => {
+        const lv = m.me.skillLevels?.[sk.id] ?? 1;
+        return { ...scaledSkill(sk, lv), description: this.skillTexts[sk.id] ?? skillText(sk, lv) };
+      });
+      this.combatUi.setSkills(this.skills);
+      this.skillWin.render();
+    }
     audio.setCombat(m.me.combat);
     if (m.me.pk !== this.selfAvatar.pk) {
       this.selfAvatar.setPk(m.me.pk);
@@ -1017,7 +1037,7 @@ export class Game {
   /** Dùng kỹ năng ở ô thứ i (phím 1–6). Kiểm tra sơ bộ ở client để phản hồi ngay; server mới quyết định. */
   useSlot(i: number): void {
     const sk = this.skills[i];
-    if (!sk) return;
+    if (!sk) return this.skillWin.open();
     if (this.me?.dead) return this.combatUi.flashMessage('Bạn đã trọng thương.');
     if (this.self.level < sk.unlockLevel) return this.combatUi.flashMessage(`${sk.name} cần đạt cấp ${sk.unlockLevel}.`);
     const needsEnemy = sk.target === 'enemy' || sk.target === 'enemy_area';
@@ -1144,7 +1164,7 @@ export class Game {
     return { hp, mp };
   }
 
-  /** Phím 7/8: dùng viên thuốc loại tương ứng (ưu tiên viên mạnh nhất). */
+  /** Phím H/J: dùng viên thuốc loại tương ứng (ưu tiên viên mạnh nhất). */
   private usePotion(kind: 'hp' | 'mp'): void {
     let best = -1;
     let power = 0;
@@ -1158,6 +1178,7 @@ export class Game {
   }
 
   private refreshWindows(): void {
+    this.skillWin.render();
     this.bagWin.render();
     this.charWin.render();
     this.shopWin.render();
@@ -1169,7 +1190,7 @@ export class Game {
 
   /** Esc: đóng cửa sổ trên cùng trước, hết cửa sổ mới bỏ mục tiêu. */
   private closeTopWindow(): boolean {
-    const open = [this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
+    const open = [this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
     if (open.length === 0) return false;
     open.sort((a, b) => b.zIndex - a.zIndex)[0].close();
     hideTooltip();
@@ -1206,9 +1227,10 @@ export class Game {
       if (this.me?.auto != null) this.conn.send({ t: 'auto', d: null });
       this.setTarget(null);
     });
-    for (let i = 0; i < 6; i++) this.input.onPress(`Digit${i + 1}`, () => this.useSlot(i));
-    this.input.onPress('Digit7', () => this.usePotion('hp'));
-    this.input.onPress('Digit8', () => this.usePotion('mp'));
+    this.input.bindSkillSlots(i => this.useSlot(i));
+    this.input.onPress('KeyK', () => this.skillWin.toggle());
+    this.input.onPress('KeyH', () => this.usePotion('hp'));
+    this.input.onPress('KeyJ', () => this.usePotion('mp'));
     this.input.onPress('Enter', () => this.hud.focusChat());
     this.input.onPress('Slash', () => this.hud.focusChat()); // ký tự / sẽ tự gõ vào ô chat
     this.input.onPress('KeyB', () => this.bagWin.toggle());

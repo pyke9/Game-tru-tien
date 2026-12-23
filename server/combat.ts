@@ -1,3 +1,5 @@
+import { DEBUFF_TYPES } from '../shared/combat';
+import type { SkillSystem } from './skillSystem';
 import { getSummon } from '../shared/data/summons';
 import { Summon, type SummonManager } from './summons';
 import { SectResourceSystem } from './sectResource';
@@ -32,6 +34,7 @@ import {
 
 /** Phần thế giới mà hệ thống chiến đấu cần biết. */
 export interface CombatWorld {
+  readonly skills?: SkillSystem;
   readonly summons: SummonManager;
   readonly tick: number;
   getUnit(id: number): Unit | undefined;
@@ -98,10 +101,15 @@ export class CombatSystem {
   useSkill(p: PlayerSession, skillId: string, targetId: number | null): string | null {
     const sk = getSkill(skillId);
     if (!sk || sk.sectId !== p.sect.id) return 'Kỹ năng không hợp lệ.';
+    if (sk.daoId && sk.daoId !== p.record.dao) return 'Kỹ năng không thuộc Đạo đang chọn.';
     if (sk.slot === 0) return this.setAuto(p, targetId);
     if (!p.alive) return 'Bạn đã trọng thương, không thể ra chiêu.';
     if (p.level < sk.unlockLevel) return `${sk.name} cần đạt cấp ${sk.unlockLevel}.`;
     if (hasStatus(p, 'stun')) return 'Đang bị choáng.';
+    if (hasStatus(p, 'silence') || hasStatus(p, 'confuse')) return 'Đang bị khóa kỹ năng.';
+    if (hasStatus(p, 'bind') && sk.effects.some(e => e.type === 'dash')) return 'Không thể dùng kỹ năng di chuyển.';
+    const cost = sk.effects.find(e => e.type === 'sacrifice');
+    if (cost?.type === 'sacrifice' && p.hp <= Math.ceil(p.maxHp * cost.pct / 100)) return 'Không đủ sinh lực.';
     if (p.cast) return 'Đang vận công.';
     if (this.tick < p.gcdUntil) return 'Chưa hồi chiêu.';
     if ((p.cooldowns.get(sk.id) ?? 0) > this.tick) return `${sk.name} chưa hồi chiêu.`;
@@ -109,6 +117,7 @@ export class CombatSystem {
 
     const target = this.resolveTarget(p, sk, targetId);
     if (typeof target === 'string') return target;
+    if (target === p && sk.effects.some(e => e.type === 'guard')) return 'Cần chọn đồng minh để bảo vệ.';
 
     if ((p.record.sectRes ?? 0) < this.cost(sk)) return `Không đủ ${p.sect.resource.name}.`;
     if (sk.castTime > 0) {
@@ -116,7 +125,7 @@ export class CombatSystem {
       p.cast = { skillId: sk.id, targetId: target.id, start: this.tick, end, x: p.state.x, z: p.state.z };
       p.gcdUntil = this.tick + secToTicks(GLOBAL_COOLDOWN);
       const center = sk.target === 'enemy' || sk.target === 'enemy_area' || sk.target === 'ally' ? target.pos() : p.pos();
-      this.emit({ k: 'cast', s: p.id, sk: sk.id, end, x: center.x, z: center.z }, p.pos());
+      this.emit({ k: 'cast', s: p.id, sk: sk.id, rank: p.record.skillLevels?.[sk.id] ?? 1, end, x: center.x, z: center.z }, p.pos());
       return null;
     }
     this.execute(p, sk, target);
@@ -166,6 +175,7 @@ export class CombatSystem {
 
   /** Ra chiêu thật: trừ linh lực, đặt hồi chiêu, áp hiệu ứng lên các mục tiêu. */
   private execute(p: PlayerSession, sk: SkillDef, primary: Unit): void {
+    sk = this.world.skills?.effective(p, sk) ?? sk;
     // Spend once on successful completion, never per target or on cancelled casts.
     if (!this.resources.trySpend(p, this.cost(sk))) {
       this.world.notice(p, `Không đủ ${p.sect.resource.name}.`);
@@ -177,7 +187,7 @@ export class CombatSystem {
     p.lastCombatTick = this.tick;
 
     const opener = this.breakStealth(p, sk);
-    this.emit({ k: 'use', s: p.id, sk: sk.id, d: primary === p ? null : primary.id }, p.pos());
+    this.emit({ k: 'use', s: p.id, sk: sk.id, rank: p.record.skillLevels?.[sk.id] ?? 1, d: primary === p ? null : primary.id }, p.pos());
 
     // Lướt/dịch chuyển trước, rồi mới tính sát thương ở vị trí mới.
     for (const e of sk.effects) if (e.type === 'dash') this.applyDash(p, e, primary);
@@ -189,7 +199,10 @@ export class CombatSystem {
       if (e.type === 'resource_gen') this.resources.add(p, e.amount);
       else if (e.type === 'summon') {
         const def = getSummon(e.summonId);
-        if (def) this.world.summons.spawn(p, def, e.durationSec, e.maxAlive, this.tick);
+        if (!def) continue;
+        for (let i = 0; i < Math.min(e.count ?? 1, e.maxAlive); i++) {
+          this.world.summons.spawn(p, def, e.durationSec, e.maxAlive, this.tick, sk.id);
+        }
       }
       else if (e.type === 'deploy') this.deployables.place(p, primary.pos(), e, sk, this.tick);
       else effects.push(e);
@@ -240,7 +253,9 @@ export class CombatSystem {
         const list: Unit[] = [p];
         for (const u of this.world.unitsNear(p.pos(), r + 2)) {
           if (list.length >= MAX_AOE_TARGETS) break;
-          if (u !== p && u.alive && isFriendly(p, u) && dist3(p.pos(), u.pos()) <= r) list.push(u);
+          if (u === p || !isPlayer(u) || !isFriendly(p, u) || dist3(p.pos(), u.pos()) > r) continue;
+          if (u.alive || (p.party !== null && p.party === u.party && sk.effects.some(e =>
+            e.type === 'revive' && this.tick - u.diedTick <= secToTicks(e.windowSec)))) list.push(u);
         }
         return list;
       }
@@ -286,6 +301,24 @@ export class CombatSystem {
   /** Áp một hiệu ứng; trả về lượng sát thương đã gây (để tính hút máu). */
   private applyEffect(src: Unit, dst: Unit, e: EffectDef, sk: SkillDef, opener: boolean): number {
     switch (e.type) {
+      case 'mana':
+        if (isPlayer(dst)) dst.mp = Math.min(dst.maxMp, dst.mp + Math.round(dst.maxMp * e.pct / 100));
+        return 0;
+      case 'sacrifice':
+        dst.hp = Math.max(1, dst.hp - Math.ceil(dst.maxHp * e.pct / 100));
+        return 0;
+      case 'revive':
+        if (isPlayer(dst) && !dst.alive) {
+          dst.alive = true;
+          dst.hp = Math.max(1, Math.round(dst.maxHp * e.pct / 100));
+          dst.inputs.length = 0;
+          dst.lastCombatTick = this.tick;
+        }
+        return 0;
+      case 'guard':
+      case 'mark':
+        this.addStatus(src, dst, sk, e.type, e.duration, { pct: e.pct, name: sk.name });
+        return 0;
       case 'damage': {
         let total = 0;
         const bonusCrit = sk.backstabCrit && (opener || isBehind(src, dst)) ? sk.backstabCrit : 0;
@@ -313,11 +346,14 @@ export class CombatSystem {
       case 'shield':
         this.addStatus(src, dst, sk, 'shield', e.duration, { amount: Math.round((dst.maxHp * e.pctMaxHp) / 100), name: sk.name });
         return 0;
+      case 'bind':
+      case 'confuse':
+      case 'silence':
       case 'stun':
       case 'root':
         if (isMonster(dst) && dst.def.boss) return 0; // boss miễn khống chế
         this.addStatus(src, dst, sk, e.type, e.duration, { name: sk.name });
-        if (dst.kind === 'player') (dst as PlayerSession).cast = null;
+        if (isPlayer(dst) && e.type !== 'bind') dst.cast = null;
         return 0;
       case 'slow':
         this.addStatus(src, dst, sk, 'slow', e.duration, { pct: e.pct, name: sk.name });
@@ -329,7 +365,7 @@ export class CombatSystem {
         if (isMonster(dst)) dst.taunt(src.id);
         return 0;
       case 'cleanse':
-        this.removeStatuses(dst, (s) => s.type === 'dot' || s.type === 'stun' || s.type === 'root' || s.type === 'slow');
+        this.removeStatuses(dst, (s) => DEBUFF_TYPES.has(s.type));
         return 0;
       default:
         return 0;
@@ -356,7 +392,7 @@ export class CombatSystem {
   }
 
   /** Trừ máu sau khiên; xử lý thù hận và cái chết. Trả về lượng máu thật bị trừ. */
-  applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean): number {
+  applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean, redirected = false): number {
     if (!dst.alive) return 0;
     if ((src?.owner || dst.owner) && (!src?.alive || !isHostile(src, dst))) return 0;
     if (src?.owner) src.owner.lastCombatTick = this.tick;
@@ -373,6 +409,23 @@ export class CombatSystem {
       return 0;
     }
     let amount = roll.amount;
+    if (src && !periodic && !redirected && amount > 0) {
+      const mark = dst.statuses.find(s => s.type === 'mark' && s.sourceId === src.id);
+      if (mark) {
+        amount = Math.round(amount * (1 + mark.pct / 100));
+        this.removeStatuses(dst, s => s === mark);
+      }
+    }
+    const guard = !redirected && dst.statuses.find(s => s.type === 'guard');
+    if (guard) {
+      const protector = this.world.getUnit(guard.sourceId);
+      if (protector?.alive && protector !== dst && isFriendly(protector, dst) &&
+          (!src || isHostile(src, protector)) && dist3(protector.pos(), dst.pos()) <= 18) {
+        const share = Math.floor(amount * guard.pct / 100);
+        amount -= share;
+        if (share) this.applyDamage(src, protector, { ...roll, amount: share }, periodic, true);
+      }
+    }
     for (const sh of dst.statuses) {
       if (sh.type !== 'shield' || amount <= 0) continue;
       const absorbed = Math.min(sh.amount, amount);
@@ -556,7 +609,7 @@ export class CombatSystem {
       p.auto = null;
       return;
     }
-    if (p.cast || hasStatus(p, 'stun') || this.tick < p.attackReadyTick) return;
+    if (p.cast || hasStatus(p, 'stun') || hasStatus(p, 'confuse') || this.tick < p.attackReadyTick) return;
     const sk = basicAttack(p.sect.id);
     if (!this.inRange(p, t, sk.range)) return; // chờ người chơi lại gần
     p.attackReadyTick = this.tick + secToTicks(sk.cooldown);

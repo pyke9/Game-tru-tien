@@ -32,6 +32,7 @@ export class PlayerSession implements Unit {
   mp = 1;
   statuses: Status[] = [];
   alive = true;
+  nextSkillChangeTick = 0;
   lastCombatTick = -100000;
   lastAttacker?: { id: number; tick: number };
   diedTick = 0;

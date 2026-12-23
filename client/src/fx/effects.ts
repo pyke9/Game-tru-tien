@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SkillFx } from '../../../shared/data/skills';
+import { getSkill, type SkillFx } from '../../../shared/data/skills';
 
 /**
  * Hiệu ứng kỹ năng (vẽ bằng code, không asset ngoài), tự hủy sau thời gian sống.
@@ -496,7 +496,10 @@ export class FxManager {
    * Hiệu ứng của một kỹ năng người chơi: chọn bộ hiệu ứng theo môn phái, rơi về hiệu ứng chung nếu không có.
    */
   playSkill(skillId: string, sectId: string, kind: SkillFx, color: number, from: PosFn, to: PosFn | null, yaw: number, radius = 3, onImpact?: () => void): void {
+    const skill = getSkill(skillId);
     const tgt = to ?? from;
+    const center = skill?.target === 'enemy_area' || skill?.target === 'ally' ? tgt : from;
+    const tint = (base: number) => skill?.daoId ? color : base;
     switch (sectId) {
       case 'lang_tieu':
         if (kind === 'slash') {
@@ -505,8 +508,8 @@ export class FxManager {
           return;
         }
         if (kind === 'bolt') return this.flyingSword(from, tgt, 0x8fc4ff, onImpact);
-        if (kind === 'ring') return this.swordRing(from, radius, 0x9cc8ff);
-        if (kind === 'heavy_slash') return this.swordRain(tgt, 0xa8d4ff, 2.2);
+        if (kind === 'ring') return this.swordRing(center, radius, tint(0x9cc8ff));
+        if (kind === 'heavy_slash') return this.swordRain(tgt, tint(0xa8d4ff), 2.2);
         if (kind === 'dash') return this.dashTrail(from, yaw, 0xbfe0ff, false);
         break;
       case 'huyen_nham':
@@ -516,12 +519,12 @@ export class FxManager {
           return this.palmStamp(tgt, 0xffc04a, 2.2);
         }
         if (kind === 'ring') {
-          this.bell(from, 0xffd070, 0.9);
-          return this.shockwave(from, radius, 0xffc85a);
+          this.bell(center, tint(0xffd070), 0.9);
+          return this.shockwave(center, radius, tint(0xffc85a));
         }
         if (kind === 'shield') {
-          this.bell(from, 0xffd070, 1.6);
-          return this.runeCircle(from, 2.2, 0xffc85a, 'lotus', 1.6);
+          this.bell(center, tint(0xffd070), 1.6);
+          return this.runeCircle(center, 2.2, tint(0xffc85a), 'lotus', 1.6);
         }
         if (kind === 'buff') {
           this.pillar(from, 0xffc85a);
@@ -533,10 +536,12 @@ export class FxManager {
         }
         break;
       case 'thien_co':
+        if (kind === 'heal') return this.runeCircle(center, radius, color, 'trigram', 1.4);
+        if (kind === 'shield') return this.shield(tgt, color);
         if (kind === 'bolt') return this.talisman(from, tgt, skillId === 'tc_hoa_phu', onImpact);
         if (kind === 'ring') {
-          this.runeCircle(tgt, radius, 0xb08aff, 'trigram', 1.4);
-          if (skillId === 'tc_pha_tran') for (let i = 0; i < 3; i++) this.lightning(tgt, 0xd8c8ff, radius * 0.6, 0.15 + i * 0.18);
+          this.runeCircle(tgt, radius, tint(0xb08aff), 'trigram', 1.4);
+          if (skillId === 'tc_pha_tran' || skillId === 'ngu_hanh_8') for (let i = 0; i < 3; i++) this.lightning(tgt, 0xd8c8ff, radius * 0.6, 0.15 + i * 0.18);
           else this.talismanCircle(tgt, radius, 0.1);
           return;
         }
@@ -547,19 +552,24 @@ export class FxManager {
         break;
       case 'bich_thuy':
         if (kind === 'bolt') return this.soundWave(from, tgt, skillId === 'bt_thanh_am' ? 0x9ff8ea : 0x6fe0d2, skillId === 'bt_thanh_am', onImpact);
-        if (kind === 'heal') return this.healLotus(tgt, skillId === 'bt_luu_thuy' ? radius : 1.4);
-        if (kind === 'shield') return this.waterMirror(from);
+        if (kind === 'heal') return this.healLotus(tgt, skill?.radius ?? 1.4, tint(0x7dffd8));
+        if (kind === 'shield') return this.waterMirror(center);
         break;
       case 'u_minh':
+        if (kind === 'buff' && skill?.effects.some(e => e.type === 'summon')) return this.runeCircle(from, 2.5, tint(0x9be36a), 'ghost', 1.4);
         if (kind === 'bolt') return this.ghostWisp(from, tgt, 0x9be36a, false, onImpact);
         if (kind === 'stun') return this.curse(tgt);
-        if (kind === 'ring') return this.soulCircle(from, radius);
+        if (kind === 'ring') return this.soulCircle(center, radius);
         if (kind === 'dash') return this.dashTrail(from, yaw, 0x6fbf5a, true);
         break;
       case 'huyet_anh':
+        if (kind === 'ring') {
+          this.xSlash(center, yaw, color, 1.5);
+          return this.runeCircle(center, radius, color, 'blood', 1.1);
+        }
         if (kind === 'slash') return this.xSlash(from, yaw, 0xff3a4a, skillId === 'ha_song_nhan' ? 1.25 : 1);
         if (kind === 'heavy_slash') {
-          this.xSlash(tgt, yaw, 0xff2a3a, 1.5);
+          this.xSlash(tgt, yaw, tint(0xff2a3a), 1.5);
           return this.sparks({ at: tgt().clone().setY(tgt().y + 1.1), count: 40, color: 0xc0101e, speed: 5, gravity: 9, life: [0.4, 0.8], size: [0.1, 0.2] });
         }
         if (kind === 'dash') return this.dashTrail(from, yaw, 0xff3a4a, true);

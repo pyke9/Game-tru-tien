@@ -60,6 +60,8 @@ export type ClientMessage =
   | { t: 'ping'; c: number }
   | { t: 'dev'; cmd: string }
   /** Dùng kỹ năng lên mục tiêu (null = không chọn). */
+  | { t: 'dao' | 'daoswitch' | 'skillup'; id: string }
+  | { t: 'skillreset' }
   | { t: 'skill'; sk: string; d: number | null }
   /** Bật đánh thường tự lặp lên mục tiêu; null = tắt. */
   | { t: 'auto'; d: number | null }
@@ -146,6 +148,10 @@ export interface StatusView {
 export type DeployableTuple = [id: number, x: number, z: number, radius: number, ticksLeft: number];
 
 export interface SelfCombat {
+  dao?: string | null;
+  skillLevels?: Record<string, number>;
+  skillPoints?: number;
+  skillResets?: number;
   resource?: { name: string; value: number; max: number };
   hp: number;
   mp: number;
@@ -171,9 +177,9 @@ export type HitKind = 'dmg' | 'heal' | 'miss' | 'absorb' | 'immune';
 
 export type CombatEvent =
   /** Dùng kỹ năng (để client vẽ hiệu ứng). sk của quái: mon_melee | mon_ranged | mon_special. */
-  | { k: 'use'; s: number; sk: string; d: number | null }
+  | { k: 'use'; s: number; sk: string; rank?: number; d: number | null }
   /** Bắt đầu vận công; `x/z` là tâm hiệu ứng (mục tiêu vùng hoặc vị trí người thi triển). */
-  | { k: 'cast'; s: number; sk: string; end: number; x: number; z: number }
+  | { k: 'cast'; s: number; sk: string; rank?: number; end: number; x: number; z: number }
   | { k: 'int'; s: number }
   | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
   | { k: 'tgx'; s: number }
@@ -183,6 +189,7 @@ export type CombatEvent =
 
 // ---------- Server → Client ----------
 export type ServerMessage =
+  | { t: 'skillbook'; texts: Record<string, string> }
   | {
       t: 'auth_ok';
       user: string;

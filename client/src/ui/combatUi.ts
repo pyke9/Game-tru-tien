@@ -88,6 +88,13 @@ export class CombatUi {
     this.death = q('.death');
     q('.death button').addEventListener('click', () => this.onRespawn());
 
+    this.setSkills(skills);
+  }
+
+  setSkills(skills: SkillDef[]): void {
+    this.tooltip.style.display = 'none';
+    this.bar.replaceChildren();
+    this.slots = [];
     skills.forEach((sk, i) => {
       const el = document.createElement('button');
       el.className = 'slot';
@@ -98,11 +105,20 @@ export class CombatUi {
       this.bar.appendChild(el);
       this.slots.push({ el, cd: el.querySelector('.cd')!, skill: sk });
     });
+    for (let i = skills.length; i < 9; i++) {
+      const el = document.createElement('button');
+      el.className = 'slot locked';
+      el.textContent = (i + 1) + ' · Đạo';
+      el.title = 'Chọn Đạo từ cấp 31 (K)';
+      el.onclick = () => this.onUse(i);
+      this.bar.append(el);
+    }
+    for (const potion of this.potions) this.bar.append(potion.el);
   }
 
-  /** Ô thuốc phím 7 (sinh lực) và 8 (linh lực): tự dùng viên đầu tiên tìm thấy trong túi. */
+  /** Ô thuốc phím H (sinh lực) và J (linh lực): tự dùng viên đầu tiên tìm thấy trong túi. */
   addPotionSlots(onUse: (kind: 'hp' | 'mp') => void): void {
-    for (const [key, kind, label] of [[7, 'hp', 'Đan hồi sinh lực'], [8, 'mp', 'Đan hồi linh lực']] as const) {
+    for (const [key, kind, label] of [['H', 'hp', 'Đan hồi sinh lực'], ['J', 'mp', 'Đan hồi linh lực']] as const) {
       const el = document.createElement('button');
       el.className = `slot potion ${kind}`;
       el.innerHTML = `<span class="key">${key}</span><span class="sname">${kind === 'hp' ? 'Hồi Xuân' : 'Tụ Linh'}</span><span class="mp count"></span><div class="cd"></div>`;
@@ -136,7 +152,7 @@ export class CombatUi {
     const lines = [
       `<b>${sk.name}</b>${sk.slot === 0 ? ' <i>(đánh thường)</i>' : ''}`,
       `<span class="tip-meta">Cấp ${sk.unlockLevel} · ${TARGET_LABELS[sk.target]}${sk.range ? ` · Tầm ${sk.range} m` : ''}${sk.radius ? ` · Bán kính ${sk.radius} m` : ''}</span>`,
-      `<span class="tip-meta">${sk.mpCost ? `${sk.mpCost} linh lực · ` : ''}${sk.castTime ? `Vận công ${sk.castTime}s · ` : 'Tức thì · '}Hồi ${sk.cooldown}s</span>`,
+      `<span class="tip-meta">${sk.mpCost ? `${sk.mpCost} linh lực · ` : ''}${sk.castTime ? `Vận công ${sk.castTime}s` : 'Tức thì'}</span>`,
       sk.description,
       sk.note ? `<span class="tip-note">${sk.note}</span>` : '',
     ];

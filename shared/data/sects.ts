@@ -22,7 +22,19 @@ export interface SectResourceDef {
   maxDeployables: number;
 }
 
+export interface DaoPathDef {
+  id: string;
+  name: string;
+  skillIds: [string, string, string];
+  skillNames: [string, string, string];
+}
+
+function path(id: string, name: string, skillNames: DaoPathDef['skillNames']): DaoPathDef {
+  return { id, name, skillNames, skillIds: [id + '_6', id + '_7', id + '_8'] };
+}
+
 export interface SectDef {
+  daoPaths: [DaoPathDef, DaoPathDef, DaoPathDef];
   resource: SectResourceDef;
   id: string;
   name: string;
@@ -62,6 +74,11 @@ export const ROLE_NAMES: Record<Role, string> = {
 export const SECTS: readonly SectDef[] = [
   {
     id: 'lang_tieu',
+    daoPaths: [
+      path('pha_quan', 'Đạo Phá Quân', ['Nhất Kiếm Đoạn Hồn', 'Phá Giáp Kiếm', 'Thiên Ngoại Phi Tiên']),
+      path('kiem_tran', 'Đạo Kiếm Trận', ['Kiếm Vũ', 'Tứ Tượng Kiếm Trận', 'Chu Thiên Kiếm Vực']),
+      path('kiem_tam', 'Đạo Kiếm Tâm', ['Kiếm Thuẫn', 'Dĩ Kiếm Hóa Khí', 'Bất Động Kiếm Tâm']),
+    ],
     resource: { name: 'Kiếm Ý', max: 5, perGenerate: 1, decayPerSecOutOfCombat: 0.25, maxDeployables: 0 },
     name: 'Lăng Tiêu Kiếm Tông',
     faction: 'chinh',
@@ -80,6 +97,11 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'huyen_nham',
+    daoPaths: [
+      path('bat_dong', 'Đạo Bất Động', ['Như Sơn', 'Hộ Pháp', 'Bất Diệt Kim Thân']),
+      path('phuc_ma', 'Đạo Phục Ma', ['Phục Ma Côn Pháp', 'Phản Chấn', 'Thiên Long Thủ']),
+      path('tu_bi', 'Đạo Từ Bi', ['Phật Quang Phổ Chiếu', 'Tịnh Tâm Chú', 'Vạn Phật Triều Tông']),
+    ],
     resource: { name: 'Phật Lực', max: 100, perGenerate: 20, decayPerSecOutOfCombat: 4, maxDeployables: 0 },
     name: 'Huyền Nham Tự',
     faction: 'chinh',
@@ -98,6 +120,11 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'thien_co',
+    daoPaths: [
+      path('bat_quai', 'Đạo Bát Quái', ['Càn Khôn Tỏa', 'Phong Ấn Phù', 'Bát Môn Kim Tỏa Trận']),
+      path('ngu_hanh', 'Đạo Ngũ Hành', ['Lôi Phù', 'Ngũ Hành Liên Hoàn', 'Thiên Lôi Đại Trận']),
+      path('thien_dien', 'Đạo Thiên Diễn', ['Tụ Linh Trận', 'Hộ Thân Phù', 'Chu Thiên Tinh Đấu Trận']),
+    ],
     resource: { name: 'Linh Phù', max: 6, perGenerate: 1, decayPerSecOutOfCombat: 0.2, maxDeployables: 3 },
     name: 'Thiên Cơ Các',
     faction: 'chinh',
@@ -116,6 +143,11 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'bich_thuy',
+    daoPaths: [
+      path('hoi_xuan', 'Đạo Hồi Xuân', ['Cam Lộ', 'Liên Hoa Khúc', 'Hồi Thiên Chi Âm']),
+      path('co_vu', 'Đạo Cổ Vũ', ['Chiến Khúc', 'Tật Phong Khúc', 'Cửu Thiên Huyền Âm']),
+      path('loan_am', 'Đạo Loạn Âm', ['Mê Hồn Khúc', 'Đoạn Huyền', 'Thập Diện Mai Phục']),
+    ],
     resource: { name: 'Thủy Ý', max: 100, perGenerate: 20, decayPerSecOutOfCombat: 3, maxDeployables: 1 },
     name: 'Bích Thủy Cung',
     faction: 'trung_lap',
@@ -134,6 +166,11 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'u_minh',
+    daoPaths: [
+      path('van_doc', 'Đạo Vạn Độc', ['Hủ Thi Độc', 'Lan Độc', 'Vạn Độc Phệ Tâm']),
+      path('bach_quy', 'Đạo Bách Quỷ', ['Âm Binh Quá Cảnh', 'Hồn Khế', 'Quỷ Vương Giáng Thế']),
+      path('huyet_te', 'Đạo Huyết Tế', ['Huyết Tế', 'Tàn Huyết Chú', 'Huyết Hải Vô Biên']),
+    ],
     resource: { name: 'Hồn Lực', max: 10, perGenerate: 2, decayPerSecOutOfCombat: 0.4, maxDeployables: 0 },
     name: 'U Minh Điện',
     faction: 'ta',
@@ -152,6 +189,11 @@ export const SECTS: readonly SectDef[] = [
   },
   {
     id: 'huyet_anh',
+    daoPaths: [
+      path('am_sat', 'Đạo Ám Sát', ['Đoạn Hầu', 'Tử Ấn', 'Huyết Nguyệt Nhất Sát']),
+      path('lien_hoan', 'Đạo Liên Hoàn', ['Loạn Nhận', 'Phong Hành', 'Thiên Ảnh Loạn Vũ']),
+      path('doc_nhan', 'Đạo Độc Nhận', ['Độc Thích', 'Tỏa Cân', 'Thất Bộ Đoạn Trường']),
+    ],
     resource: { name: 'Huyết Khí', max: 100, perGenerate: 25, decayPerSecOutOfCombat: 5, maxDeployables: 0 },
     name: 'Huyết Ảnh Môn',
     faction: 'ta',

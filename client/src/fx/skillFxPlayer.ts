@@ -16,7 +16,7 @@ import { getSkillFx } from './skillFx/defs';
 import { PREDICTION_CANCEL_BLEND, PREDICTION_TIMEOUT, predictionOutcome } from './skillFx/prediction';
 import { planTimeline, type Timeline } from './skillFx/timeline';
 import type { FxCtx, FxHandle, FxLayer, FxPhase, ImpactKind, SkillFxDef } from './skillFx/types';
-import { CRIT_SCALE, impactKind, levelTier, resolvePhase } from './skillFx/variants';
+import { CRIT_SCALE, impactKind, levelTier, phaseLayers } from './skillFx/variants';
 
 type CastEvent = Extract<CombatEvent, { k: 'cast' }>;
 type UseEvent = Extract<CombatEvent, { k: 'use' }>;
@@ -46,8 +46,8 @@ interface PendingPrediction {
 }
 
 interface ActiveUse {
+  rank: number;
   skillId: string;
-  targetId: number | null;
   def: SkillFxDef;
   skill: SkillDef | undefined;
   expiresAt: number;
@@ -60,6 +60,7 @@ interface ActiveDecal {
 }
 
 export interface SkillFxPlayerOptions {
+  localRank?(id: string): number;
   scene: THREE.Scene;
   hf: Heightfield;
   fx: FxManager;
@@ -76,7 +77,7 @@ const nowSec = (): number => performance.now() / 1000;
 export class SkillFxPlayer {
   private jobs: Scheduled[] = [];
   private casts = new Map<number, ActiveCast>();
-  private uses = new Map<number, ActiveUse[]>();
+  private uses = new Map<number, ActiveUse>();
   private prediction: PendingPrediction | null = null;
   private decals: ActiveDecal[] = [];
 
@@ -87,7 +88,7 @@ export class SkillFxPlayer {
     const def = getSkillFx(skill.id);
     if (!def) return;
     const ctx = this.context(skill.id, skill.sectId, this.opts.selfId, targetId, 'windup', at, 0.1);
-    const handles = this.layers(def, 'windup', ctx);
+    const handles = this.layers(def, 'windup', ctx, this.opts.localRank?.(skill.id));
     const self = this.opts.viewOf(this.opts.selfId);
     if (self instanceof Avatar) self.model.pushExpression('focus', PREDICTION_TIMEOUT);
     this.prediction = { skill, targetId, pressedAt: at, useAt: null, rejectedAt: null, handles };
@@ -104,7 +105,7 @@ export class SkillFxPlayer {
     if (!sk || !def) return;
     this.stopCast(ev.s, 0.1);
     const ctx = this.context(ev.sk, sk.sectId, ev.s, null, 'windup', at, sk.castTime, { x: ev.x, z: ev.z });
-    const handles = this.layers(def, 'windup', ctx);
+    const handles = this.layers(def, 'windup', ctx, ev.rank);
     const rel = this.relation(ev.s, null);
     const voice = this.voice(def.phases.windup?.sound, rel, ev.s, at);
     const view = this.opts.viewOf(ev.s);
@@ -139,24 +140,22 @@ export class SkillFxPlayer {
     if (!cast && !predicted && timeline.windup) {
       const windupDur = timeline.windup[1] - timeline.windup[0];
       const ctx = this.context(def.id, sk?.sectId ?? null, ev.s, ev.d, 'windup', at, windupDur);
-      this.layers(def, 'windup', ctx);
+      this.layers(def, 'windup', ctx, ev.rank);
       this.voice(def.phases.windup?.sound, this.relation(ev.s, ev.d), ev.s, at);
     }
     // Cast decal đã tồn tại từ lúc bắt đầu vận công; skill tức thời mới tạo decal tại use.
     if (sk && !cast) this.createDecal(def, sk, ev.s, to ? { x: to.x, z: to.z } : { x: 0, z: 0 }, timeline.release[0], timeline.impact);
-    this.schedulePhase(def, 'release', ev.s, ev.d, timeline.release[0], timeline.release[1] - timeline.release[0], sk);
-    if (timeline.travel) this.schedulePhase(def, 'travel', ev.s, ev.d, timeline.travel[0], timeline.travel[1] - timeline.travel[0], sk);
+    this.schedulePhase(def, 'release', ev.s, ev.d, timeline.release[0], timeline.release[1] - timeline.release[0], ev.rank, sk);
+    if (timeline.travel) this.schedulePhase(def, 'travel', ev.s, ev.d, timeline.travel[0], timeline.travel[1] - timeline.travel[0], ev.rank, sk);
     // Impact được neo vào event `hit` thật; không schedule trước để tránh trùng variant.
-    if (def.phases.linger) this.schedulePhase(def, 'linger', ev.s, ev.d, timeline.impact, timeline.lingerEnd - timeline.impact, sk);
+    if (def.phases.linger) this.schedulePhase(def, 'linger', ev.s, ev.d, timeline.impact, timeline.lingerEnd - timeline.impact, ev.rank, sk);
 
-    const queue = this.uses.get(ev.s) ?? [];
-    queue.push({ skillId: ev.sk, targetId: ev.d, def, skill: sk, expiresAt: timeline.lingerEnd + 0.5 });
-    this.uses.set(ev.s, queue);
+    this.uses.set(ev.s, { rank: ev.rank ?? 1, skillId: ev.sk, def, skill: sk, expiresAt: timeline.lingerEnd + 0.5 });
     const view = this.opts.viewOf(ev.s);
     view?.playAttack();
     if (view instanceof Avatar) {
       view.model.clearExpression('focus');
-      if (sk?.slot === 5) view.model.pushExpression('shout', 0.45);
+      if (sk?.slot === 5 || sk?.ultimate) view.model.pushExpression('shout', 0.45);
       view.model.flashGlow();
     }
     return timeline;
@@ -178,14 +177,14 @@ export class SkillFxPlayer {
   /** Phát impact variant cùng thời điểm Game hiện damage text/HitFeedback. */
   onHit(ev: HitEvent, at = nowSec()): void {
     if (ev.p) return;
-    const queue = this.uses.get(ev.s) ?? [];
-    const use = queue.find((x) => x.targetId === null || x.targetId === ev.d) ?? queue[0];
+    // Server emits use before its immediate hits. A previous self buff must not steal them.
+    const use = this.uses.get(ev.s);
     const id = use?.skillId ?? (ev.s >= 1_000_000 ? 'mon_melee' : '');
     const def = use?.def ?? (id ? getSkillFx(id) : undefined);
     if (!def) return;
     const kind = impactKind(ev.h, !!ev.c);
-    const base = resolvePhase(def, 'impact', 1, null);
-    const rawLayers = def.impactVariants?.[kind] ?? base;
+    const rank = use?.rank ?? 1;
+    const rawLayers = phaseLayers(def, 'impact', rank, use?.skill?.daoId ?? null, kind);
     const layers = kind === 'crit'
       ? rawLayers.map((layer) => ({
           ...layer,
@@ -198,11 +197,8 @@ export class SkillFxPlayer {
       : rawLayers;
     const sk = use?.skill ?? getSkill(id);
     const ctx = this.context(id, sk?.sectId ?? null, ev.s, ev.d, 'impact', at, 0.25, undefined, kind);
-    this.buildLayers(layers, ctx, this.relation(ev.s, ev.d));
+    this.buildLayers(layers, ctx, this.relation(ev.s, ev.d), rank);
     // Game.showHit sở hữu âm hit/crit để floating text, HitFeedback và âm dùng cùng một mốc.
-    // Mỗi direct hit tạo một impact. Chỉ rút use khỏi FIFO khi đã qua cửa sổ hit ngắn;
-    // multi-hit cùng tick vẫn dùng definition hiện tại.
-    if (queue.length > 1 && use === queue[0]) queue.shift();
   }
 
   update(at = nowSec()): void {
@@ -215,11 +211,7 @@ export class SkillFxPlayer {
       if (state === 'confirmed') this.prediction = null;
       else if (state === 'cancel') this.cancelPrediction(at);
     }
-    for (const [source, uses] of this.uses) {
-      const alive = uses.filter((use) => use.expiresAt > at);
-      if (alive.length) this.uses.set(source, alive);
-      else this.uses.delete(source);
-    }
+    for (const [source, use] of this.uses) if (use.expiresAt <= at) this.uses.delete(source);
     for (let i = this.decals.length - 1; i >= 0; i--) {
       const d = this.decals[i];
       d.handle.update(at * 1000);
@@ -250,27 +242,27 @@ export class SkillFxPlayer {
     return getSkillFx(ev.sk);
   }
 
-  private schedulePhase(def: SkillFxDef, phase: FxPhase, sourceId: number, targetId: number | null, at: number, duration: number, sk?: SkillDef): void {
+  private schedulePhase(def: SkillFxDef, phase: FxPhase, sourceId: number, targetId: number | null, at: number, duration: number, rank = 1, sk?: SkillDef): void {
     if (!def.phases[phase]) return;
     this.jobs.push({
       at,
       phase,
       run: () => {
         const ctx = this.context(def.id, sk?.sectId ?? null, sourceId, targetId, phase, at, duration);
-        this.layers(def, phase, ctx);
+        this.layers(def, phase, ctx, rank);
         this.voice(def.phases[phase]?.sound, this.relation(sourceId, targetId), sourceId, at);
       },
     });
   }
 
-  private layers(def: SkillFxDef, phase: FxPhase, ctx: FxCtx): FxHandle[] {
-    return this.buildLayers(resolvePhase(def, phase, 1, null), ctx, this.relation(ctx.sourceId, ctx.targetId));
+  private layers(def: SkillFxDef, phase: FxPhase, ctx: FxCtx, rank = 1): FxHandle[] {
+    return this.buildLayers(phaseLayers(def, phase, rank, getSkill(def.id)?.daoId ?? null), ctx, this.relation(ctx.sourceId, ctx.targetId), rank);
   }
 
-  private buildLayers(layers: readonly FxLayer[], ctx: FxCtx, rel: FxRelation): FxHandle[] {
+  private buildLayers(layers: readonly FxLayer[], ctx: FxCtx, rel: FxRelation, rank: number): FxHandle[] {
     const setting = this.opts.othersFx();
     if (setting === 'minimal' && rel === 'other') layers = layers.filter((_, i) => i === 0);
-    const scale = this.scale(rel);
+    const scale = this.scale(rel, rank);
     const allocations = allocateFx(
       layers.map((layer, id) => ({
         id,
@@ -293,9 +285,9 @@ export class SkillFxPlayer {
     });
   }
 
-  private scale(rel: FxRelation) {
+  private scale(rel: FxRelation, rank = 1) {
     const alpha = fxAlpha(rel, this.opts.othersFx(), false);
-    return fxScale(levelTier(1), this.opts.quality(), alpha);
+    return fxScale(levelTier(rank), this.opts.quality(), alpha);
   }
 
   private context(
@@ -315,7 +307,8 @@ export class SkillFxPlayer {
     };
     const target = () => {
       const p = targetId === null ? undefined : this.opts.viewOf(targetId)?.root.position;
-      return p ? { x: p.x, y: p.y, z: p.z } : { x: fallback?.x ?? source().x, y: 0, z: fallback?.z ?? source().z };
+      if (p) return { x: p.x, y: p.y, z: p.z };
+      return fallback ? { ...fallback, y: this.opts.hf.heightAt(fallback.x, fallback.z) } : source();
     };
     const view = this.opts.viewOf(sourceId);
     const sk = getSkill(skillId);

@@ -1,8 +1,9 @@
+import { DAO_SKILLS } from './daoSkills';
 import { getSect } from './sects';
 import type { DamageType, EffectDef } from '../combat';
 
 /**
- * Kỹ năng theo môn phái: mỗi phái 1 đòn đánh thường (slot 0, tự lặp) + 5 kỹ năng cơ bản (slot 1–5).
+ * Kỹ năng theo môn phái: mỗi phái 1 đòn đánh thường (slot 0, tự lặp) + 5 kỹ năng cơ bản (slot 1–5) và 3 kỹ năng Đạo (slot 6–8).
  * Tên theo docs/design/01-mon-phai.md. Thêm kỹ năng = thêm dữ liệu, server xử lý theo khối hiệu ứng.
  *
  */
@@ -14,8 +15,10 @@ export interface SkillDef {
   id: string;
   sectId: string;
   name: string;
-  /** 0 = đánh thường, 1–5 = kỹ năng cơ bản. */
+  /** 0 = đánh thường, 1–5 = kỹ năng cơ bản, 6–8 = kỹ năng Đạo. */
   slot: number;
+  daoId?: string;
+  ultimate?: boolean;
   unlockLevel: number;
   /** Giây. Với đánh thường là chu kỳ đánh. */
   cooldown: number;
@@ -100,7 +103,7 @@ const HUYET_ANH: SkillDef[] = [
   S({ id: 'ha_phan_than', sectId: 'huyet_anh', name: 'Phân Thân', slot: 5, unlockLevel: 20, cooldown: 18, mpCost: 25, castTime: 0, range: 0, target: 'self', effects: [{ type: 'resource_cost', amount: 50 }, { type: 'summon', summonId: 'phan_than', durationSec: 12, maxAlive: 1 }], fx: 'buff', description: 'Tạo phân thân cận chiến thu hút quái.' }, P),
 ];
 
-export const SKILLS: readonly SkillDef[] = [...LANG_TIEU, ...HUYEN_NHAM, ...THIEN_CO, ...BICH_THUY, ...U_MINH, ...HUYET_ANH];
+export const SKILLS: readonly SkillDef[] = [...LANG_TIEU, ...HUYEN_NHAM, ...THIEN_CO, ...BICH_THUY, ...U_MINH, ...HUYET_ANH, ...DAO_SKILLS];
 
 const byId = new Map(SKILLS.map((s) => [s.id, s]));
 export function getSkill(id: string): SkillDef | undefined {
@@ -108,8 +111,8 @@ export function getSkill(id: string): SkillDef | undefined {
 }
 
 /** Kỹ năng của một phái, xếp theo slot (0 = đánh thường). */
-export function sectSkills(sectId: string): SkillDef[] {
-  return SKILLS.filter((s) => s.sectId === sectId).sort((a, b) => a.slot - b.slot);
+export function sectSkills(sectId: string, dao: string | null = null): SkillDef[] {
+  return SKILLS.filter((s) => s.sectId === sectId && (!s.daoId || s.daoId === dao)).sort((a, b) => a.slot - b.slot);
 }
 
 export function basicAttack(sectId: string): SkillDef {

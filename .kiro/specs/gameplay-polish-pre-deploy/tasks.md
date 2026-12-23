@@ -382,37 +382,37 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - File `tests/contentData.test.ts`: ≥8 Zone (≥2 mỗi cảnh giới), ≥14 quái mới, thủ lĩnh mỗi cảnh giới từ Trúc Cơ, ≥40 nhiệm vụ, chuỗi `requires` nối các Zone kế tiếp, trang bị bậc 4–6 đủ ô/phái, công thức mới tồn tại
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.8_
 
-- [ ] 13. Nhánh Đạo và nâng cấp kỹ năng
+- [x] 13. Nhánh Đạo và nâng cấp kỹ năng
   - [x] 13.1 Viết `shared/skillScaling.ts`
     - `maxSkillLevel`, `skillCoefMul`, `skillCooldownMul`, `skillUpgradeCost`, `skillResetCost`, `scaleEffect(effect, level)` chỉ nhân `damage/heal/shield/dot/hot`
     - _Requirements: 12.8, 12.9, 12.10, 12.11, 12.12, 12.16_
-  - [ ] 13.2 Khai báo 3 Dao_Path mỗi phái và kỹ năng Đạo
+  - [x] 13.2 Khai báo 3 Dao_Path mỗi phái và kỹ năng Đạo
     - `shared/data/sects.ts`: `daoPaths` cho 6 phái theo tên trong `docs/design/01-mon-phai.md`
     - `shared/data/skills.ts`: 54 kỹ năng Đạo ở ô 6, 7, 8 với `daoId`, `unlockLevel` 31/38/46 (ô 8 là tuyệt kỹ); kỹ năng dùng Sect_Resource khai báo theo cùng hiệu ứng ở mục 9
     - _Requirements: 1.9, 12.1, 12.2, 12.13_
-  - [ ] 13.3 Viết `server/skillSystem.ts`
+  - [x] 13.3 Viết `server/skillSystem.ts`
     - `chooseDao`, `upgrade`, `switchDao` (tiêu 1 Tẩy Tủy Đan), `resetPoints`, `effective`, `grantPointOnLevel`, `onSkillUnlocked` (đặt cấp 1 không tiêu điểm)
     - Từ chối kèm lý do theo 12.4, 12.9, 12.17; kiểm tra bất biến 12.19 sau mỗi thao tác
     - _Requirements: 12.3, 12.4, 12.6, 12.7, 12.8, 12.9, 12.15, 12.16, 12.17, 12.19_
-  - [ ] 13.4 Áp Skill_Level vào `useSkill` và mô tả kỹ năng
+  - [x] 13.4 Áp Skill_Level vào `useSkill` và mô tả kỹ năng
     - `server/combat.ts`: từ chối kỹ năng Đạo không thuộc Đạo đã chọn hoặc chưa đủ cấp; nhân hệ số bằng `scaleEffect`, hồi chiêu bằng `skillCooldownMul`; giữ nguyên khống chế, linh lực, Sect_Resource, giới hạn Deployable/Summon
     - `shared/skillText.ts`: mô tả nhận `skillLevel` và trả số liệu thực tế theo cấp
     - _Requirements: 12.5, 12.10, 12.11, 12.12, 12.13, 12.14_
-  - [ ] 13.5 Nối Skill_System vào `World`
+  - [x] 13.5 Nối Skill_System vào `World`
     - `server/world.ts`, `server/player.ts`: xử lý `dao`, `skillup`, `daoswitch`, `skillreset` (kiểm tra id, giới hạn tần suất input); `grantExp` gọi `grantPointOnLevel`; đổi Đạo/đặt lại xoá Deployable và Summon do kỹ năng Đạo cũ tạo, giữ hồi chiêu kỹ năng còn dùng; gửi `skillPoints`, `dao`, `skillLevels` trong `SelfCombat`
     - _Requirements: 12.6, 12.14, 12.18, 13.8_
-  - [ ] 13.6 Cửa sổ kỹ năng và thanh phím tắt 8 ô ở client
+  - [x] 13.6 Cửa sổ kỹ năng và thanh phím tắt 8 ô ở client
     - Tạo `client/src/ui/skillUi.ts`: 3 Dao_Path, kỹ năng đã mở/chưa mở kèm cấp mở, Skill_Level, điểm còn lại, chi phí nâng; nút chọn/đổi Đạo, nâng, đặt lại
     - `client/src/ui/hud.ts` mở rộng thanh phím tắt lên 8 ô kỹ năng; `client/src/input.ts` thêm phím cho ô 6–8
     - _Requirements: 12.20_
-  - [ ]* 13.7 Viết property test cho chọn Đạo
+  - [x]* 13.7 Viết property test cho chọn Đạo
     - **Property 90: Chọn Dao_Path thành công khi và chỉ khi đủ điều kiện**
     - **Validates: Requirements 12.3, 12.4**
     - File `tests/skillSystem.test.ts`
-  - [ ]* 13.8 Viết property test cho tổng Skill_Point theo cấp
+  - [x]* 13.8 Viết property test cho tổng Skill_Point theo cấp
     - **Property 91: Tổng Skill_Point nhận bằng số cấp đã lên**
     - **Validates: Requirements 12.6**
-  - [ ]* 13.9 Viết property test cho nâng Skill_Level
+  - [x]* 13.9 Viết property test cho nâng Skill_Level
     - **Property 92: Nâng Skill_Level trừ đúng chi phí và tôn trọng trần cấp**
     - **Validates: Requirements 12.8, 12.9**
   - [x]* 13.10 Viết property test cho hệ số theo Skill_Level
@@ -427,20 +427,20 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Property 95: Các giá trị không theo Skill_Level giữ nguyên**
     - **Validates: Requirements 12.12**
     - File `tests/skillScaling.test.ts`
-  - [ ]* 13.13 Viết property test cho đổi Đạo
+  - [x]* 13.13 Viết property test cho đổi Đạo
     - **Property 96: Đổi Đạo hoàn đúng điểm Đạo cũ và đặt kỹ năng Đạo mới về cấp 1**
     - **Validates: Requirements 12.15**
-  - [ ]* 13.14 Viết property test cho đặt lại Skill_Point
+  - [x]* 13.14 Viết property test cho đặt lại Skill_Point
     - **Property 97: Đặt lại Skill_Point đưa mọi kỹ năng về cấp 1 với chi phí đúng**
     - **Validates: Requirements 12.16**
-  - [ ]* 13.15 Viết property test cho bất biến Skill_Point
+  - [x]* 13.15 Viết property test cho bất biến Skill_Point
     - **Property 98: Bất biến Skill_Point đúng sau mọi thao tác**
     - **Validates: Requirements 12.19**
     - File `tests/skillInvariant.test.ts`
-  - [ ]* 13.16 Viết property test cho chặn kỹ năng Đạo và dọn dẹp
+  - [x]* 13.16 Viết property test cho chặn kỹ năng Đạo và dọn dẹp
     - **Property 99: Kỹ năng Đạo bị chặn đúng và đổi/đặt lại tuân điều kiện kèm dọn dẹp**
     - **Validates: Requirements 12.5, 12.17, 12.18**
-  - [ ]* 13.17 Viết unit test cho dữ liệu Đạo và mô tả kỹ năng
+  - [x]* 13.17 Viết unit test cho dữ liệu Đạo và mô tả kỹ năng
     - File `tests/daoData.test.ts`: mỗi phái 3 Đạo × 3 kỹ năng, ô 6/7/8 mở ở 31/38/46, ô 8 là tuyệt kỹ, tên khớp tài liệu thiết kế; mô tả khớp hệ số theo Skill_Level
     - _Requirements: 12.1, 12.2, 12.14_
 

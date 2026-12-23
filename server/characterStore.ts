@@ -11,6 +11,10 @@ import type { Logger } from './logger';
  */
 
 export interface CharacterRecord {
+  dao?: string | null;
+  skillLevels?: Record<string, number>;
+  skillPoints?: number;
+  skillResets?: number;
   sectRes?: number;
   sectResAt?: number;
   /** Id bền vững trong cơ sở dữ liệu (không đổi khi đổi tên, dùng cho bang hội...). */

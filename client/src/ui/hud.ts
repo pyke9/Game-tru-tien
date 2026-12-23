@@ -51,7 +51,7 @@ export class Hud {
         <input class="chat-input" maxlength="${CHAT_MAX_LENGTH}" placeholder="Enter để chat · /? xem lệnh" /></form></div>
       <div class="panel help">
         <b>WASD</b> đi · <b>Chuột</b> giữ xoay camera, click chọn mục tiêu · <b>Tab</b> chọn quái gần ·
-        <b>1–6</b> kỹ năng · <b>7/8</b> đan dược · <b>E</b> nói chuyện · <b>B</b> túi · <b>C</b> nhân vật · <b>L</b> nhiệm vụ · <b>G</b> bang hội · <b>Enter</b> chat ·
+        <b>1</b> đánh thường · <b>2–9</b> kỹ năng · <b>K</b> Đạo · <b>H/J</b> đan dược · <b>E</b> nói chuyện · <b>B</b> túi · <b>C</b> nhân vật · <b>L</b> nhiệm vụ · <b>G</b> bang hội · <b>Enter</b> chat ·
         <b>Esc</b> đóng/bỏ chọn · <b>Space</b> nhảy/bay · <b>F</b> ngự kiếm · <b>O</b> hệ thống · <b>F3</b> debug · <b>F4</b> đồ họa
       </div>
       <div class="coords"></div>`;

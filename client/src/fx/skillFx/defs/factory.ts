@@ -1,6 +1,15 @@
 import { getSkill, type SkillDef } from '../../../../../shared/data/skills';
 import type { FxLayer, FxPhase, SkillFxDef } from '../types';
 
+const PATH_COLORS: Record<string, number> = {
+  pha_quan: 0x81cfff, kiem_tran: 0x778bff, kiem_tam: 0xb5fff2,
+  bat_dong: 0xffd873, phuc_ma: 0xff903d, tu_bi: 0xffedbe,
+  bat_quai: 0x9672ff, ngu_hanh: 0xe391ff, thien_dien: 0x72dfff,
+  hoi_xuan: 0x6dffd1, co_vu: 0x7ccfff, loan_am: 0xf29aff,
+  van_doc: 0xa6ef50, bach_quy: 0x74ffd9, huyet_te: 0xd64278,
+  am_sat: 0xff344f, lien_hoan: 0xff8652, doc_nhan: 0xae5cff,
+};
+
 const layer = (builder: string, particles: number, params?: FxLayer['params']): FxLayer => ({
   builder,
   particles,
@@ -77,6 +86,7 @@ export function skillFxDef(id: string, override: Partial<SkillFxDef> = {}): Skil
       dur: phase === 'windup' ? (sk.castTime > 0 ? sk.castTime : 0.1) : phase === 'release' ? 0.1 : phase === 'linger' ? 0.65 : undefined,
       layers: cloneLayers(layers).map((layer) => ({
         ...layer,
+        color: sk.daoId ? PATH_COLORS[sk.daoId] : layer.color,
         params: { ...layer.params, variant: id },
       })),
       sound: `${sk.sectId}:${phase}`,
@@ -98,7 +108,7 @@ export function skillFxDef(id: string, override: Partial<SkillFxDef> = {}): Skil
       immune: [layer('immuneRing', 12)],
       heal: [layer('healBloom', 28)],
     },
-    tier10: [layer('tierCrown', 12, { size: 1 })],
+    tier10: [{ ...layer('tierCrown', 12, { size: 1 }), color: sk.daoId ? PATH_COLORS[sk.daoId] : 'sect' }],
     decal,
     ...override,
   };

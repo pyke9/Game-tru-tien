@@ -31,7 +31,7 @@ export class Summon implements Unit {
   private position: Vec3 = { x: 0, y: 0, z: 0 };
 
   constructor(readonly id: number, readonly owner: PlayerSession, readonly def: SummonDef,
-    readonly expireAt: number, private hf: Heightfield) {
+    readonly expireAt: number, private hf: Heightfield, readonly skillId?: string) {
     this.ownerId = owner.id;
     this.name = def.name + ' của ' + owner.name;
     this.level = owner.level;
@@ -82,11 +82,11 @@ export class SummonManager {
 
   constructor(private hf: Heightfield, private combat: CombatSystem) {}
 
-  spawn(owner: PlayerSession, def: SummonDef, durationSec: number, maxAlive: number, tick: number): Summon | null {
+  spawn(owner: PlayerSession, def: SummonDef, durationSec: number, maxAlive: number, tick: number, skillId?: string): Summon | null {
     if (!owner.alive || maxAlive < 1 || durationSec <= 0) return null;
     const active = [...this.units.values()].filter(s => s.ownerId === owner.id);
     while (active.length >= maxAlive) this.remove(active.shift()!);
-    const s = new Summon(this.nextId++, owner, def, tick + secToTicks(durationSec), this.hf);
+    const s = new Summon(this.nextId++, owner, def, tick + secToTicks(durationSec), this.hf, skillId);
     this.units.set(s.id, s);
     return s;
   }

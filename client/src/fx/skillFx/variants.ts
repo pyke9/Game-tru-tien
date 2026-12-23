@@ -32,19 +32,25 @@ function scaledLayer(layer: FxLayer, tier: LevelTier): FxLayer {
   };
 }
 
-export function resolvePhase(
+export function phaseLayers(
   def: SkillFxDef,
   phase: FxPhase,
   level: number,
   dao: string | null,
+  impact?: ImpactKind,
 ): readonly FxLayer[] {
   const tier = levelTier(level);
   const daoDef = dao === null ? undefined : def.dao?.[dao];
-  const layers = daoDef?.swap?.[phase] ?? def.phases[phase]?.layers ?? [];
-  const withTier10 = tier === 3 && def.tier10 ? [...layers, ...def.tier10] : layers;
+  const layers = (impact && def.impactVariants?.[impact]) ?? daoDef?.swap?.[phase] ?? def.phases[phase]?.layers ?? [];
+  const withTier10 = tier === 3 && phase === 'release' && def.tier10 ? [...layers, ...def.tier10] : layers;
 
   return withTier10.map((layer) => {
     const resolved = layer.color === 'dao' && daoDef ? { ...layer, color: daoDef.color } : layer;
-    return scaledLayer(resolved, tier);
+    return resolved;
   });
+}
+
+/** Preview with tier scaling baked in. Runtime applies it once through fxScale. */
+export function resolvePhase(def: SkillFxDef, phase: FxPhase, level: number, dao: string | null): readonly FxLayer[] {
+  return phaseLayers(def, phase, level, dao).map(layer => scaledLayer(layer, levelTier(level)));
 }

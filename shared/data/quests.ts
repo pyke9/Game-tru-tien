@@ -129,7 +129,7 @@ export const QUESTS: readonly QuestDef[] = [
     rewards: { exp: 60, gold: 0, items: [{ id: 'pot_hp_1', n: 5 }, { id: 'pot_mp_1', n: 5 }] },
     offer: 'Binh khí có rồi, còn thiếu thuốc. Ra ngoài kia mà không mang đan dược thì khổ. Bà Tô ở ngay cạnh đây.',
     progress: 'Dược điếm của Bà Tô ở phía đông nam quảng trường.',
-    complete: 'Lại một đứa nhỏ lên núi. Cầm mấy viên đan này, bị thương thì nhấn phím 7, cạn linh lực thì phím 8.',
+    complete: 'Lại một đứa nhỏ lên núi. Cầm mấy viên đan này, bị thương thì nhấn phím H, cạn linh lực thì phím J.',
     hint: 'Gặp Bà Tô ở dược điếm.',
   },
   {

@@ -1,12 +1,12 @@
 import fc from 'fast-check';
 import { vi } from 'vitest';
-import { Scene } from 'three';
+import { Scene, Vector3 } from 'three';
 import { getHeightfield } from '../shared/terrain';
 import { impactKind, levelTier } from '../client/src/fx/skillFx/variants';
 import { fxScale } from '../client/src/fx/fxBudget';
 import { predictable } from '../client/src/fx/skillFx/prediction';
 import { describe, expect, it } from 'vitest';
-import { SKILLS } from '../shared/data/skills';
+import { SKILLS, getSkill } from '../shared/data/skills';
 import { MAX_VOICES, pickVoiceToSteal, skillVolume } from '../client/src/audio/voices';
 import { FX_BUDGET, allocateFx, fxAlpha } from '../client/src/fx/fxBudget';
 import { decalColor, decalFill, decalVertices } from '../client/src/fx/groundDecal';
@@ -19,7 +19,7 @@ vi.mock('../client/src/audio/audio', () => ({ audio: { cue: vi.fn() } }));
 
 describe('phased skill FX', () => {
   it('khai báo đủ kỹ năng hiện có và chiêu quái', () => {
-    expect(SKILLS).toHaveLength(36);
+    expect(SKILLS).toHaveLength(90);
     expect(SKILLS.filter((skill) => !SKILL_FX.has(skill.id))).toEqual([]);
     for (const id of ['mon_melee', 'mon_ranged', 'mon_special', 'mon:hac_phong_vuong:special']) {
       expect(SKILL_FX.has(id)).toBe(true);
@@ -196,4 +196,39 @@ it('interrupt fades windup handles and stops the voice once', async () => {
     expect(stop).toHaveBeenCalledWith(0.2);
     expect(stopVoice).toHaveBeenCalledTimes(1);
   } finally { spy.mockRestore(); }
+});
+
+describe('Dao skill effects', () => {
+  it('gives each path a distinct release color and a single rank 10 accent', async () => {
+    const { phaseLayers } = await import('../client/src/fx/skillFx/variants');
+    const palettes = new Map<string, number>();
+    for (const skill of SKILLS.filter(s => s.daoId)) {
+      const def = SKILL_FX.get(skill.id)!;
+      const release = phaseLayers(def, 'release', 10, skill.daoId!);
+      expect(release.filter(l => l.builder === 'tierCrown')).toHaveLength(1);
+      expect(phaseLayers(def, 'release', 9, skill.daoId!).some(l => l.builder === 'tierCrown')).toBe(false);
+      expect(typeof release[0].color).toBe('number');
+      palettes.set(skill.daoId!, Number(release[0].color));
+    }
+    expect(new Set(palettes.values()).size).toBe(18);
+  });
+
+  it.each([
+    ['kiem_tran_6', 'swordRing', true],
+    ['bat_dong_7', 'bell', true],
+    ['thien_dien_7', 'shield', true],
+    ['hoi_xuan_7', 'healLotus', false],
+    ['van_doc_7', 'soulCircle', true],
+    ['lien_hoan_8', 'xSlash', true],
+  ] as const)('anchors %s at its gameplay center', async (id, method, targetsOther) => {
+    const { FxManager } = await import('../client/src/fx/effects');
+    const calls = { [method]: vi.fn(), runeCircle: vi.fn() };
+    const source = () => new Vector3(1, 23, 5);
+    const target = () => new Vector3(6, 28, 7);
+    const sk = getSkill(id)!;
+    FxManager.prototype.playSkill.call(calls as unknown as InstanceType<typeof FxManager>,
+      id, sk.sectId, sk.fx, 0xffffff, source, targetsOther ? target : null, 0, sk.radius);
+    expect(calls[method].mock.calls[0][0]()).toEqual(targetsOther ? target() : source());
+    if (id === 'hoi_xuan_7') expect(calls[method].mock.calls[0][1]).toBe(sk.radius);
+  });
 });

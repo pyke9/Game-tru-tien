@@ -1,3 +1,4 @@
+import type { SkillDef } from './data/skills';
 import type { EffectDef } from './combat';
 
 export const SKILL_LEVEL_MAX = 10;
@@ -36,4 +37,10 @@ export function scaleEffect(effect: EffectDef, level: number): EffectDef {
     default:
       return effect;
   }
+}
+
+export function scaledSkill(sk: SkillDef, level: number): SkillDef {
+  if (level <= 1 || sk.slot === 0) return sk;
+  return { ...sk, cooldown: Number((sk.cooldown * skillCooldownMul(level)).toFixed(4)),
+    effects: sk.effects.map(e => scaleEffect(e, level)) };
 }
