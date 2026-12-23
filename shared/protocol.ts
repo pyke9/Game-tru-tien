@@ -1,6 +1,6 @@
 import type { GuildRank, GuildView } from './guild';
 import type { BuffStat, StatusType } from './combat';
-import type { EquipSlot } from './data/items';
+import type { EquipSlot, Rarity } from './data/items';
 import type { QuestLog } from './data/quests';
 import type { GearVis } from './data/visuals';
 import type { Bag, EnhanceMap, Equipment } from './inventory';
@@ -42,7 +42,17 @@ export interface CharacterInfo {
 }
 
 // ---------- Client → Server ----------
+export type GroundDropTuple = [id: number, x: number, z: number, item: string | 0, n: number, rarity: Rarity];
+export interface BossView {
+  id: string; name: string; hp: number; maxHp: number; endsAt: number;
+  top: [id: number, contribution: number][]; myRank: number | null;
+}
+export interface BossScheduleView {
+  id: string; name: string; zone: string; level: number; nextMs: number; times: string[]; x: number; z: number;
+}
+
 export type ClientMessage =
+  | { t: 'pickup'; id: number }
   // --- Trước khi vào game (sảnh): đăng nhập / đăng ký, chọn nhân vật ---
   | { t: 'auth'; v: number; mode: 'login' | 'register'; user: string; pass: string }
   | { t: 'auth'; v: number; mode: 'token'; token: string }
@@ -189,6 +199,7 @@ export type CombatEvent =
 
 // ---------- Server → Client ----------
 export type ServerMessage =
+  | { t: 'bossSchedule'; serverMs: number; tz: string; entries: BossScheduleView[] }
   | { t: 'skillbook'; texts: Record<string, string> }
   | {
       t: 'auth_ok';
@@ -225,6 +236,8 @@ export type ServerMessage =
   | { t: 'error'; code: string; message: string }
   | {
       t: 'snap';
+      boss?: BossView;
+      gd?: GroundDropTuple[];
       dp?: DeployableTuple[];
       tick: number;
       ack: number;

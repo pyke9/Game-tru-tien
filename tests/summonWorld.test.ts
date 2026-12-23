@@ -126,7 +126,8 @@ describe('Summon và World', () => {
     const initial = structuredClone(owner.record);
     fc.assert(
       fc.property(
-        fc.constantFrom(...MONSTERS),
+        // Scheduled bosses pay contributors separately (bossReward.test.ts).
+        fc.constantFrom(...MONSTERS.filter(m => !m.worldBoss)),
         fc.integer({ min: 1, max: 12 }),
         fc.integer({ min: 1, max: 40 }),
         fc.integer({ min: 0, max: 999 }),

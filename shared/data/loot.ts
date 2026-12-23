@@ -119,3 +119,24 @@ for (const g of HUNTING_GROUNDS) {
     ],
   };
 }
+
+/** Raw probabilities. Only dropChance/goldRange apply the global bonuses. */
+export function bossLoot(level: number, tier: number): [LootTable, LootTable, LootTable] {
+  const table = (mult: number, chance: number): LootTable => ({
+    gold: [level * mult, level * (mult + 4)],
+    drops: [
+      { item: 'mat_tier_' + Math.max(4, tier), chance: 1, min: 2, max: 4 },
+      { item: 'mat_luyen_thach', chance: 0.4, min: 1, max: 3 },
+      { weaponTier: tier, chance },
+      { item: 'ring_' + tier, chance: chance / 2 },
+      { item: 'tay_tuy_dan', chance: chance / 3 },
+    ],
+  });
+  return [table(30, 0.25), table(20, 0.15), table(10, 0.08)];
+}
+
+export const BOSS_LOOT: Record<string, ReturnType<typeof bossLoot>> = {
+  bach_nha: bossLoot(15, 3), liet_diem: bossLoot(30, 4),
+  ngan_ha: bossLoot(45, 5), tran_thien: bossLoot(60, 6),
+};
+for (const [id, tiers] of Object.entries(BOSS_LOOT)) LOOT[id] = tiers[2];

@@ -1,3 +1,7 @@
+import { ServerClock } from './serverClock';
+import { BossSystem } from './boss';
+import { LootSystem } from './loot';
+import type { ServerStateStore } from './serverState';
 import { SkillSystem } from './skillSystem';
 import { Summon, SummonManager } from './summons';
 import { getSkill, sectSkills } from '../shared/data/skills';
@@ -51,6 +55,7 @@ const EVENT_RADIUS = 120;
 const RESPAWN_DELAY_TICKS = secToTicks(5);
 
 export interface WorldOptions {
+  serverState: ServerStateStore;
   dev: boolean;
   /** Sinh quái theo vùng khi khởi động (kiểm thử có thể tắt). */
   spawnMonsters?: boolean;
@@ -73,6 +78,11 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   readonly dev: boolean;
   readonly combat: CombatSystem;
   readonly monsters: MonsterManager;
+  readonly bosses: BossSystem;
+  readonly loot: LootSystem;
+  readonly clock: ServerClock;
+  private stateStore: ServerStateStore;
+  private scheduleEnabled: boolean;
   readonly summons: SummonManager;
   readonly items: ItemSystem;
   readonly quests: QuestSystem;
@@ -113,7 +123,32 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.chat = new ChatSystem(this, this.party, log.child('chat'), (p) => this.guilds.membersOf(p));
     this.trade = new TradeSystem(this, log.child('trade'));
     this.environment = new EnvironmentSystem(this, opts.environment);
-    if (opts.spawnMonsters ?? true) this.monsters.spawnZones(SPAWN_ZONES);
+    const now = Date.now();
+    this.stateStore = opts.serverState;
+    this.scheduleEnabled = opts.spawnMonsters ?? true;
+    this.loot = new LootSystem(this.items, rng);
+    this.bosses = new BossSystem(this, opts.serverState, log.child('boss'), opts.environment.tz);
+    this.clock = new ServerClock({
+      onBossCue: (def, seconds) => this.bosses.onBossCue(def, seconds),
+      onBossSpawn: (def, at) => {
+        this.bosses.onBossSpawn(def, at, Date.now());
+        this.broadcast(this.scheduleMessage());
+      },
+      onDailyReset: () => {
+        for (const p of this.sessions.values()) {
+          delete p.record.bossRewards;
+          this.persist(p);
+        }
+      },
+    }, opts.environment.tz, now);
+    if (this.scheduleEnabled) {
+      this.monsters.spawnZones(SPAWN_ZONES);
+      this.bosses.restoreAfterRestart(now);
+    }
+  }
+
+  private scheduleMessage(): ServerMessage {
+    return { t: 'bossSchedule', serverMs: Date.now(), tz: this.clock.tz, entries: this.clock.schedule() };
   }
 
   // ======================= Truy vấn cho chiến đấu / AI =======================
@@ -184,6 +219,13 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     if (victim.kind === 'player') {
       this.combat.deployables.removeAllOf(victim.id);
       this.summons.removeAllOf(victim.id);
+    }
+    if (victim instanceof Monster && victim.def.worldBoss) {
+      this.stateStore.transaction(() => {
+        this.bosses.onBossKilled(victim, Date.now());
+        this.store.flush();
+      });
+      return;
     }
     if (victim instanceof Monster) {
       // Mọi người chơi có tham gia đánh (trong bảng thù hận, ở gần) đều nhận kinh nghiệm.
@@ -347,6 +389,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       roster,
       env: this.environment.snapshot(Date.now()),
     });
+    send(ws, this.scheduleMessage());
     this.items.sendInv(session);
     this.quests.sendLog(session);
     this.broadcast({ t: 'pjoin', player: session.info() }, session.id);
@@ -394,6 +437,12 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         s.inputs.push(inp);
         // Client gửi dồn quá nhiều thì bỏ bớt input cũ.
         if (s.inputs.length > 30) s.inputs.splice(0, s.inputs.length - 30);
+        return;
+      }
+      case 'pickup': {
+        if (typeof msg.id !== 'number' || !Number.isSafeInteger(msg.id)) return;
+        const error = this.loot.tryPickup(s, msg.id, this.tick);
+        if (error) this.notice(s, error);
         return;
       }
       case 'dao':
@@ -588,6 +637,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         const lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(Number(args[1] ?? 1)) || 1));
         const fx = Math.sin(s.state.yaw) * 5;
         const fz = Math.cos(s.state.yaw) * 5;
+        if (def.worldBoss) return reply('Boss thế giới chỉ xuất hiện theo lịch.');
         const m = this.monsters.spawnAt(def.id, lv, s.state.x + fx, s.state.z + fz);
         return reply(`Đã sinh ${def.name} cấp ${lv} (id ${m!.id}).`);
       }
@@ -699,6 +749,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.tick++;
     const now = Date.now();
     for (const s of this.sessions.values()) this.stepPlayerMovement(s, now);
+    this.bosses.update(now);
+    if (this.scheduleEnabled) this.clock.tick(now);
+    this.loot.update(this.tick);
     this.summons.expire(this.tick);
     this.combat.update(this.allUnits(), this.sessions.values());
     this.summons.update(this.tick, id => this.getUnit(id));
@@ -781,7 +834,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         : undefined;
       for (const summon of this.summons.near(s.state, AOI_RADIUS)) ms.push(summon.tuple(s));
       const dp = this.combat.deployables.snapshot(s.state, AOI_RADIUS, this.tick);
-      send(s.ws, { t: 'snap', dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
+      send(s.ws, { t: 'snap', boss: this.bosses.snapshot(s), gd: this.loot.near(s), dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
     }
   }
 

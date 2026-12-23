@@ -111,6 +111,8 @@ const MIGRATIONS: string[] = [
   CREATE INDEX guild_wars_a ON guild_wars(guild_a);
   CREATE INDEX guild_wars_b ON guild_wars(guild_b);
   `,
+  // 4. Persistent world event outcomes, keyed by schedule and spawn instant.
+  `CREATE TABLE server_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
 
 /** Mở (hoặc tạo) cơ sở dữ liệu `game.db` trong thư mục dữ liệu và chạy các bước nâng cấp còn thiếu. */

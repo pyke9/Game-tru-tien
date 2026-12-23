@@ -38,6 +38,7 @@ export interface MonsterDef {
   /** Kinh nghiệm ở cấp 1; nhân theo cấp. */
   expBase: number;
   boss?: boolean;
+  worldBoss?: boolean;
   special?: MonsterSpecial;
 }
 
@@ -100,7 +101,21 @@ export const HUNTING_GROUNDS: readonly HuntingGround[] = [
   ground('vo_cuc', 'Đài Vô Cực', -397, -55, 58, 60, 'vo_cuc_vuong', 'Vô Cực Thạch Vương', 'golem', 0x544184, 'Tâm Vô Cực', 'Thiên Băng'),
 ];
 
-export const MONSTERS: readonly MonsterDef[] = [...STARTER_MONSTERS, ...HUNTING_GROUNDS.map(g => g.monster)];
+function worldBoss(id: string, name: string, shape: MonsterShape, color: number, attack: string): MonsterDef {
+  return {
+    ...STARTER_MONSTERS.find(m => m.shape === shape)!, id, name, color, boss: true, worldBoss: true,
+    aggressive: true, aggroRange: 14, leashRange: 40, scale: 2.8, hpMul: 35, atkMul: 1.55, defMul: 1.4, expBase: 0,
+    special: { name: attack, cooldown: 12, radius: 10, coef: 1.6, windup: 1.5 },
+  };
+}
+
+export const MONSTERS: readonly MonsterDef[] = [
+  ...STARTER_MONSTERS, ...HUNTING_GROUNDS.map(g => g.monster),
+  worldBoss('bach_nha', 'Bạch Nha Lang Hoàng', 'wolf', 0xe6f6ff, 'Băng Phong'),
+  worldBoss('liet_diem', 'Liệt Diệm Thú', 'boar', 0xe37225, 'Hỏa Chấn'),
+  worldBoss('ngan_ha', 'Ngân Hà Tinh Chủ', 'spirit', 0x8976ed, 'Tinh Lạc'),
+  worldBoss('tran_thien', 'Trấn Thiên Cự Linh', 'golem', 0xc89349, 'Liệt Địa'),
+];
 
 const byId = new Map(MONSTERS.map((m) => [m.id, m]));
 export function getMonster(id: string): MonsterDef | undefined {

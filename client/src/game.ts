@@ -1,3 +1,4 @@
+import { BossUi } from './ui/bossUi';
 import { SkillWindow } from './ui/skillUi';
 import { scaledSkill } from '../../shared/skillScaling';
 import { skillText } from '../../shared/skillText';
@@ -144,6 +145,7 @@ export class Game {
   private self: CharacterInfo;
   private selfAvatar: Avatar;
   private skills: SkillDef[];
+  private bossUi: BossUi;
   private skillWin: SkillWindow;
   private skillTexts: Record<string, string>;
   private skillKey = '';
@@ -313,6 +315,8 @@ export class Game {
       tradeToggle: (slot) => this.tradeWin.toggleSlot(slot),
       forgeSelect: (src) => this.forgeWin.select(src),
     };
+    this.bossUi = new BossUi(uiRoot, id => this.roster.get(id)?.name ?? '#' + id,
+      id => this.conn.send({ t: 'pickup', id }));
     this.skillWin = new SkillWindow(uiRoot, this.ui, actions);
     this.bagWin = new BagWindow(uiRoot, this.ui, actions);
     this.charWin = new CharacterWindow(uiRoot, this.ui, actions, () => this.self.name);
@@ -463,6 +467,8 @@ export class Game {
 
   private bindNetwork(): void {
     this.listen('skillbook', m => { this.skillTexts = m.texts; this.skillKey = ''; });
+    if (this.conn.schedule) this.bossUi.setSchedule(this.conn.schedule);
+    this.listen('bossSchedule', m => this.bossUi.setSchedule(m));
     this.listen('snap', (m) => this.onSnap(m));
     this.listen('welcome', (m) => this.onWelcome(m));
     this.listen('weather', (m) => this.onWeather(m));
@@ -673,6 +679,7 @@ export class Game {
     this.serverTickAt = performance.now();
     this.me = m.me;
     this.ui.me = m.me;
+    this.bossUi.update(m.boss, m.gd, m.you);
     const skillKey = JSON.stringify([m.me.dao, m.me.skillLevels, m.me.skillResets]);
     if (this.skillKey !== skillKey) {
       this.skillKey = skillKey;
@@ -1190,7 +1197,7 @@ export class Game {
 
   /** Esc: đóng cửa sổ trên cùng trước, hết cửa sổ mới bỏ mục tiêu. */
   private closeTopWindow(): boolean {
-    const open = [this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
+    const open = [this.bossUi, this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
     if (open.length === 0) return false;
     open.sort((a, b) => b.zIndex - a.zIndex)[0].close();
     hideTooltip();
@@ -1228,6 +1235,7 @@ export class Game {
       this.setTarget(null);
     });
     this.input.bindSkillSlots(i => this.useSlot(i));
+    this.input.onPress('KeyN', () => this.bossUi.toggle());
     this.input.onPress('KeyK', () => this.skillWin.toggle());
     this.input.onPress('KeyH', () => this.usePotion('hp'));
     this.input.onPress('KeyJ', () => this.usePotion('mp'));

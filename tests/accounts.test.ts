@@ -247,8 +247,8 @@ describe('cơ sở dữ liệu', () => {
     raw.close();
     const db = openDb(dir, quiet);
     // Nâng cấp hết các bước còn thiếu (v1 → mới nhất); bản sao lưu mang số phiên bản đích.
-    expect(db.pragma('user_version', { simple: true })).toBe(3);
-    expect(fs.readdirSync(dir).some((f) => f.startsWith('game.db.before-v3-'))).toBe(true);
+    expect(db.pragma('user_version', { simple: true })).toBe(4);
+    expect(fs.readdirSync(dir).some((f) => f.startsWith('game.db.before-v4-'))).toBe(true);
     // Bước 3: bảng bang chiến có sẵn
     expect(db.prepare('SELECT COUNT(*) AS n FROM guild_wars').get()).toEqual({ n: 0 });
     expect(db.prepare('SELECT c.name, m.rank, g.name AS g FROM characters c JOIN guild_members m ON m.char_id = c.id JOIN guilds g ON g.id = m.guild_id').get()).toEqual({ name: 'Cũ', rank: 'leader', g: 'Bang Cũ' });

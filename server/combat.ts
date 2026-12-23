@@ -1,3 +1,4 @@
+import type { BossSystem } from './boss';
 import { DEBUFF_TYPES } from '../shared/combat';
 import type { SkillSystem } from './skillSystem';
 import { getSummon } from '../shared/data/summons';
@@ -37,6 +38,7 @@ export interface CombatWorld {
   readonly skills?: SkillSystem;
   readonly summons: SummonManager;
   readonly tick: number;
+  readonly bosses?: Pick<BossSystem, 'damage' | 'heal'>;
   getUnit(id: number): Unit | undefined;
   unitsNear(p: Vec3, radius: number): Iterable<Unit>;
   onKill(killer: Unit | null, victim: Unit): void;
@@ -441,6 +443,7 @@ export class CombatSystem {
     }
     const dealt = Math.min(amount, dst.hp);
     dst.hp -= amount;
+    this.world.bosses?.damage(src, dst, dealt);
     this.emit(
       { k: 'hit', s: sid, d: dst.id, a: amount, h: 'dmg', ...(roll.crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) },
       dst.pos(),
@@ -457,6 +460,7 @@ export class CombatSystem {
     if (!dst.alive) return;
     const real = Math.min(amount, dst.maxHp - dst.hp);
     dst.hp += real;
+    this.world.bosses?.heal(src, dst, real);
     this.emit({ k: 'hit', s: src.id, d: dst.id, a: amount, h: 'heal', ...(crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) }, dst.pos());
     // Hồi máu cho người đang đánh quái thì quái cũng ghét người hồi máu.
     if (dst.lastCombatTick > this.tick - OUT_OF_COMBAT_TICKS && src.kind === 'player') {

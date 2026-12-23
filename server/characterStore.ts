@@ -11,6 +11,7 @@ import type { Logger } from './logger';
  */
 
 export interface CharacterRecord {
+  bossRewards?: { date: string; count: number };
   dao?: string | null;
   skillLevels?: Record<string, number>;
   skillPoints?: number;

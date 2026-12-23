@@ -645,3 +645,17 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .skill-bar { max-width: 97vw; }
 .skill-bar .slot { min-width: 0; }
 @media (max-width: 720px) { .skill-bar { gap: 2px; flex-wrap: wrap; width: 94vw; justify-content: center; } }
+
+.boss-window { top: 12vh; left: max(3vw, calc(50% - 185px)); width: min(370px, 94vw); }
+.boss-window section { border-top: 1px solid #685535; padding: 10px 0; line-height: 1.7; }
+.boss-window strong, .boss-banner strong { font-family: var(--font); color: var(--gold); font-size: 16px; }
+.boss-window section span, .boss-banner li span { float: right; color: #ffdf96; font-variant-numeric: tabular-nums; }
+.boss-banner, .boss-drops { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 14px; text-align: center; }
+#ui .boss-banner, #ui .boss-banner * { pointer-events: none; }
+.boss-banner { top: 105px; width: min(440px, 80vw); font-size: 13px; }
+.boss-banner progress { display: block; width: 100%; height: 20px; accent-color: #cc4841; }
+.boss-banner ol { position: absolute; top: 100%; right: 0; background: #150e09c9; padding: 8px 12px; width: 205px; text-align: left; list-style: none; line-height: 1.5; margin-top: 4px; }
+.boss-drops { bottom: 130px; max-height: 30vh; overflow-y: auto; }
+.boss-drops button { display: block; width: 100%; padding: 6px; background: #251c14; border: 1px solid #715d41; cursor: pointer; }
+.boss-drops button:disabled { cursor: default; opacity: 0.8; }
+.boss-drops[hidden], .boss-banner[hidden] { display: none; }

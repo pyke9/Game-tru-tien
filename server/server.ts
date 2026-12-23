@@ -1,3 +1,4 @@
+import { ServerStateStore } from './serverState';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { MAX_MESSAGE_BYTES, SIM_DT, TERRAIN_SEED } from '../shared/constants';
@@ -52,6 +53,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const world = new World(store, hf, log, {
     dev: opts.dev,
     spawnMonsters: opts.spawnMonsters,
+    serverState: new ServerStateStore(db),
     guilds,
     accounts,
     adminAll: opts.adminAll,

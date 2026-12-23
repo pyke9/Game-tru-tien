@@ -12,6 +12,7 @@ export class Connection {
   private closeHandlers = new Set<(reason: string) => void>();
   bytesIn = 0;
   bytesOut = 0;
+  schedule?: Extract<ServerMessage, {t: 'bossSchedule'}>;
   private clockOffsets: number[] = [];
 
   constructor(readonly url: string) {}
@@ -42,6 +43,7 @@ export class Connection {
           log.warn('Tin nhắn hỏng từ server');
           return;
         }
+        if (msg.t === 'bossSchedule') this.schedule = msg;
         if (msg.t === 'pong') this.recordClockSample(msg.c, msg.ms, Date.now());
         const set = this.handlers.get(msg.t);
         if (set) for (const h of set) h(msg);

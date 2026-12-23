@@ -180,6 +180,25 @@ export class MonsterManager {
   }
 
   /** Lệnh dev: sinh một con quái tạm cạnh vị trí cho trước. */
+  removeTemporary(m: Monster): void {
+    if (!this.temporary.delete(m.id)) return;
+    this.onKilled(m);
+    m.alive = false;
+    this.monsters.delete(m.id);
+  }
+
+  returnWorldBoss(m: Monster): void {
+    if (m.pendingSpecial) this.combat.cancelMonsterSpecial(m);
+    m.x = m.home.x;
+    m.z = m.home.z;
+    m.y = groundHeight(this.hf, m.x, m.z);
+    m.state = 'idle';
+    m.threat.clear();
+    m.unreachableSince = -1;
+    m.wander = null;
+    m.moving = false;
+  }
+
   spawnAt(defId: string, level: number, x: number, z: number): Monster | null {
     const def = getMonster(defId);
     if (!def) return null;
@@ -342,6 +361,7 @@ export class MonsterManager {
   }
 
   private startReturn(m: Monster): void {
+    if (m.def.worldBoss) return this.returnWorldBoss(m);
     m.state = 'return';
     m.threat.clear();
     m.unreachableSince = -1;

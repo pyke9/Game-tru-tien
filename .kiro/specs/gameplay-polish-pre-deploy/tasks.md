@@ -19,7 +19,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - Tăng `PROTOCOL_VERSION` một lần duy nhất lên 6 cho cả Yêu cầu 1–13
     - Ghi chú: `PROTOCOL_VERSION` đã là 7 do spec visual-character-npc-overhaul chạy trước (bỏ qua 6); không hạ xuống 6, không tăng thêm, chỉ thêm trường/tin mới dưới phiên bản 7
     - _Requirements: 2.11, 4.10, 4.12, 7.11, 9.20, 9.21, 10.14, 11.10, 12.20, 13.8_
-  - [ ] 1.3 Thêm Schema_Migration #4 và `ServerStateStore`
+  - [x] 1.3 Thêm Schema_Migration #4 và `ServerStateStore`
     - Thêm phần tử thứ 4 vào `MIGRATIONS` trong `server/db.ts`: tạo bảng `server_state(key TEXT PRIMARY KEY, value TEXT NOT NULL)`; chỉ thêm bước mới, không sửa bước cũ (cơ chế sao lưu `game.db.before-v4-...` chạy tự động)
     - Tạo `server/serverState.ts` với `get(key)`, `set(key, value)`, `listByPrefix(prefix)` (JSON)
     - _Requirements: 13.2, 13.3_
@@ -32,7 +32,7 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - Khai báo `KARMA_BALANCE` (karmaPerKill, expLossPct, goldDropPct, ngưỡng vàng/cam/đỏ), `DPS_BALANCE_TOLERANCE = 0.25`, chỗ trống cho `EXP_TIME_TARGETS`
     - Viết `validateBalanceData(data?)` thuần: trả danh sách lỗi cho giá trị âm, không hữu hạn, bảng cần tăng dần mà không tăng dần; hệ số rơi phải hữu hạn > 0
     - _Requirements: 6.1, 6.9_
-  - [ ]* 1.6 Viết test ví dụ cho Schema_Migration #4
+  - [x]* 1.6 Viết test ví dụ cho Schema_Migration #4
     - Trong `tests/storage.test.ts`: tạo db tạm ở phiên bản 3 có tài khoản, nhân vật, bang, trận chiến bang; chạy migration; xác nhận có file sao lưu, bảng `server_state` tồn tại, dữ liệu cũ giữ nguyên
     - _Requirements: 13.2, 13.3_
   - [x]* 1.7 Viết property test cho `validateBalanceData`
@@ -444,74 +444,74 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - File `tests/daoData.test.ts`: mỗi phái 3 Đạo × 3 kỹ năng, ô 6/7/8 mở ở 31/38/46, ô 8 là tuyệt kỹ, tên khớp tài liệu thiết kế; mô tả khớp hệ số theo Skill_Level
     - _Requirements: 12.1, 12.2, 12.14_
 
-- [ ] 14. Checkpoint - Ensure all tests pass
+- [x] 14. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 15. Boss thế giới theo giờ
-  - [ ] 15.1 Viết `shared/serverTime.ts`
+- [x] 15. Boss thế giới theo giờ
+  - [x] 15.1 Viết `shared/serverTime.ts`
     - `DEFAULT_TZ = 'Asia/Ho_Chi_Minh'`, `nextBossSpawns`, `lastDailyReset`, `activeBossWindow`, `bossCuesBetween(prevMs, nowMs, times, tz)` dùng `Intl.DateTimeFormat`, không phụ thuộc múi giờ hệ điều hành
     - _Requirements: 9.3, 13.10_
-  - [ ] 15.2 Khai báo Boss_Schedule
+  - [x] 15.2 Khai báo Boss_Schedule
     - Tạo `shared/data/worldBosses.ts`: 4 boss (cấp 15/30/45/60) với Zone, vị trí, mốc giờ theo bảng đề xuất, 3 bậc thưởng, các hằng số boss
     - `shared/data/monsters.ts` thêm 4 `MonsterDef` boss thế giới; `shared/data/loot.ts` thêm bảng đồ hiếm theo bậc
     - _Requirements: 9.1, 9.2_
-  - [ ] 15.3 Viết `server/serverClock.ts`
+  - [x] 15.3 Viết `server/serverClock.ts`
     - Đọc múi giờ từ cấu hình (mặc định `Asia/Ho_Chi_Minh`); `tick(nowMs)` phát `onBossCue`, `onBossSpawn`, `onDailyReset` dựa trên các hàm ở `shared/serverTime.ts`
     - _Requirements: 9.3, 9.4, 10.2, 13.10_
-  - [ ] 15.4 Viết `server/boss.ts` (`BossSystem`)
+  - [x] 15.4 Viết `server/boss.ts` (`BossSystem`)
     - Thông báo 10/5/1 phút và lúc xuất hiện; tạo boss qua `MonsterManager`; bỏ qua lần tạo nếu boss cùng mục còn sống; rời đi sau 30 phút không thưởng
     - Contribution có trọng số (hồi máu chỉ tính phần hữu hiệu), xoá khi 60 giây không đóng góp hoặc xa quá 100 m; kéo về khi xa điểm xuất hiện quá 40 m, giữ HP và Contribution
     - `onBossKilled`: xếp hạng, lọc 0,5% HP, lọc cấp, quá 10 cấp chỉ nhận vàng, giới hạn 2 lần/ngày; thưởng vật phẩm thành Ground_Drop riêng qua `LootSystem`; `restoreAfterRestart` đọc `ServerStateStore`; ghi log xuất hiện/bị hạ/rời đi/phát thưởng
     - _Requirements: 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 9.16, 9.17, 9.18, 9.19, 9.22_
-  - [ ] 15.5 Nối BossSystem vào combat và World
+  - [x] 15.5 Nối BossSystem vào combat và World
     - `server/combat.ts`: gọi `addContribution` khi gây sát thương lên boss, hồi máu hữu hiệu, boss gây sát thương lên Player; sát thương của Summon quy về chủ
     - `server/world.ts`: tạo `ServerClock` + `BossSystem`, gọi `restoreAfterRestart` khi khởi động, lưu trạng thái mốc vào `server_state`; gửi `boss` cho Player trong 200 m và `bossSchedule`; tăng `bossRewards` trong Save_Data
     - _Requirements: 9.7, 9.8, 9.9, 9.15, 9.20, 9.21_
-  - [ ] 15.6 Giao diện boss ở client
+  - [x] 15.6 Giao diện boss ở client
     - Tạo `client/src/ui/bossUi.ts`: thanh máu lớn, bảng 10 hạng và hạng của mình, cửa sổ lịch boss với đếm ngược; `client/src/game.ts` đọc `boss`/`bossSchedule`
     - _Requirements: 9.20, 9.21_
-  - [ ]* 15.7 Viết property test cho thông báo boss
+  - [x]* 15.7 Viết property test cho thông báo boss
     - **Property 62: Thông báo boss phát đúng mốc 10/5/1 phút**
     - **Validates: Requirements 9.3**
     - File `tests/serverTime.test.ts`
-  - [ ]* 15.8 Viết property test cho một boss sống mỗi mục lịch
+  - [x]* 15.8 Viết property test cho một boss sống mỗi mục lịch
     - **Property 63: Mỗi mục lịch chỉ có tối đa một World_Boss sống**
     - **Validates: Requirements 9.5**
     - File `tests/bossLifecycle.test.ts`
-  - [ ]* 15.9 Viết property test cho boss rời đi sau 30 phút
+  - [x]* 15.9 Viết property test cho boss rời đi sau 30 phút
     - **Property 64: World_Boss hết 30 phút chưa bị hạ thì biến mất, không thưởng**
     - **Validates: Requirements 9.6**
-  - [ ]* 15.10 Viết property test cho dựng lại sau khởi động
+  - [x]* 15.10 Viết property test cho dựng lại sau khởi động
     - **Property 65: Dựng lại sau khởi động chỉ trong cửa sổ còn hiệu lực**
     - **Validates: Requirements 9.7**
-  - [ ]* 15.11 Viết property test cho tính Contribution
+  - [x]* 15.11 Viết property test cho tính Contribution
     - **Property 66: Contribution bằng tổng có trọng số, hồi máu chỉ tính phần hữu hiệu**
     - **Validates: Requirements 9.8**
     - File `tests/bossContribution.test.ts`
-  - [ ]* 15.12 Viết property test cho Contribution của Summon
+  - [x]* 15.12 Viết property test cho Contribution của Summon
     - **Property 67: Sát thương của Summon cộng vào Contribution của chủ**
     - **Validates: Requirements 9.9**
-  - [ ]* 15.13 Viết property test cho chia thưởng boss
+  - [x]* 15.13 Viết property test cho chia thưởng boss
     - **Property 68: Chia thưởng boss theo thứ hạng và chênh cấp, độc lập người kết liễu và tổ đội**
     - **Validates: Requirements 9.11, 9.12, 9.13, 9.16, 9.17**
     - File `tests/bossReward.test.ts`
-  - [ ]* 15.14 Viết property test cho Ground_Drop thưởng boss
+  - [x]* 15.14 Viết property test cho Ground_Drop thưởng boss
     - **Property 69: Thưởng vật phẩm boss là Ground_Drop riêng từng người và đi qua hàm tỉ lệ chung**
     - **Validates: Requirements 9.14**
-  - [ ]* 15.15 Viết property test cho giới hạn thưởng mỗi ngày
+  - [x]* 15.15 Viết property test cho giới hạn thưởng mỗi ngày
     - **Property 70: Giới hạn 2 lần nhận thưởng boss mỗi ngày**
     - **Validates: Requirements 9.15**
-  - [ ]* 15.16 Viết property test cho xoá Contribution
+  - [x]* 15.16 Viết property test cho xoá Contribution
     - **Property 71: Contribution bị xoá khi rời trận quá 60 giây hoặc xa quá 100 m**
     - **Validates: Requirements 9.18**
-  - [ ]* 15.17 Viết property test cho kéo boss về chỗ
+  - [x]* 15.17 Viết property test cho kéo boss về chỗ
     - **Property 72: Kéo boss quá 40 m thì về chỗ, giữ nguyên HP và Contribution**
     - **Validates: Requirements 9.19**
-  - [ ]* 15.18 Viết property test cho mốc lịch theo múi giờ
+  - [x]* 15.18 Viết property test cho mốc lịch theo múi giờ
     - **Property 105: Mốc lịch tính đúng theo múi giờ cấu hình**
     - **Validates: Requirements 13.10**
     - File `tests/serverTime.test.ts`
-  - [ ]* 15.19 Viết unit test cho cấu trúc Boss_Schedule
+  - [x]* 15.19 Viết unit test cho cấu trúc Boss_Schedule
     - File `tests/bossData.test.ts`: đúng 4 boss cấp 15/30/45/60, mỗi boss 2 mốc giờ theo bảng, monsterId và zoneId tồn tại
     - _Requirements: 9.1, 9.2_
 
