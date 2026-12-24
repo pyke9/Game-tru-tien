@@ -1,3 +1,5 @@
+import { AssetLease } from './assetCache';
+import { Inlay, relief } from './ornament';
 import * as THREE from 'three';
 import type { MonsterDef } from '../../../shared/data/monsters';
 import type { MonsterView as MonsterModelApi } from './modelApi';
@@ -150,6 +152,54 @@ export class MonsterModel implements MonsterModelApi {
   private knockDirZ = 0;
   private knockT = Infinity;
 
+  private readonly lease=new AssetLease();
+  private orbit?: THREE.Mesh;
+
+  private adorn() {
+    const {id,shape,color,worldBoss,boss}=this.def;
+    const tint=new THREE.Color(color).lerp(new THREE.Color(0xfff5de),.32).getHex();
+    const gold=0xeac477;
+    const mat=this.mat({vertexColors:true,roughness:.41,metalness:boss?.46:.12});
+    const detail=Inlay.mesh(this.lease,'beast/'+id,mat,b=>{
+      for(const sign of [-1,1]){
+        if(shape==='wolf'){
+          for(let i=0;i<4;i++) b.gem([sign*(.16+i*.012),.04-i*.045,-.044],[.043,.106,.05],i%2?tint:color,sign*.7,.45);
+          if(worldBoss){
+            b.line([[sign*.1,.12,-.04],[sign*.28,.31,-.14],[sign*.43,.39,-.32],[sign*.55,.65,-.4]],.052,0x86dfff,.04);
+            for(let i=0;i<2;i++) b.gem([sign*(.29+i*.12),.42+i*.09,-.17-i*.13],[.034,.16,.035],0xdbffff,sign*.24,-.32);
+          }
+        } else if(shape==='boar'){
+          for(let i=0;i<(worldBoss?6:3);i++) b.gem([sign*.15,.31,-.13*i+.25],[.1,worldBoss?.34:.17,.11],worldBoss && i%2?0xffad33:tint,-sign*.48,-.56);
+          if(worldBoss) b.line([[sign*.26,.04,.31],[sign*.49,.28,.4],[sign*.46,.54,.46]],.09,gold,.05);
+        } else if(shape==='spirit'){
+          for(let i=0;i<(worldBoss?6:3);i++){
+            const a=.45+i*.36;
+            b.gem([sign*(.22+.32*Math.sin(a)),.37+.32*Math.cos(a),-.21],[.065,worldBoss?.48:.31,.07],i%2?tint:color,-sign*a,-.25);
+          }
+        } else {
+          for(let i=0;i<(worldBoss?4:2);i++){
+            const x=sign*(.43+i*.13),h=(worldBoss?.56:.29)-i*.05;
+            b.gem([x,.75,-.18],[.134,h,.14],i%2?color:tint,-sign*.26);
+            b.ring([x,.83,-.18],.115,.019,gold,true);
+          }
+        }
+      }
+    });
+    (shape==='wolf'?this.head:this.torso).add(detail);
+    if(worldBoss){
+      this.orbit=Inlay.mesh(this.lease,'orbit/'+id,mat,b=>{
+        const radius=shape==='spirit'?1.13:shape==='golem'?1.22:.72;
+        b.ring([0,0,0],radius,.012,tint);
+        for(let i=0;i<12;i++){
+          const a=i*Math.PI/6;
+          b.gem([radius*Math.sin(a),radius*Math.cos(a),0],[.038,i%3?.061:.15,.036],i%3?tint:gold,-a);
+        }
+      });
+      this.orbit.position.set(0,.45,-.46);
+      this.torso.add(this.orbit);
+    }
+  }
+
   constructor(readonly def: MonsterDef) {
     this.boss = !!def.boss;
     this.root.add(this.body);
@@ -170,6 +220,7 @@ export class MonsterModel implements MonsterModelApi {
         break;
     }
     if (def.boss && def.shape !== 'wolf') this.buildAura(def.color, 1.5);
+    this.adorn();
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !this.materials.includes(o.material)) {
         this.materials.push(o.material);
@@ -183,7 +234,8 @@ export class MonsterModel implements MonsterModelApi {
   // ======================= Dựng hình =======================
 
   private mat(p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-    return new THREE.MeshStandardMaterial({ roughness: 0.85, ...p });
+    const pattern=({wolf:'fur',boar:'scale',golem:'stone',spirit:'silk'} as const)[this.def.shape];
+    return new THREE.MeshStandardMaterial({ roughness: 0.85, ...(p.map?relief(this.lease,pattern,.42):{}), ...p });
   }
 
   private add(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
@@ -644,6 +696,12 @@ export class MonsterModel implements MonsterModelApi {
         strike = w.hit;
       }
     }
+    if(this.orbit){
+      this.orbit.visible=!dead;
+      this.orbit.rotation.z+=dt*(.24+wind*2.4);
+      this.orbit.scale.setScalar(1-.13*wind+.19*strike);
+    }
+    if(!dead) this.body.rotation.z=.11*Math.sin(this.hitT*Math.PI/.15);
     const breathe = Math.sin(time * 2.2 + this.phase * 0.05);
 
     if (shape === 'wolf' || shape === 'boar') {
@@ -726,10 +784,11 @@ export class MonsterModel implements MonsterModelApi {
   dispose(): void {
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        if (o.material instanceof THREE.MeshBasicMaterial) o.material.dispose();
+        if(!this.lease.holds(o.geometry)) o.geometry.dispose();
+        if (o.material instanceof THREE.MeshBasicMaterial) { o.material.map?.dispose(); o.material.dispose(); }
       }
     });
+    this.lease.releaseAll();
     for (const m of this.materials) m.dispose();
   }
 }

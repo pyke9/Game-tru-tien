@@ -132,6 +132,18 @@ function drawFabric(base: number, accent: number, motif: Motif, band: number): T
     x.fillStyle = lg;
     x.fillRect(px - 10, 0, 20, H);
   }
+  // Woven brocade: stagger the repeats so folds break the pattern naturally.
+  if (motif !== 'plain') {
+    x.save();
+    x.globalAlpha=.19;
+    for(let y=100;y<H-90;y+=60) {
+      x.save();
+      x.translate((y%120)-60,y);
+      drawMotif(x,motif,0,32,W+64,shade(accent,1.24));
+      x.restore();
+    }
+    x.restore();
+  }
   const bh = H * band;
   for (const y0 of [0, H - bh]) {
     x.fillStyle = shade(accent, 0.85);
@@ -576,6 +588,13 @@ export function irisTexture(eye: number, lease?: AssetLease): THREE.CanvasTextur
       x.stroke();
     }
     x.globalAlpha = 1;
+    const glaze=x.createLinearGradient(0,0,0,S);
+    glaze.addColorStop(0,'rgba(6,8,26,.84)');
+    glaze.addColorStop(.54,'rgba(6,8,26,.1)');
+    glaze.addColorStop(.78,'rgba(255,228,164,.32)');
+    glaze.addColorStop(1,'rgba(0,0,0,.44)');
+    x.fillStyle=glaze;
+    x.fillRect(0,0,S,S);
     x.fillStyle = '#0a0707';
     x.beginPath();
     x.arc(r, r, r * 0.36, 0, Math.PI * 2);

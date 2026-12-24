@@ -84,8 +84,34 @@ export class NpcView implements HitReceiver {
     this.marker.material.needsUpdate = true;
   }
 
-  update(dt: number, time: number): void {
-    this.model.update(dt, { speed: 0, flying: false, grounded: true, vy: 0 }, time);
+  update(dt: number, time: number, player?: {x:number,z:number}, talking=false): void {
+    const dx=(player?.x ?? Infinity)-this.def.x, dz=(player?.z ?? Infinity)-this.def.z;
+    const close=talking || Math.hypot(dx,dz)<4;
+    const guard=this.def.id==='ly_tuan_son';
+    const old=this.root.position.x;
+    const offset=guard && !close ? .48*Math.sin(time*1.6) : 0;
+    this.root.position.x=THREE.MathUtils.damp(old,this.def.x+offset,5,dt);
+    const velocity=dt>0 ? (this.root.position.x-old)/dt : 0;
+    const target=close ? Math.atan2(dx,dz) : Math.abs(velocity)>.12 ? Math.sign(velocity)*Math.PI/2 : npcYaw(this.def);
+    const delta=target-this.root.rotation.y;
+    this.root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-5*dt));
+    const meditation=!close && this.def.id==='van_hac' && Math.sin(time*.24)>.46;
+    this.model.update(dt, { speed: Math.abs(velocity), flying:false, grounded:true, vy:0, meditation, talking },time);
     this.marker.position.y = 3.55 + Math.sin(time * 3) * 0.08;
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    this.model.root.removeFromParent();
+    this.model.dispose();
+    this.hitProxy.geometry.dispose();
+    if (!Array.isArray(this.hitProxy.material)) this.hitProxy.material.dispose();
+    for (const tex of this.textures.values()) tex.dispose();
+    this.root.traverse(o=>{
+      if(o instanceof THREE.Sprite) {
+        if(o!==this.marker) o.material.map?.dispose();
+        o.material.dispose();
+      }
+    });
   }
 }

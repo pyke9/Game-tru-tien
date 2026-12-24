@@ -163,6 +163,7 @@ export class Game {
   private pending: MoveInput[] = [];
   private seq = 0;
   private wantFly = false;
+  private meditating = false;
   private selfYaw = 0;
   private faceYaw: number | null = null;
   private faceUntil = 0;
@@ -666,6 +667,7 @@ export class Game {
     this.skillFx.dispose();
     this.telegraphs.dispose();
     this.deployables.dispose();
+    for (const npc of this.npcs) npc.dispose();
     this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
     hideTooltip();
@@ -1260,6 +1262,7 @@ export class Game {
       this.setTarget(null);
     });
     this.input.bindSkillSlots(i => this.useSlot(i));
+    this.input.onPress('KeyV', () => { this.meditating = !this.meditating; });
     this.input.onPress('KeyM', () => this.mountUi.toggle());
     this.input.onPress('KeyI', () => this.dailyUi.toggle());
     this.input.onPress('KeyY', () => this.achievementUi.toggle());
@@ -1474,7 +1477,7 @@ export class Game {
   }
 
   private updateNpcs(dt: number): void {
-    for (const n of this.npcs) n.update(dt, this.time);
+    for (const n of this.npcs) n.update(dt,this.time,this.state,this.dialog.isOpen && this.dialog.npc?.id===n.def.id);
     const near = this.nearestNpc();
     const text = near && !this.dialog.isOpen && !this.shopWin.isOpen && !this.forgeWin.isOpen ? `[E] Nói chuyện với ${getNpc(near)!.name}` : '';
     if (this.interactHint.textContent !== text) {
@@ -1505,6 +1508,7 @@ export class Game {
     const selfDt = this.hitFx.effectiveDt(dt, true);
     // Look_At (4.17): mục tiêu đang chọn, NPC đang nói, avatar gần nhất.
     this.selfAvatar.setLookCandidates(this.lookCandsFor(this.selfAvatar));
+    if (speed>.05 || this.me?.combat || this.me?.dead || this.me?.cast || this.mountId || !s.grounded || s.flying) this.meditating=false;
     this.selfAvatar.update(
       selfDt,
       {
@@ -1512,6 +1516,7 @@ export class Game {
         flying: s.flying,
         grounded: s.grounded,
         vy: s.vy,
+        meditation:this.meditating,
         casting: !!this.me?.cast,
         combat: !!this.me?.combat,
         stealth,

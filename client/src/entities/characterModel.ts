@@ -1,3 +1,5 @@
+import { Regalia } from './regalia';
+import { relief } from './ornament';
 import * as THREE from "three";
 import { defaultAppearance, type Appearance } from "../../../shared/appearance";
 import { FACES, HAIRS } from "../../../shared/data/appearance";
@@ -101,6 +103,9 @@ export type { Pose } from "./animBlender";
  */
 
 export interface AnimInput {
+  level?: number;
+  meditation?: boolean;
+  talking?: boolean;
   seated?: number;
   seatHeight?: number;
   /** Tốc độ ngang, m/s. */
@@ -395,6 +400,8 @@ export class CharacterModel implements CharacterView {
   readonly root = new THREE.Group();
   private _look: Look;
   private readonly sect: SectDef;
+  private readonly regalia: Regalia;
+  private meditate = 0;
   /** Appearance đang dựng; null với NPC dùng ngoại hình gốc `NPC_LOOKS`. */
   private ap: Appearance | null = null;
   private body = new THREE.Group();
@@ -577,6 +584,8 @@ export class CharacterModel implements CharacterView {
     const std = (p: THREE.MeshStandardMaterialParameters) =>
       new THREE.MeshStandardMaterial({ roughness: 0.8, ...p });
     const lease = this.assets;
+    const silk = relief(lease,"silk",0.29);
+    const hide = relief(lease,"hide",0.30);
     const fabric = fabricTexture(sect.color, sect.accent, L.motif, 0.14, lease);
     const innerCol =
       L.inner ??
@@ -584,8 +593,8 @@ export class CharacterModel implements CharacterView {
         .lerp(new THREE.Color(0xffffff), 0.65)
         .getHex();
     this.M = {
-      robe: std({ map: fabric, side: THREE.DoubleSide, roughness: 0.85 }),
-      robeDark: std({
+      robe: std({ ...silk, map: fabric, side: THREE.DoubleSide, roughness: 0.85 }),
+      robeDark: std({ ...silk,
         color: base.clone().multiplyScalar(0.55),
         roughness: 0.85,
         side: THREE.DoubleSide,
@@ -594,7 +603,7 @@ export class CharacterModel implements CharacterView {
         map: fabricTexture(innerCol, sect.accent, "plain", 0.08, lease),
         side: THREE.DoubleSide,
       }),
-      trim: std({
+      trim: std({ ...silk,
         map: fabricTexture(
           sect.accent,
           sect.color,
@@ -607,13 +616,13 @@ export class CharacterModel implements CharacterView {
       }),
       skin: std({ color: L.skin, roughness: 0.65 }),
       face: this.makeFaceMat(),
-      hair: std({
+      hair: std({ ...relief(lease,"hair",0.17),
         color: L.hairColor,
         roughness: 0.45,
         metalness: 0.05,
         side: THREE.DoubleSide,
       }),
-      boot: std({ color: 0x2a221d, roughness: 0.7 }),
+      boot: std({ ...hide, color: 0x2a221d, roughness: 0.7 }),
       pants: std({
         color: base
           .clone()
@@ -621,15 +630,15 @@ export class CharacterModel implements CharacterView {
           .lerp(new THREE.Color(0x1d1a18), 0.5),
         roughness: 0.85,
       }),
-      gold: std({ color: 0xd4a648, metalness: 0.85, roughness: 0.3 }),
+      gold: std({ color: 0xd4a648, metalness: 0.64, roughness: 0.27 }),
       steel: std({
         color: 0xe2e8f0,
-        metalness: 0.9,
+        metalness: 0.72,
         roughness: 0.18,
         emissive: accent.clone().multiplyScalar(0.12),
       }),
-      wood: std({ color: 0x5b3a22, roughness: 0.7 }),
-      jade: std({
+      wood: std({ ...relief(lease,"grain",0.26), color: 0x5b3a22, roughness: 0.7 }),
+      jade: new THREE.MeshPhysicalMaterial({ clearcoat:0.76,clearcoatRoughness:0.14,
         color: 0x5fcf9a,
         roughness: 0.25,
         metalness: 0.1,
@@ -637,7 +646,7 @@ export class CharacterModel implements CharacterView {
         emissiveIntensity: 0.6,
       }),
       glow: std({ color: accent, emissive: accent, emissiveIntensity: 2.2 }),
-      leather: std({ color: 0x4a2f1f, roughness: 0.75 }),
+      leather: std({ ...hide, color: 0x4a2f1f, roughness: 0.75 }),
     };
     const M = this.M;
 
@@ -703,6 +712,7 @@ export class CharacterModel implements CharacterView {
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && !Array.isArray(o.material)) this.registerMat(o.material);
     });
+    this.regalia = new Regalia(this.chest,this.root,sect,npcStyle);
     this.baseSkin = {
       robe: M.robe.map!,
       trim: M.trim.map!,
@@ -2252,6 +2262,7 @@ export class CharacterModel implements CharacterView {
   dispose(): void {
     this.disposed = true;
     // Nhóm glow và vệt vung dùng vật liệu chung: gỡ và giải phóng riêng trước.
+    this.regalia.dispose();
     this.glow.dispose();
     // Phần trang bị giữ hình học dùng chung qua lease riêng: gỡ và trả trước.
     for (const slot of VISUAL_SLOTS) {
@@ -2304,6 +2315,10 @@ export class CharacterModel implements CharacterView {
 
   update(dt: number, a: AnimInput, time: number): void {
     this.setStealth(!!a.stealth);
+    const rest = a.meditation && a.grounded && !a.flying && !a.casting && !a.combat && !a.dead && !a.seated && a.speed<0.05 && this.attackE<0;
+    this.meditate = THREE.MathUtils.damp(this.meditate,rest?1:0,rest?4:9,dt);
+    this.regalia.update(dt,time,a.level ?? 1,this.lod==="full" && !a.stealth && !a.dead,
+      !!a.casting || this.meditate>.2,a.grounded && !a.flying && !a.seated);
     if (dt <= 0 && !this.snapNext) return;
     this.hitT = Math.max(0, this.hitT - dt);
     // Đẩy thân trên tiến đồng hồ; dt = 0 (dừng hình) không cộng.
@@ -2532,7 +2547,7 @@ export class CharacterModel implements CharacterView {
       T.shLX = -1.25 + wob;
       T.shRX = -1.25 - wob;
       T.shLZ = 0.28;
-      T.shRZ = -0.28;
+      T.shRZ = 0.12;
       T.elbL = -0.35;
       T.elbR = -0.35;
       T.wristR = 0;
@@ -2586,6 +2601,27 @@ export class CharacterModel implements CharacterView {
     const tier = MOTION_TIERS[this.lod];
 
     // Anim_Blender: trộn sang trạng thái mới theo BLEND_TIME, bám tư thế đích, giới hạn 15°/khung (4.1, 4.2).
+    if (a.talking && this.npcStyle && this.attackE<0) {
+      T.headX += .1+.08*Math.sin(time*5);
+      T.headY *= .2;
+      T.shLX = -.65-.18*Math.sin(time*3);
+      T.elbL = -.84+.21*Math.sin(time*3.4);
+      T.shLZ = -.25;
+    }
+    const calm=this.meditate;
+    if (calm>.001) {
+      T.bob = THREE.MathUtils.lerp(T.bob,-.75+.018*Math.sin(time*1.8),calm);
+      T.legLX=T.legRX=-1.56*calm;
+      T.legLZ=-1.12*calm;
+      T.legRZ=1.12*calm;
+      T.kneeL=T.kneeR=0;
+      T.shLX=T.shRX=-.44*calm;
+      T.elbL=T.elbR=-1.45*calm;
+      T.shLZ=.32*calm;
+      T.shRZ=-.32*calm;
+      T.headX=.12*calm;
+      T.headY*=1-calm;
+    }
     this.blender.setState(this.animState(a, run, air > 0));
     if (this.snapNext) {
       this.snapNext = false;
@@ -2633,7 +2669,10 @@ export class CharacterModel implements CharacterView {
     }
 
     // Vải, tóc, phụ kiện
-    if (!seat && tier.footIk && a.grounded && !a.flying && !a.dead && this.attackE < 0 && f === 0) {
+    this.legL.lower.rotation.z=2.54*calm;
+    this.legR.lower.rotation.z=-2.54*calm;
+    for(const ribbon of this.ribbons) ribbon.mesh.scale.y=1-calm*(ribbon.mesh.position.y<.1?.8:.32);
+    if (calm<.01 && !seat && tier.footIk && a.grounded && !a.flying && !a.dead && this.attackE < 0 && f === 0) {
       this.plantFeet(anchor.position, facing, run, stride);
     }
 
@@ -2816,6 +2855,13 @@ export class CharacterModel implements CharacterView {
         T.shRZ = -0.25;
         T.elbL = -0.9;
         T.elbR = -0.9;
+        if (this.npcStyle === "elder") {
+          const brush=Math.pow(Math.max(0,Math.sin(time*.73)),4);
+          T.shRX-=brush*1.25;
+          T.elbR-=brush*1.05;
+          T.shRZ+=brush*.23;
+          T.headX+=brush*.13;
+        }
         if (this.npcStyle === "granny") {
           T.chestX = 0.32;
           T.headX = -0.3;
@@ -3066,7 +3112,16 @@ export class CharacterModel implements CharacterView {
           Math.sin(ang) * depth * 0.85 -
           back * g * len * 0.5 +
           sz * g;
-        if (collide && t > 0.12) pushOut(sp, cols, 0.012);
+        const fold=.034*Math.sin(12*Math.atan2(x,z))*t;
+        sp.x+=x*fold;
+        sp.z+=z*fold;
+        if(this.meditate>.001){
+          const k=this.meditate;
+          sp.x=THREE.MathUtils.lerp(sp.x,x*(1+fold+1.16*t),k);
+          sp.y=THREE.MathUtils.lerp(sp.y,-.18*t,k);
+          sp.z=THREE.MathUtils.lerp(sp.z,z*(1+fold+.85*t)+.21*t,k);
+        }
+        if (collide && this.meditate<.01 && t > 0.12) pushOut(sp, cols, 0.012);
         a[i * 3] = sp.x;
         a[i * 3 + 1] = sp.y;
         a[i * 3 + 2] = sp.z;

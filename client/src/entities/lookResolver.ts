@@ -47,5 +47,5 @@ export const NPC_FACES: Record<NpcStyle, { gender: Gender; face: number }> = {
 export function npcLook(npc: NpcStyle): Look {
   const base = NPC_LOOKS[npc];
   const f = NPC_FACES[npc];
-  return { ...base, extras: [...base.extras], gender: f.gender, face: f.face, height: 1 };
+  return { ...base, extras: [...base.extras], gender: f.gender, face: f.face, height: ({elder:1.055,smith:1.02,granny:.91,guard:1.07,healer:.965})[npc] };
 }

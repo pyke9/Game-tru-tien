@@ -206,7 +206,7 @@ export class Avatar implements UnitView {
     }
     const lift = (0.49+(this.ride?.update(dt,a.speed) ?? 0))*this.seated;
     if (this.ride) this.ride.root.scale.setScalar(Math.max(0.001,this.seated));
-    this.model.update(dt, { ...a, speed:a.speed*(1-this.seated), seated:this.seated, seatHeight:lift, dead:this.dead }, time);
+    this.model.update(dt, { ...a, level:this.level, speed:a.speed*(1-this.seated), seated:this.seated, seatHeight:lift, dead:this.dead }, time);
     this.tag.position.y = 2.75+lift;
     this.hpBar.sprite.position.y = 2.3+lift;
   }

@@ -32,6 +32,7 @@ export class Environment {
   private flowers: GrassField;
   private vegetation: Vegetation;
   private ambient: Ambient;
+  private fill=new THREE.DirectionalLight(0xc2dbff,.2);
   private hemi: THREE.HemisphereLight;
   private scene: THREE.Scene;
   readonly terrain: THREE.Mesh;
@@ -50,7 +51,8 @@ export class Environment {
     scene.add(this.sky, this.mountains);
 
     this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5238, 0.9);
-    scene.add(this.hemi);
+    this.fill.position.set(-3,2,-4);
+    scene.add(this.hemi,this.fill);
     this.sun = new THREE.DirectionalLight(0xffe6c4, 3.0);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -104,7 +106,8 @@ export class Environment {
     if (sky) {
       this.sunDir.set(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z);
       this.sun.intensity = sky.sunIntensity * 2.6;
-      this.hemi.intensity = sky.ambient * 2.4;
+      this.hemi.intensity = sky.ambient * 2.18;
+      this.fill.intensity=sky.ambient*.46;
       applySkyState(this.sky, sky);
       this.scene.background = new THREE.Color(sky.fog);
       if (this.scene.fog instanceof THREE.FogExp2) {

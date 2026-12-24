@@ -272,6 +272,8 @@ function syncSlotGear(): void {
 const motionPanel = addPanel('motion', 'Motion');
 const motionGroup = group(motionPanel, 'Animation & Feedback');
 const ALL_ANIM_STATES: readonly AnimState[] = ['idle', 'run', 'jump', 'fall', 'fly', 'ride', 'cast', 'attack', 'hit', 'dead', 'npcWork', 'npcSit', 'npcSleep'];
+let visualLevel=1;
+field(motionGroup, 'Cảnh giới', select([['1','Luyện Khí'],['16','Trúc Cơ'],['31','Kim Đan'],['46','Nguyên Anh']] as const,'1',v=>{visualLevel=Number(v);}));
 field(motionGroup, 'AnimState', select(options(ALL_ANIM_STATES), 'idle', (state) => {
   if (state === 'attack') { chars.forEach((c) => c.playAttack()); monsters.forEach((m) => m.playAttack()); return; }
   if (state === 'hit') { chars.forEach((c) => c.flashHit()); monsters.forEach((m) => m.flashHit()); return; }
@@ -523,7 +525,7 @@ if (focus !== null && chars[Number(focus)]) {
 const clock = new THREE.Clock();
 let time = 0;
 function animInput(): AnimInput {
-  return { speed: mode === 'run' ? 6 : mode === 'fly' ? 14 : 0, flying: mode === 'fly', grounded: mode !== 'jump' && mode !== 'fall' && mode !== 'fly', vy: mode === 'jump' ? 6 : mode === 'fall' ? -6 : 0, casting: mode === 'cast', combat: combatStance, dead: mode === 'dead' };
+  return { level:visualLevel, speed: mode === 'run' ? 6 : mode === 'fly' ? 14 : 0, flying: mode === 'fly', grounded: mode !== 'jump' && mode !== 'fall' && mode !== 'fly', vy: mode === 'jump' ? 6 : mode === 'fall' ? -6 : 0, casting: mode === 'cast', combat: combatStance, dead: mode === 'dead' };
 }
 function loop(): void {
   const rawDt = clock.getDelta();

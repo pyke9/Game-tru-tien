@@ -16,6 +16,6 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 1500,
     // Trang phụ showroom.html: phòng trưng bày model (công cụ debug)
-    rollupOptions: { input: { main: `${root}index.html`, showroom: `${root}showroom.html` } },
+    rollupOptions: { input: { hero: `${root}hero.html`, main: `${root}index.html`, showroom: `${root}showroom.html` } },
   },
 });

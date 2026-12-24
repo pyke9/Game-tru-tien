@@ -170,6 +170,7 @@ export function buildHair(
     const capMesh = add(head, G(() => new THREE.SphereGeometry(0.156, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6).scale(0.95, 1.06, 1.04)), M.hair, 0, 0.012, -0.01);
     capMesh.rotation.x = -0.62;
     for (const s of [-1, 1]) {
+      add(head, G(() => strand(.21,.012,.052)), M.hair,s*.132,.048,.012).rotation.z=s*.11;
       const side = add(head, G(() => strand(0.17, 0.028, 0.02)), M.hair, s * 0.118, 0.05, 0.035);
       side.rotation.z = s * 0.08;
     }
