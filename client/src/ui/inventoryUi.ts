@@ -1,3 +1,4 @@
+import { petBonus } from '../../../shared/data/spiritPets';
 import { EQUIP_SLOTS, EQUIP_SLOT_NAMES, RARITY_COLORS, getItem, type EquipSlot } from '../../../shared/data/items';
 import { getNpc } from '../../../shared/data/npcs';
 import type { QuestLog } from '../../../shared/data/quests';
@@ -184,7 +185,7 @@ export class CharacterWindow extends GameWindow {
     if (!this.isOpen) return;
     const { sect, level, eq, enh } = this.st;
     const base = computeStats(sect, level);
-    const full = characterStats(sect, level, eq, enh);
+    const full = characterStats(sect, level, eq, enh, petBonus(this.st.me?.pets?.find(p => p.id === this.st.me?.activePet)));
     const slots = EQUIP_SLOTS.map((slot) => {
       const id = eq[slot];
       const def = id ? getItem(id) : undefined;

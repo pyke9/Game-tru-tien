@@ -10,6 +10,10 @@ import { secToTicks } from './units';
 
 /** Những gì hệ thống vật phẩm / nhiệm vụ cần từ World. */
 export interface GameServices {
+  mounts?: Pick<import('./mount').MountSystem,'unlock'>;
+  pets?: Pick<import('./spiritPet').SpiritPetSystem,'unlock'>;
+  daily?: Pick<import('./daily').DailySystem,'onCollect'>;
+  achievements?: Pick<import('./achievement').AchievementSystem,'check'>;
   readonly tick: number;
   send(p: PlayerSession, msg: ServerMessage): void;
   notify(p: PlayerSession, text: string, kind: 'fail' | 'loot' | 'quest'): void;
@@ -141,6 +145,26 @@ export class ItemSystem {
     if (def.kind === 'equip') return this.equip(p, slot);
     if (!def.use) return this.svc.notify(p, 'Không dùng được vật phẩm này.', 'fail');
     if (!p.alive) return this.svc.notify(p, 'Bạn đã trọng thương.', 'fail');
+    if (def.use.mount || def.use.pet) {
+      const system = def.use.mount ? this.svc.mounts : this.svc.pets;
+      if (!system) return;
+      const error = system.unlock(p,def.use.mount ?? def.use.pet!);
+      if (error) return this.svc.notify(p,error,'fail');
+      if (--stack.n === 0) p.record.bag[slot!] = null;
+      this.changed(p);
+      this.svc.notify(p,'Đã mở khóa. Nhấn M để quản lý thú cưỡi và linh thú.','loot');
+      return;
+    }
+    if (def.use.stones) {
+      const n = def.use.stones;
+      if (stack.n > 1 && spaceFor(p.record.bag,'mat_luyen_thach') < n)
+        return this.svc.notify(p,'Túi đầy.','fail');
+      if (--stack.n === 0) p.record.bag[slot!] = null;
+      this.give(p,'mat_luyen_thach',n);
+      this.changed(p);
+      this.svc.daily?.onCollect(p,'mat_luyen_thach',n);
+      return;
+    }
     const key = `item:${def.use.cooldownGroup}`;
     if ((p.cooldowns.get(key) ?? 0) > this.svc.tick) return this.svc.notify(p, 'Đan dược chưa hồi.', 'fail');
     if (def.use.hp && !def.use.mp && p.hp >= p.maxHp) return this.svc.notify(p, 'Sinh lực đang đầy.', 'fail');
@@ -214,6 +238,7 @@ export class ItemSystem {
       const id = e.item ?? weaponFor(owner.sect.id, e.weaponTier ?? 1);
       const n = e.min !== undefined ? e.min + Math.floor(this.rng() * ((e.max ?? e.min) - e.min + 1)) : 1;
       const added = this.give(owner, id, n);
+      if (added > 0) this.svc.daily?.onCollect(owner,id,added);
       if (added > 0) note(owner, `${getItem(id)!.name}${added > 1 ? ` ×${added}` : ''}`);
     }
     if (owner) {

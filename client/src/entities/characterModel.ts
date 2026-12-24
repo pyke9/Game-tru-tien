@@ -101,6 +101,8 @@ export type { Pose } from "./animBlender";
  */
 
 export interface AnimInput {
+  seated?: number;
+  seatHeight?: number;
   /** Tốc độ ngang, m/s. */
   speed: number;
   flying: boolean;
@@ -2338,7 +2340,7 @@ export class CharacterModel implements CharacterView {
     if (this.lod === "proxy") {
       // Khối đơn giản: chỉ giữ ngã khi trọng thương và ẩn khi tàng hình, bỏ toàn bộ tư thế.
       this.root.rotation.x = (-Math.PI / 2) * this.deadBlend;
-      this.root.position.y = 0.2 * this.deadBlend;
+      this.root.position.y = 0.2 * this.deadBlend + (a.seatHeight ?? 0);
       if (this.proxy) this.proxy.visible = !this.stealthOn;
       this.glow.update(dt, { lod: "proxy", stealth: this.stealthOn, swinging: false, hand: null });
       return;
@@ -2578,7 +2580,7 @@ export class CharacterModel implements CharacterView {
         T[key] = THREE.MathUtils.lerp(T[key], dp[key]!, d);
     }
     this.root.rotation.x = (-Math.PI / 2) * d;
-    this.root.position.y = 0.2 * d;
+    this.root.position.y = 0.2 * d + (a.seatHeight ?? 0);
 
     // LOD tier (4.25): quyết định tầng motion nào chạy. Cần trước Anim_Blender để Foot_IK trộn mượt.
     const tier = MOTION_TIERS[this.lod];
@@ -2590,7 +2592,14 @@ export class CharacterModel implements CharacterView {
       this.blender.snap(T);
     } else this.blender.step(T, dt, rate);
     const C = this.cur;
-    this.applyPose(C);
+    const seat = a.seated ?? 0;
+    const bend = (from:number,to:number) => THREE.MathUtils.lerp(from,to,seat);
+    this.applyPose(seat ? {...C,
+      legLX:bend(C.legLX,-1.14), legRX:bend(C.legRX,-1.14),
+      legLZ:bend(C.legLZ,-0.92), legRZ:bend(C.legRZ,0.92),
+      kneeL:bend(C.kneeL,1.28), kneeR:bend(C.kneeR,1.28),
+      shLX:bend(C.shLX,-0.72), shRX:bend(C.shRX,-0.72),
+    } : C);
 
     // Look_At + Torso (4.17, 4.20): chỉ áp ở LOD 'full', không đổi root.rotation.y.
     if (tier.lookAt && this.lookCands && !a.dead) {
@@ -2624,7 +2633,7 @@ export class CharacterModel implements CharacterView {
     }
 
     // Vải, tóc, phụ kiện
-    if (tier.footIk && a.grounded && !a.flying && !a.dead && this.attackE < 0 && f === 0) {
+    if (!seat && tier.footIk && a.grounded && !a.flying && !a.dead && this.attackE < 0 && f === 0) {
       this.plantFeet(anchor.position, facing, run, stride);
     }
 

@@ -53,6 +53,7 @@ export interface MoveInput {
 export interface MoveParams {
   /** Tốc chạy đã nhân hệ số buff/làm chậm. */
   runSpeed: number;
+  mountSpeed?: number;
   canFly: boolean;
   /** Bị choáng, trói chân hoặc đã chết: không tự di chuyển được (vẫn rơi theo trọng lực). */
   rooted?: boolean;
@@ -126,7 +127,7 @@ export function stepMovement(s: MoveState, inp: MoveInput, p: MoveParams, hf: He
     n.vy = 0;
   }
 
-  const speed = n.flying ? FLY_SPEED : p.runSpeed * (isInWater(hf, n) ? SWIM_SPEED_FACTOR : 1);
+  const speed = n.flying ? FLY_SPEED : p.runSpeed * (isInWater(hf, n) ? SWIM_SPEED_FACTOR : n.grounded ? (p.mountSpeed ?? 1) : 1);
   let nx = clamp(n.x + dirX * speed * dt, -LIMIT, LIMIT);
   let nz = clamp(n.z + dirZ * speed * dt, -LIMIT, LIMIT);
 

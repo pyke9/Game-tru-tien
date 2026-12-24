@@ -224,7 +224,7 @@ export const QUESTS: readonly QuestDef[] = [
     level: 10,
     requires: 'hac_lang',
     objectives: [{ type: 'kill', monster: 'hac_phong_vuong', count: 1 }],
-    rewards: { exp: 6000, gold: 500, weaponTier: 3 },
+    rewards: { exp: 6000, gold: 500, weaponTier: 3, items: [{id:"mount_van_ma",n:1},{id:"pet_tuyet_tho",n:1}] },
     offer: 'Con sói đầu đàn ở Hắc Phong Cốc đã thành tinh. Nó hống một tiếng là cả vùng xung quanh chấn động. Hạ nó, hoặc rủ thêm đồng môn.',
     progress: 'Lang Vương hống mỗi mười giây, tránh ra xa khi thấy nó vươn cổ.',
     complete: 'Quả không phụ kỳ vọng. Binh khí này sơn môn cất giữ đã lâu, nay giao cho ngươi.',

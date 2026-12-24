@@ -106,8 +106,8 @@ export function equipmentBonus(eq: Equipment, enh: EnhanceMap = {}): StatBonus {
 }
 
 /** Chỉ số cuối cùng = chỉ số theo cấp + trang bị. Client và server dùng chung. */
-export function characterStats(sect: SectDef, level: number, eq: Equipment, enh: EnhanceMap = {}): CombatStats {
-  const s = computeStats(sect, level);
+export function characterStats(sect: SectDef, level: number, eq: Equipment, enh: EnhanceMap = {}, pet?: StatBonus): CombatStats {
+  const s = computeStats(sect, level, pet);
   const b = equipmentBonus(eq, enh);
   return {
     ...s,

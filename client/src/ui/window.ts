@@ -160,7 +160,7 @@ export function itemTooltip(
     }
     if (err && !err.startsWith('Cần đạt') && !err.startsWith('Chỉ đệ tử')) lines.push(`<div class="tip-bad">${esc(err)}</div>`);
   }
-  if (def.use) {
+  if (def.use && (def.use.hp || def.use.mp)) {
     const parts = [def.use.hp ? `${def.use.hp} sinh lực` : '', def.use.mp ? `${def.use.mp} linh lực` : ''].filter(Boolean);
     lines.push(`<div class="tip-stat">Hồi ${parts.join(', ')} · hồi chiêu ${def.use.cooldown}s</div>`);
   }

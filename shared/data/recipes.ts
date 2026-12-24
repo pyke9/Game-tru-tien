@@ -63,6 +63,10 @@ function tierUps(): RecipeDef[] {
 }
 
 export const RECIPES: readonly RecipeDef[] = [
+  { id:'yen_ngoc_loc', npc:SMITH, out:'mount_ngoc_loc', outN:1, gold:500, level:10,
+    inputs:[{id:'mat_hac_mao',n:10},{id:'mat_luyen_thach',n:5}] },
+  { id:'trung_linh_ho', npc:HERBAL, out:'pet_linh_ho', outN:1, gold:600, level:15,
+    inputs:[{id:'mat_moc_dich',n:10},{id:'mat_luyen_thach',n:5}] },
   {
     id: 'luyen_thach_da', npc: SMITH, out: 'mat_luyen_thach', outN: 1, gold: 5, level: 1,
     inputs: [{ id: 'mat_da_tru', n: 4 }, { id: 'mat_long_soi', n: 2 }],

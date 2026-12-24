@@ -25,6 +25,7 @@ import { secToTicks } from './units';
 import { WarSystem } from './guildWar';
 
 export interface GuildWorld extends SocialWorld {
+  achievements?: Pick<import('./achievement').AchievementSystem,'check'>;
   /** Báo cho mọi người thông tin nhân vật đã đổi (tên bang trên bảng tên). */
   broadcastInfo(p: PlayerSession): void;
 }
@@ -103,6 +104,7 @@ export class GuildSystem {
     p.guild = g?.id ?? null;
     p.guildName = g?.name ?? null;
     this.wars.refresh(p);
+    if (g) this.w.achievements?.check(p,'guild',1);
     // Cùng bang thì không đánh nhau nữa: dừng đánh thường đang nhắm vào nhau.
     if (g) {
       for (const o of this.online(g)) {

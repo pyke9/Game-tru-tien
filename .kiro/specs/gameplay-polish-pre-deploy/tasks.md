@@ -515,112 +515,112 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - File `tests/bossData.test.ts`: đúng 4 boss cấp 15/30/45/60, mỗi boss 2 mốc giờ theo bảng, monsterId và zoneId tồn tại
     - _Requirements: 9.1, 9.2_
 
-- [ ] 16. Nhiệm vụ hằng ngày, thành tựu và danh hiệu
-  - [ ] 16.1 Khai báo Daily_Quest, Achievement và rương ngày
+- [x] 16. Nhiệm vụ hằng ngày, thành tựu và danh hiệu
+  - [x] 16.1 Khai báo Daily_Quest, Achievement và rương ngày
     - Tạo `shared/data/dailyQuests.ts` (bộ nhiệm vụ theo cảnh giới, 4 loại mục tiêu, `DAILY_RESET`, `DAILY_COUNT`, `DAILY_MIN_LEVEL`) và `shared/data/achievements.ts` (≥30 thành tựu thuộc 7 nhóm, Title kèm theo)
     - `shared/data/items.ts`: 4 rương ngày theo cảnh giới
     - _Requirements: 10.1, 10.5, 10.9, 10.11_
-  - [ ] 16.2 Viết `server/daily.ts` (`DailySystem`)
+  - [x] 16.2 Viết `server/daily.ts` (`DailySystem`)
     - `onServerReset`, `ensureForPlayer` (chọn 5 nhiệm vụ xác định theo ngày + id nhân vật), `onKill`, `onCollect`, `onBossReward`, `onPvpWin` (dùng cửa sổ 10 phút của `KarmaSystem`, bỏ Innocent_Player, tính đối thủ chiến bang)
     - `complete`: thưởng 8% `expToNext` và 50 × cấp vàng, đủ 5 thì phát rương; túi đầy tạo Ground_Drop riêng kèm "Túi đầy"
     - _Requirements: 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9, 10.10_
-  - [ ] 16.3 Viết `server/achievement.ts` (`AchievementSystem`)
+  - [x] 16.3 Viết `server/achievement.ts` (`AchievementSystem`)
     - `check` cấp một lần, phát thưởng (túi đầy thành Ground_Drop riêng), mở Title, gửi thông báo; `reconcileOnLoad` theo cấp, mốc cường hóa đang mặc, bang hội; `setTitle` bật/tắt, từ chối Title chưa mở; Title không cộng chỉ số
     - _Requirements: 10.10, 10.12, 10.13, 10.14, 10.15, 10.16, 10.17_
-  - [ ] 16.4 Nối Daily và Achievement vào World
+  - [x] 16.4 Nối Daily và Achievement vào World
     - `server/world.ts`: `onDailyReset` từ `ServerClock`; phát sự kiện kill/collect/boss/pvp/lên cấp/cường hóa/bang/nhiệm vụ cho hai hệ thống; `ensureForPlayer` và `reconcileOnLoad` khi nạp; xử lý `title`; gửi Title trong 200 m và `daily`/`achievements` trong `SelfCombat`
     - `server/karma.ts`: mở hàm tra cửa sổ 10 phút cho `DailySystem`
     - _Requirements: 10.3, 10.6, 10.13, 10.14, 10.20, 13.8_
-  - [ ] 16.5 Giao diện nhiệm vụ ngày, thành tựu, danh hiệu ở client
+  - [x] 16.5 Giao diện nhiệm vụ ngày, thành tựu, danh hiệu ở client
     - `client/src/entities/nameTag.ts` vẽ Title phía trên tên; tạo `client/src/ui/dailyUi.ts` (tiến độ, thưởng, đếm ngược tới Daily_Reset) và `client/src/ui/achievementUi.ts` (đã đạt, tiến độ, Title đã mở, bật/tắt)
     - _Requirements: 10.18, 10.19_
-  - [ ]* 16.6 Viết property test cho cấp nhiệm vụ ngày
+  - [x]* 16.6 Viết property test cho cấp nhiệm vụ ngày
     - **Property 73: Daily_Reset cấp đúng 5 nhiệm vụ theo cảnh giới cho Player đủ cấp**
     - **Validates: Requirements 10.2**
     - File `tests/dailyRules.test.ts`
-  - [ ]* 16.7 Viết property test cho danh sách ổn định theo ngày
+  - [x]* 16.7 Viết property test cho danh sách ổn định theo ngày
     - **Property 74: Danh sách Daily_Quest ổn định theo ngày khi nạp nhân vật**
     - **Validates: Requirements 10.3**
     - File `tests/daily.test.ts`
-  - [ ]* 16.8 Viết property test cho hoàn thành một lần
+  - [x]* 16.8 Viết property test cho hoàn thành một lần
     - **Property 75: Mỗi Daily_Quest hoàn thành tối đa một lần mỗi ngày**
     - **Validates: Requirements 10.4**
     - File `tests/dailyRules.test.ts`
-  - [ ]* 16.9 Viết property test cho đếm thắng PvP
+  - [x]* 16.9 Viết property test cho đếm thắng PvP
     - **Property 76: Thắng PvP tính một lần mỗi nạn nhân trong 10 phút, loại trừ Innocent_Player**
     - **Validates: Requirements 10.6, 10.7**
     - File `tests/daily.test.ts`
-  - [ ]* 16.10 Viết property test cho công thức thưởng
+  - [x]* 16.10 Viết property test cho công thức thưởng
     - **Property 77: Thưởng Daily_Quest đúng công thức kinh nghiệm và vàng**
     - **Validates: Requirements 10.8**
     - File `tests/dailyRules.test.ts`
-  - [ ]* 16.11 Viết property test cho thưởng khi túi đầy
+  - [x]* 16.11 Viết property test cho thưởng khi túi đầy
     - **Property 78: Thưởng khi túi đầy trở thành Ground_Drop riêng, không mất vật phẩm**
     - **Validates: Requirements 10.10**
     - File `tests/daily.test.ts`
-  - [ ]* 16.12 Viết property test cho cấp Achievement một lần
+  - [x]* 16.12 Viết property test cho cấp Achievement một lần
     - **Property 79: Achievement cấp đúng một lần và mở Title kèm theo**
     - **Validates: Requirements 10.12**
     - File `tests/achievement.test.ts`
-  - [ ]* 16.13 Viết property test cho cấp bù khi nạp
+  - [x]* 16.13 Viết property test cho cấp bù khi nạp
     - **Property 80: Cấp bù Achievement khi nạp theo trạng thái hiện có, không trùng**
     - **Validates: Requirements 10.13**
-  - [ ]* 16.14 Viết property test cho trạng thái Title
+  - [x]* 16.14 Viết property test cho trạng thái Title
     - **Property 81: Title đang bật luôn hợp lệ và tối đa một**
     - **Validates: Requirements 10.14, 10.15, 10.16**
-  - [ ]* 16.15 Viết property test cho Title không cộng chỉ số
+  - [x]* 16.15 Viết property test cho Title không cộng chỉ số
     - **Property 82: Title không ảnh hưởng chỉ số chiến đấu**
     - **Validates: Requirements 10.17**
-  - [ ]* 16.16 Viết unit test cho dữ liệu thành tựu
+  - [x]* 16.16 Viết unit test cho dữ liệu thành tựu
     - File `tests/achievementData.test.ts`: ≥30 Achievement, đủ 7 nhóm, Title tham chiếu hợp lệ
     - _Requirements: 10.11_
 
-- [ ] 17. Checkpoint - Ensure all tests pass
+- [x] 17. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 18. Thú cưỡi và linh thú
-  - [ ] 18.1 Khai báo Mount, Spirit_Pet và nguồn nhận
+- [x] 18. Thú cưỡi và linh thú
+  - [x] 18.1 Khai báo Mount, Spirit_Pet và nguồn nhận
     - Tạo `shared/data/mounts.ts` và `shared/data/spiritPets.ts` (hằng số, `petExpToNext`)
     - Thêm vật phẩm Mount/Spirit_Pet vào `shared/data/items.ts`; mỗi nguồn ít nhất 1 Mount và 1 Spirit_Pet: thưởng nhiệm vụ (`shared/data/quests.ts`), đồ rơi boss (`shared/data/worldBosses.ts`), công thức (`shared/data/recipes.ts`)
     - _Requirements: 11.1, 11.2_
-  - [ ] 18.2 Thêm hệ số tốc chạy và nguồn chỉ số linh thú vào `shared/`
+  - [x] 18.2 Thêm hệ số tốc chạy và nguồn chỉ số linh thú vào `shared/`
     - `shared/movement.ts`: nhận hệ số tốc chạy khi cưỡi (chỉ áp trên mặt đất, không áp khi ngự kiếm) để client dự đoán trùng server
     - `shared/progression.ts`: `computeStats` nhận bonus phụ `statPerLevel × petLevel`
     - _Requirements: 11.5, 11.9, 11.14_
-  - [ ] 18.3 Viết `server/mount.ts` (`MountSystem`)
+  - [x] 18.3 Viết `server/mount.ts` (`MountSystem`)
     - `requestMount` kiểm tra cấp 10, ngoài giao tranh 6 giây, không ngự kiếm, không dưới nước, không chết/khống chế, không trong 3 giây chờ; vận công 1,5 giây; `dismount`; `forceDismount(reason)` đặt chờ 3 giây khi do sát thương/khống chế
     - _Requirements: 11.3, 11.4, 11.6, 11.7, 11.8_
-  - [ ] 18.4 Viết `server/spiritPet.ts` (`SpiritPetSystem`)
+  - [x] 18.4 Viết `server/spiritPet.ts` (`SpiritPetSystem`)
     - Chọn/cất linh thú (1 đi theo, ≤10 trong kho, kho đầy giữ dạng vật phẩm và báo); kỹ năng hỗ trợ theo điều kiện, hồi chiêu ≥30 giây; nhận 20% exp chủ, lên cấp theo `petExpToNext`, trần `min(cấp chủ, 60)`; cất khi chủ chết, theo lại khi hồi sinh; không vào bảng thù hận, không nhận/gây sát thương
     - _Requirements: 11.11, 11.12, 11.13, 11.15, 11.16, 11.17, 11.18, 11.19, 11.20_
-  - [ ] 18.5 Nối Mount và Spirit_Pet vào combat và World
+  - [x] 18.5 Nối Mount và Spirit_Pet vào combat và World
     - `server/combat.ts`: nhận sát thương, dùng kỹ năng, đánh thường, bị khống chế gọi `forceDismount`
     - `server/world.ts`: xử lý `mount`, `dismount`, `pet` (kiểm tra sở hữu, giới hạn tần suất); buộc xuống khi ngự kiếm/xuống nước; truyền hệ số tốc chạy vào mô phỏng; chia exp cho linh thú trong `grantExp`; gửi `mount`/`pet` trong snapshot 200 m
     - _Requirements: 11.5, 11.6, 11.10, 11.14, 11.17, 13.8_
-  - [ ] 18.6 Hiển thị Mount và Spirit_Pet ở client
+  - [x] 18.6 Hiển thị Mount và Spirit_Pet ở client
     - `client/src/entities/avatar.ts`: model Mount và tư thế ngồi; tạo `client/src/entities/petView.ts` (model, tên có tên chủ, khác Summon); tạo `client/src/ui/mountPetUi.ts`; `client/src/game.ts` dự đoán di chuyển với hệ số tốc chạy khi cưỡi
     - _Requirements: 11.5, 11.10, 11.21, 11.22_
-  - [ ]* 18.7 Viết property test cho điều kiện lên Mount
+  - [x]* 18.7 Viết property test cho điều kiện lên Mount
     - **Property 83: Lên Mount thành công khi và chỉ khi thỏa toàn bộ điều kiện**
     - **Validates: Requirements 11.3, 11.4**
     - File `tests/mount.test.ts`
-  - [ ]* 18.8 Viết property test cho tốc chạy khi cưỡi
+  - [x]* 18.8 Viết property test cho tốc chạy khi cưỡi
     - **Property 84: Tốc chạy khi cưỡi theo độ hiếm, ngự kiếm không cộng tốc Mount**
     - **Validates: Requirements 11.5, 11.9**
-  - [ ]* 18.9 Viết property test cho buộc xuống Mount
+  - [x]* 18.9 Viết property test cho buộc xuống Mount
     - **Property 85: Buộc xuống Mount tức thì và chặn lên lại 3 giây khi bị ép xuống**
     - **Validates: Requirements 11.6, 11.7**
-  - [ ]* 18.10 Viết property test cho giới hạn linh thú
+  - [x]* 18.10 Viết property test cho giới hạn linh thú
     - **Property 86: Giới hạn linh thú đi theo và trong kho**
     - **Validates: Requirements 11.12, 11.13**
     - File `tests/pet.test.ts`
-  - [ ]* 18.11 Viết property test cho chỉ số linh thú
+  - [x]* 18.11 Viết property test cho chỉ số linh thú
     - **Property 87: Linh thú cộng chỉ số theo cấp của nó**
     - **Validates: Requirements 11.14**
-  - [ ]* 18.12 Viết property test cho kinh nghiệm linh thú
+  - [x]* 18.12 Viết property test cho kinh nghiệm linh thú
     - **Property 88: Kinh nghiệm linh thú bằng 20% của chủ, trần theo cấp chủ và 60**
     - **Validates: Requirements 11.17, 11.18, 11.19**
-  - [ ]* 18.13 Viết property test cho linh thú ngoài chiến đấu
+  - [x]* 18.13 Viết property test cho linh thú ngoài chiến đấu
     - **Property 89: Linh thú luôn đứng ngoài chiến đấu**
     - **Validates: Requirements 11.16**
 

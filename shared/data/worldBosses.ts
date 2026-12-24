@@ -29,7 +29,11 @@ function schedule(id: string, level: number, zoneId: string, x: number, z: numbe
   return {
     id, monsterId: id, name: getMonster(id)!.name, level, realmId: realmForLevel(level).id,
     zoneId, zone: HUNTING_GROUNDS.find(g => g.id === zoneId)!.name, spawn: { x, z },
-    times, rewardTiers: BOSS_LOOT[id],
+    times, rewardTiers: BOSS_LOOT[id].map((table,i) => ({
+      ...table, drops:[...table.drops,
+        {item:'mount_tu_lan',chance:[0.08,0.05,0.02][i]},
+        {item:'pet_thanh_dieu',chance:[0.12,0.08,0.04][i]}],
+    })) as WorldBossDef['rewardTiers'],
   };
 }
 

@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 /** Bảng tên nổi trên đầu, vẽ bằng canvas. */
 /** Bảng tên: dòng bang hội (nếu có) ở trên, tên ở giữa, môn phái/cấp ở dưới. Phần dưới cùng luôn ở cùng độ cao. */
-export function createNameTag(name: string, sub: string, color = '#ffffff', guild?: string | null, guildEnemy = false): THREE.Sprite {
+export function createNameTag(name: string, sub: string, color = '#ffffff', guild?: string | null, guildEnemy = false, title?: string): THREE.Sprite {
   const scale = 2;
-  const top = guild ? 22 : 0;
+  const top = (guild ? 22 : 0) + (title ? 22 : 0);
   const canvas = document.createElement('canvas');
   canvas.width = 256 * scale;
   canvas.height = (64 + top) * scale;
@@ -21,7 +21,16 @@ export function createNameTag(name: string, sub: string, color = '#ffffff', guil
     ctx.strokeText(label, 128, 16);
     ctx.fillStyle = guildEnemy ? '#ff6a5a' : '#7fe3c4';
     ctx.fillText(label, 128, 16);
-    ctx.translate(0, top);
+    ctx.translate(0, 22);
+  }
+  if (title) {
+    ctx.font = '600 16px "Segoe UI", sans-serif';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#231509';
+    ctx.fillStyle = '#ffe090';
+    ctx.strokeText(title,128,17);
+    ctx.fillText(title,128,17);
+    ctx.translate(0,22);
   }
   ctx.font = '600 22px "Segoe UI", "Noto Sans", sans-serif';
   ctx.lineWidth = 4;

@@ -11,6 +11,12 @@ import type { Logger } from './logger';
  */
 
 export interface CharacterRecord {
+  mounts?: string[];
+  pets?: import('../shared/data/spiritPets').PetRecord[];
+  activePet?: string | null;
+  petReadyAt?: number;
+  daily?: import('../shared/data/dailyQuests').DailyState;
+  achievements?: import('../shared/data/achievements').AchievementView;
   bossRewards?: { date: string; count: number };
   dao?: string | null;
   skillLevels?: Record<string, number>;

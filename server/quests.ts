@@ -94,6 +94,7 @@ export class QuestSystem {
     p.record.bag = trial;
     delete p.record.quests.active[q.id];
     p.record.quests.done.push(q.id);
+    this.svc.achievements?.check(p,'quest',p.record.quests.done.length);
     this.items.addGold(p, q.rewards.gold);
     const parts = items.map((it) => `${getItem(it.id)!.name}${it.n > 1 ? ` ×${it.n}` : ''}`);
     if (q.rewards.gold) parts.push(`${q.rewards.gold} vàng`);

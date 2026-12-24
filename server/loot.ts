@@ -12,6 +12,11 @@ export class LootSystem {
   private nextId = 1;
   constructor(private items: ItemSystem, private rng: () => number) {}
 
+  privateDrop(p: PlayerSession, item: GroundDrop['item'], pos: {x:number;z:number}, tick: number) {
+    const id = this.nextId++;
+    this.drops.set(id,{id, x:pos.x, z:pos.z, item, createdAtTick:tick, ownerIds:[p.id], questOnly:[p.id]});
+  }
+
   reward(p: PlayerSession, table: LootTable, pos: { x: number; z: number }, tick: number, goldOnly: boolean) {
     const roll = (min: number, max: number) => min + Math.floor(this.rng() * (max - min + 1));
     const gold = roll(...goldRange(table));
@@ -21,11 +26,7 @@ export class LootSystem {
       if (this.rng() >= dropChance(entry)) continue;
       const id = entry.item ?? weaponFor(p.sect.id, entry.weaponTier!);
       const item = { id, n: roll(entry.min ?? 1, entry.max ?? entry.min ?? 1) };
-      const drop: GroundDrop = {
-        id: this.nextId++, x: pos.x, z: pos.z, item, createdAtTick: tick,
-        ownerIds: [p.id], questOnly: [p.id],
-      };
-      this.drops.set(drop.id, drop);
+      this.privateDrop(p,item,pos,tick);
       items.push(item);
     }
     this.items.changed(p);

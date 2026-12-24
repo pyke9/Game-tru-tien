@@ -83,6 +83,7 @@ export class ForgeSystem {
     this.svc.notify(p, text, ok ? 'loot' : 'fail');
     this.svc.send(p, { t: 'forge', ok, item: id, from: e, to, text });
     this.log.info(`${p.name} cường hóa ${id} +${e} → +${to}`, { roll: Number(roll.toFixed(3)), rate: cost.rate, charm: useCharm });
+    if (ok) this.svc.achievements?.check(p,'enhance',to);
     this.items.changed(p);
     if (eqSlot === 'weapon' && to !== e) this.svc.broadcastVis(p);
   }

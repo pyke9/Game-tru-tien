@@ -1,3 +1,4 @@
+import { mountControl, type MountSystem } from './mount';
 import type { BossSystem } from './boss';
 import { DEBUFF_TYPES } from '../shared/combat';
 import type { SkillSystem } from './skillSystem';
@@ -35,6 +36,7 @@ import {
 
 /** Phần thế giới mà hệ thống chiến đấu cần biết. */
 export interface CombatWorld {
+  readonly mounts?: Pick<MountSystem,'forceDismount'>;
   readonly skills?: SkillSystem;
   readonly summons: SummonManager;
   readonly tick: number;
@@ -123,6 +125,7 @@ export class CombatSystem {
 
     if ((p.record.sectRes ?? 0) < this.cost(sk)) return `Không đủ ${p.sect.resource.name}.`;
     if (sk.castTime > 0) {
+      this.world.mounts?.forceDismount(p,'skill');
       const end = this.tick + secToTicks(sk.castTime);
       p.cast = { skillId: sk.id, targetId: target.id, start: this.tick, end, x: p.state.x, z: p.state.z };
       p.gcdUntil = this.tick + secToTicks(GLOBAL_COOLDOWN);
@@ -184,6 +187,7 @@ export class CombatSystem {
       return;
     }
     p.mp -= sk.mpCost;
+    this.world.mounts?.forceDismount(p,'skill');
     p.cooldowns.set(sk.id, this.tick + secToTicks(sk.cooldown));
     if (sk.slot !== 0) p.gcdUntil = Math.max(p.gcdUntil, this.tick + secToTicks(GLOBAL_COOLDOWN));
     p.lastCombatTick = this.tick;
@@ -312,6 +316,7 @@ export class CombatSystem {
       case 'revive':
         if (isPlayer(dst) && !dst.alive) {
           dst.alive = true;
+          if (dst.record.activePet) dst.refreshStats(false);
           dst.hp = Math.max(1, Math.round(dst.maxHp * e.pct / 100));
           dst.inputs.length = 0;
           dst.lastCombatTick = this.tick;
@@ -442,6 +447,7 @@ export class CombatSystem {
       return 0;
     }
     const dealt = Math.min(amount, dst.hp);
+    if (dealt > 0 && isPlayer(dst)) this.world.mounts?.forceDismount(dst,'damage');
     dst.hp -= amount;
     this.world.bosses?.damage(src, dst, dealt);
     this.emit(
@@ -488,6 +494,8 @@ export class CombatSystem {
     victim.hp = 0;
     victim.statuses = [];
     if (isPlayer(victim)) {
+      this.world.mounts?.forceDismount(victim,'death');
+      if (victim.record.activePet) victim.refreshStats(false);
       victim.cast = null;
       victim.auto = null;
       victim.diedTick = this.tick;
@@ -511,6 +519,7 @@ export class CombatSystem {
     duration: number,
     o: { amount?: number; interval?: number; pct?: number; stat?: Status['stat']; name: string },
   ): void {
+    if (isPlayer(dst) && mountControl(type)) this.world.mounts?.forceDismount(dst,'control');
     const key = `${sk.id}:${type}`;
     const interval = secToTicks(o.interval ?? 1);
     const st: Status = {

@@ -1,3 +1,8 @@
+import { MountPetUi } from './ui/mountPetUi';
+import { mountSpeed } from '../../shared/data/mounts';
+import { DailyUi } from './ui/dailyUi';
+import { AchievementUi } from './ui/achievementUi';
+import { TITLES } from '../../shared/data/achievements';
 import { BossUi } from './ui/bossUi';
 import { SkillWindow } from './ui/skillUi';
 import { scaledSkill } from '../../shared/skillScaling';
@@ -145,6 +150,10 @@ export class Game {
   private self: CharacterInfo;
   private selfAvatar: Avatar;
   private skills: SkillDef[];
+  private mountUi: MountPetUi;
+  private mountId?: string;
+  private dailyUi: DailyUi;
+  private achievementUi: AchievementUi;
   private bossUi: BossUi;
   private skillWin: SkillWindow;
   private skillTexts: Record<string, string>;
@@ -315,6 +324,9 @@ export class Game {
       tradeToggle: (slot) => this.tradeWin.toggleSlot(slot),
       forgeSelect: (src) => this.forgeWin.select(src),
     };
+    this.mountUi = new MountPetUi(uiRoot,m=>this.conn.send(m));
+    this.dailyUi = new DailyUi(uiRoot);
+    this.achievementUi = new AchievementUi(uiRoot,id => this.conn.send({t:'title',id}));
     this.bossUi = new BossUi(uiRoot, id => this.roster.get(id)?.name ?? '#' + id,
       id => this.conn.send({ t: 'pickup', id }));
     this.skillWin = new SkillWindow(uiRoot, this.ui, actions);
@@ -515,6 +527,7 @@ export class Game {
         }
       }
     });
+    this.listen('achievement', m => this.hud.message('Đạt thành tựu và mở danh hiệu '+TITLES.get(m.id)+'!', 'system'));
     this.listen('sys', (m) => this.hud.message(m.text, 'system'));
     this.listen('inv', (m) => {
       this.ui.gold = m.gold;
@@ -668,6 +681,7 @@ export class Game {
   private params(): MoveParams {
     const mods = moveModifiers(this.me?.st ?? [], this.me?.dead ?? false);
     return {
+      mountSpeed: mountSpeed(this.mountId),
       runSpeed: (getSect(this.self.sectId)?.moveSpeed ?? 6) * mods.speedMul,
       canFly: canFly(this.self.level),
       rooted: mods.rooted,
@@ -679,6 +693,13 @@ export class Game {
     this.serverTickAt = performance.now();
     this.me = m.me;
     this.ui.me = m.me;
+    const riding = m.companions?.[this.selfId];
+    this.mountId = riding?.mount;
+    this.selfAvatar.companions(riding?.mount,riding?.pet,(m.me.remountAt ?? 0)>m.tick);
+    this.mountUi.update(m.me,this.mountId,m.tick,this.conn.serverNow());
+    this.dailyUi.update(m.me,this.self.level,this.conn.serverNow());
+    this.achievementUi.update(m.me.achievements);
+    this.selfAvatar.setTitle(TITLES.get(m.titles?.[this.selfId] ?? ''));
     this.bossUi.update(m.boss, m.gd, m.you);
     const skillKey = JSON.stringify([m.me.dao, m.me.skillLevels, m.me.skillResets]);
     if (this.skillKey !== skillKey) {
@@ -743,6 +764,10 @@ export class Game {
         },
         { tick: m.tick, x, y, z, yaw, flags, hp },
       );
+      const avatar = this.entities.get(id)?.view;
+      const riding = m.companions?.[id];
+      if (avatar instanceof Avatar) avatar.companions(riding?.mount,riding?.pet);
+      if (avatar instanceof Avatar) avatar.setTitle(TITLES.get(m.titles?.[id] ?? ''));
     }
     for (const [id, x, y, z, yaw, flags, hp, typeIdx, level, summon] of m.ms) {
       const def = MONSTERS[typeIdx];
@@ -1197,7 +1222,7 @@ export class Game {
 
   /** Esc: đóng cửa sổ trên cùng trước, hết cửa sổ mới bỏ mục tiêu. */
   private closeTopWindow(): boolean {
-    const open = [this.bossUi, this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
+    const open = [this.mountUi,this.dailyUi,this.achievementUi,this.bossUi, this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
     if (open.length === 0) return false;
     open.sort((a, b) => b.zIndex - a.zIndex)[0].close();
     hideTooltip();
@@ -1235,6 +1260,9 @@ export class Game {
       this.setTarget(null);
     });
     this.input.bindSkillSlots(i => this.useSlot(i));
+    this.input.onPress('KeyM', () => this.mountUi.toggle());
+    this.input.onPress('KeyI', () => this.dailyUi.toggle());
+    this.input.onPress('KeyY', () => this.achievementUi.toggle());
     this.input.onPress('KeyN', () => this.bossUi.toggle());
     this.input.onPress('KeyK', () => this.skillWin.toggle());
     this.input.onPress('KeyH', () => this.usePotion('hp'));

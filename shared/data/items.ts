@@ -1,3 +1,6 @@
+import { MOUNTS } from './mounts';
+import { SPIRIT_PETS } from './spiritPets';
+import { REALMS } from '../progression';
 import { HUNTING_GROUNDS } from './monsters';
 import { SECTS } from './sects';
 
@@ -68,7 +71,7 @@ export interface ItemDef {
   sectId?: string;
   bonus?: StatBonus;
   // Thuốc
-  use?: { hp?: number; mp?: number; cooldownGroup: string; cooldown: number };
+  use?: { mount?: string; pet?: string; stones?: number; hp?: number; mp?: number; cooldownGroup: string; cooldown: number };
 }
 
 // ---------- Trang bị sinh theo bảng ----------
@@ -238,7 +241,23 @@ const SPECIAL: ItemDef[] = [
   { id: 'q_hoa_tam', name: 'Hỏa Thạch Tâm', kind: 'quest', rarity: 'common', stack: 20, sell: 0, buy: 0, description: 'Lõi đá còn nóng của Thạch Khôi.' },
 ];
 
-export const ITEMS: readonly ItemDef[] = [...buildEquipment(), ...SPECIAL];
+const chests: ItemDef[] = REALMS.map((r,i) => ({
+  id:'daily_'+r.id, name:'Rương '+r.name, kind:'consumable', rarity:'rare', stack:20,
+  buy:0, sell:0, use:{stones:i+1,cooldownGroup:'daily',cooldown:0},
+  description:'Mở nhận '+(i+1)+' Luyện Khí Thạch.',
+}));
+const companions: ItemDef[] = [
+  ...MOUNTS.map((m): ItemDef => ({
+    id:'mount_'+m.id,name:'Yên '+m.name,kind:'consumable',rarity:m.rarity==='legendary'?'epic':m.rarity,
+    stack:1,buy:0,sell:0,use:{mount:m.id,cooldownGroup:'mount',cooldown:0},
+    description:'Mở khóa '+m.name+' · Tốc chạy +'+m.speedBonusPct+'% từ cấp 10.',
+  })),
+  ...SPIRIT_PETS.map((p): ItemDef => ({
+    id:'pet_'+p.id,name:'Trứng '+p.name,kind:'consumable',rarity:'rare',stack:1,buy:0,sell:0,
+    use:{pet:p.id,cooldownGroup:'pet',cooldown:0},description:'Nhận '+p.name+' · Đồng hành từ cấp 15.',
+  })),
+];
+export const ITEMS: readonly ItemDef[] = [...buildEquipment(), ...SPECIAL, ...chests, ...companions];
 
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export function getItem(id: string): ItemDef | undefined {

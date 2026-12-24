@@ -147,6 +147,8 @@ export class BossSystem {
       const p = this.world.sessions.get(id)!;
       const kind = eligibility(p.level, def.level, points, m.maxHp);
       if (kind === 'none') return;
+      this.world.achievements.check(p,'worldboss');
+      this.world.daily.onBossReward(p);
       const old = p.record.bossRewards;
       const count = old?.date === date ? old.count : 0;
       if (count >= BOSS_REWARD_DAILY_CAP) return this.world.sys(p, 'Đã đạt giới hạn 2 lần thưởng boss hôm nay.');

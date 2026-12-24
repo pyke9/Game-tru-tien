@@ -65,9 +65,9 @@ export function attributesAt(sect: SectDef, level: number): AttributeSet {
   };
 }
 
-export function computeStats(sect: SectDef, level: number): CombatStats {
+export function computeStats(sect: SectDef, level: number, bonus: import('./data/items').StatBonus = {}): CombatStats {
   const a = attributesAt(sect, level);
-  return {
+  const stats = {
     attributes: a,
     maxHp: Math.round((120 + a.the * 12 + level * 10) * sect.hpMultiplier),
     maxMp: Math.round((80 + a.linh * 8 + level * 6) * sect.mpMultiplier),
@@ -82,4 +82,6 @@ export function computeStats(sect: SectDef, level: number): CombatStats {
     moveSpeed: sect.moveSpeed,
     attackRange: sect.attackRange,
   };
+  for (const key of Object.keys(bonus) as (keyof typeof bonus)[]) stats[key] += bonus[key] ?? 0;
+  return stats;
 }

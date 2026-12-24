@@ -52,6 +52,10 @@ export interface BossScheduleView {
 }
 
 export type ClientMessage =
+  | { t: 'mount'; id: string }
+  | { t: 'dismount' }
+  | { t: 'pet'; id: string | null }
+  | { t: 'title'; id: string | null }
   | { t: 'pickup'; id: number }
   // --- Trước khi vào game (sảnh): đăng nhập / đăng ký, chọn nhân vật ---
   | { t: 'auth'; v: number; mode: 'login' | 'register'; user: string; pass: string }
@@ -158,6 +162,15 @@ export interface StatusView {
 export type DeployableTuple = [id: number, x: number, z: number, radius: number, ticksLeft: number];
 
 export interface SelfCombat {
+  mounts?: string[];
+  mounting?: {id:string; end:number} | null;
+  remountAt?: number;
+  pets?: import('./data/spiritPets').PetRecord[];
+  activePet?: string | null;
+  petReadyAt?: number;
+  daily?: import('./data/dailyQuests').DailyState;
+  dailyResetAt?: number;
+  achievements?: import('./data/achievements').AchievementView;
   dao?: string | null;
   skillLevels?: Record<string, number>;
   skillPoints?: number;
@@ -243,6 +256,8 @@ export type ServerMessage =
       ack: number;
       you: MoveState;
       me: SelfCombat;
+      companions?: Record<number,{mount?:string; pet?:string}>;
+      titles?: Record<number,string>;
       ps: PlayerTuple[];
       ms: MonsterTuple[];
       ev: CombatEvent[];
@@ -256,6 +271,7 @@ export type ServerMessage =
   | { t: 'pvis'; id: number; v: GearVis }
   | { t: 'sys'; text: string }
   /** Thông báo chỉ gửi cho mình: không dùng được kỹ năng, nhận kinh nghiệm... */
+  | { t: 'achievement'; id: string }
   | { t: 'notice'; text: string; kind: 'fail' | 'exp' | 'level' | 'loot' | 'quest' }
   /** Toàn bộ túi đồ, trang bị, vàng: gửi khi vào game và mỗi lần thay đổi. */
   | { t: 'inv'; gold: number; bag: Bag; eq: Equipment; enh: EnhanceMap }

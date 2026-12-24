@@ -1,3 +1,9 @@
+import { MountSystem } from './mount';
+import { SpiritPetSystem } from './spiritPet';
+import { mountSpeed } from '../shared/data/mounts';
+import { DailySystem } from './daily';
+import { AchievementSystem } from './achievement';
+import { KarmaSystem } from './karma';
 import { ServerClock } from './serverClock';
 import { BossSystem } from './boss';
 import { LootSystem } from './loot';
@@ -79,6 +85,11 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   readonly combat: CombatSystem;
   readonly monsters: MonsterManager;
   readonly bosses: BossSystem;
+  readonly mounts: MountSystem;
+  readonly pets = new SpiritPetSystem(this);
+  readonly karma = new KarmaSystem();
+  readonly achievements = new AchievementSystem(this);
+  readonly daily: DailySystem;
   readonly loot: LootSystem;
   readonly clock: ServerClock;
   private stateStore: ServerStateStore;
@@ -113,6 +124,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.combat = new CombatSystem(this, rng);
     this.summons = new SummonManager(hf, this.combat);
     this.monsters = new MonsterManager(this, this.combat, hf, log.child('monsters'), rng);
+    this.mounts = new MountSystem(this,hf);
     this.items = new ItemSystem(this, log.child('items'), rng);
     this.quests = new QuestSystem(this, this.items, log.child('quests'));
     this.forge = new ForgeSystem(this, this.items, log.child('forge'), rng);
@@ -128,13 +140,15 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.scheduleEnabled = opts.spawnMonsters ?? true;
     this.loot = new LootSystem(this.items, rng);
     this.bosses = new BossSystem(this, opts.serverState, log.child('boss'), opts.environment.tz);
+    this.daily = new DailySystem(this,opts.environment.tz);
     this.clock = new ServerClock({
       onBossCue: (def, seconds) => this.bosses.onBossCue(def, seconds),
       onBossSpawn: (def, at) => {
         this.bosses.onBossSpawn(def, at, Date.now());
         this.broadcast(this.scheduleMessage());
       },
-      onDailyReset: () => {
+      onDailyReset: at => {
+        this.daily.onServerReset(at);
         for (const p of this.sessions.values()) {
           delete p.record.bossRewards;
           this.persist(p);
@@ -250,6 +264,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         const n = p.party === null ? 1 : groupSize.get(p.party)!;
         this.grantExp(p, expForKill(partyExpShare(base, n), p.level, victim.level));
         this.quests.onKill(p, victim.def.id);
+        this.achievements.check(p,'kills');
+        this.daily.onKill(p,victim.def.id);
       }
       // Chủ chiến lợi phẩm: người ra đòn kết liễu, nếu không thì người gây thù nhiều nhất.
       let owner = killer instanceof PlayerSession && earners.includes(killer) ? killer : null;
@@ -265,6 +281,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       for (const p of earners) this.quests.checkCollect(p, before.get(p)!);
       this.monsters.onKilled(victim);
     } else if (victim instanceof PlayerSession) {
+      if (killer instanceof PlayerSession) this.daily.onPvpWin(killer, victim, this.tick);
       this.guilds.wars.onKill(killer, victim);
       const by = killer ? `${killer.name}` : 'không rõ';
       this.log.info(`${victim.name} trọng thương bởi ${by}`);
@@ -272,7 +289,16 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     }
   }
 
+  grantItem(p: PlayerSession, id: string, n: number) {
+    const left = addItem(p.record.bag,id,n);
+    if (left > 0) {
+      this.loot.privateDrop(p,{id,n:left},p.state,this.tick);
+      this.notify(p,'Túi đầy. Nhặt thưởng tại chỗ trong 120 giây.','fail');
+    }
+  }
+
   grantExp(p: PlayerSession, amount: number): void {
+    this.pets.grantExp(p,amount);
     if (p.level >= MAX_LEVEL) return;
     p.record.exp += amount;
     send(p.ws, { t: 'notice', text: `Nhận ${amount} kinh nghiệm.`, kind: 'exp' });
@@ -291,6 +317,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       const party = this.party.get(p);
       if (party) this.party.broadcast(party);
       this.guilds.onLevel(p);
+      this.daily.ensureForPlayer(p);
+      this.achievements.check(p,'level',p.level);
     }
     this.store.put(p.record);
     this.broadcast({ t: 'pinfo', player: p.info() });
@@ -390,6 +418,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       env: this.environment.snapshot(Date.now()),
     });
     send(ws, this.scheduleMessage());
+    this.daily.ensureForPlayer(session);
+    this.achievements.reconcileOnLoad(session);
     this.items.sendInv(session);
     this.quests.sendLog(session);
     this.broadcast({ t: 'pjoin', player: session.info() }, session.id);
@@ -439,10 +469,27 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         if (s.inputs.length > 30) s.inputs.splice(0, s.inputs.length - 30);
         return;
       }
+      case 'dismount':
+        return this.mounts.dismount(s);
+      case 'mount':
+      case 'pet': {
+        const gate = msg.t === 'mount' ? 'mountRequestAt' : 'petRequestAt';
+        if (this.tick < s[gate]) return;
+        s[gate] = this.tick + Math.ceil(SIM_HZ/4);
+        if (typeof msg.id !== 'string' && !(msg.t === 'pet' && msg.id === null)) return;
+        const error = msg.t === 'mount' ? this.mounts.requestMount(s,msg.id as string) : this.pets.select(s,msg.id);
+        if (error) this.notice(s,error);
+        return;
+      }
+      case 'title':
+        if (msg.id === null || typeof msg.id === 'string') this.achievements.setTitle(s,msg.id);
+        return;
       case 'pickup': {
         if (typeof msg.id !== 'number' || !Number.isSafeInteger(msg.id)) return;
+        const item = this.loot.drops.get(msg.id)?.item;
         const error = this.loot.tryPickup(s, msg.id, this.tick);
         if (error) this.notice(s, error);
+        else if (item && 'id' in item) this.daily.onCollect(s,item.id,item.n);
         return;
       }
       case 'dao':
@@ -615,6 +662,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         const lv = Math.round(Number(args[0]));
         if (!Number.isFinite(lv) || lv < 1 || lv > MAX_LEVEL) return reply(`Cấp phải từ 1 đến ${MAX_LEVEL}.`);
         s.level = lv;
+        this.daily.ensureForPlayer(s);
+        this.achievements.check(s,'level',lv);
         this.skills.restore(s);
         send(s.ws, { t: 'skillbook', texts: this.skillTexts(s) });
         s.record.exp = 0;
@@ -748,9 +797,13 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   step(): void {
     this.tick++;
     const now = Date.now();
-    for (const s of this.sessions.values()) this.stepPlayerMovement(s, now);
+    for (const s of this.sessions.values()) {
+      this.mounts.update(s);
+      this.stepPlayerMovement(s,now);
+    }
     this.bosses.update(now);
     if (this.scheduleEnabled) this.clock.tick(now);
+    else if (now >= this.daily.resetAt) this.daily.onServerReset(now);
     this.loot.update(this.tick);
     this.summons.expire(this.tick);
     this.combat.update(this.allUnits(), this.sessions.values());
@@ -758,6 +811,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.monsters.update();
     this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick);
     this.combat.updateZones();
+    for (const s of this.sessions.values()) this.pets.update(s,now);
     if (this.tick % SIM_HZ === 0) {
       this.environment.update(now);
       this.trade.update();
@@ -774,12 +828,14 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private stepPlayerMovement(s: PlayerSession, now: number): void {
     const mods = moveModifiers(s.statuses, !s.alive);
-    const params = { runSpeed: s.sect.moveSpeed * mods.speedMul, canFly: canFly(s.level), rooted: mods.rooted };
+    const params = { mountSpeed:mountSpeed(s.mount), runSpeed: s.sect.moveSpeed * mods.speedMul, canFly: canFly(s.level), rooted: mods.rooted };
     s.tokens = Math.min(INPUT_TOKENS_MAX, s.tokens + 1);
     let processed = 0;
     while (s.tokens > 0 && s.inputs.length > 0) {
       const inp = s.inputs.shift()!;
       s.state = stepMovement(s.state, inp, params, this.hf);
+      this.mounts.update(s);
+      params.mountSpeed = mountSpeed(s.mount);
       s.ackSeq = inp.seq;
       s.tokens--;
       processed++;
@@ -793,6 +849,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         params,
         this.hf,
       );
+      this.mounts.update(s);
     }
   }
 
@@ -812,10 +869,14 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     }
     for (const s of this.sessions.values()) {
       const ps: PlayerTuple[] = [];
+      const companions: Record<number,{mount?:string;pet?:string}> = {};
+      const titles: Record<number,string> = {};
       const inAoi = new Set<number>();
       for (const o of this.sessions.values()) {
         if (o !== s && dist2(o.state, s.state) > AOI_RADIUS) continue;
         ps.push(tuples.get(o.id)!);
+        if (o.mount || o.pet) companions[o.id] = {mount:o.mount ?? undefined,pet:o.pet?.id};
+        if (o.record.achievements?.title) titles[o.id] = o.record.achievements.title;
         inAoi.add(o.id);
         // Player mới vào AOI (hoặc chính mình lúc mới vào game): gửi hình trang bị trước snapshot.
         if (!s.seenVis.has(o.id)) send(s.ws, { t: 'pvis', id: o.id, v: this.visOf(o) });
@@ -834,7 +895,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         : undefined;
       for (const summon of this.summons.near(s.state, AOI_RADIUS)) ms.push(summon.tuple(s));
       const dp = this.combat.deployables.snapshot(s.state, AOI_RADIUS, this.tick);
-      send(s.ws, { t: 'snap', boss: this.bosses.snapshot(s), gd: this.loot.near(s), dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
+      send(s.ws, { t: 'snap', companions, titles, boss: this.bosses.snapshot(s), gd: this.loot.near(s), dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
     }
   }
 
@@ -845,6 +906,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       else s.cooldowns.delete(k);
     }
     return {
+      mounts:s.record.mounts, mounting:s.mounting, remountAt:s.remountAt,
+      pets:s.record.pets, activePet:s.pet?.id, petReadyAt:s.record.petReadyAt,
+      daily:s.record.daily, dailyResetAt:this.daily.resetAt, achievements:s.record.achievements,
       skillPoints: s.record.skillPoints, skillLevels: s.record.skillLevels,
       dao: s.record.dao, skillResets: s.record.skillResets,
       resource: { name: s.sect.resource.name, value: s.record.sectRes ?? 0, max: s.sect.resource.max },

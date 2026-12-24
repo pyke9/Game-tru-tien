@@ -1,3 +1,4 @@
+import { petBonus, PET_MIN_LEVEL } from '../shared/data/spiritPets';
 import type { WebSocket } from 'ws';
 import { INPUT_TOKENS_MAX, MAX_WALK_SLOPE, WORLD_SIZE } from '../shared/constants';
 import { encodeAppearance } from '../shared/appearance';
@@ -62,6 +63,15 @@ export class PlayerSession implements Unit {
   /** Tài khoản sở hữu; quyền quản trị (lệnh dev). */
   accountId = 0;
   admin = false;
+  mount: string | null = null;
+  mounting: {id:string; end:number} | null = null;
+  remountAt = 0;
+  mountRequestAt = 0;
+  petRequestAt = 0;
+  get pet() {
+    return this.alive && this.level >= PET_MIN_LEVEL
+      ? this.record.pets?.find(p => p.id === this.record.activePet) : undefined;
+  }
   pk = false;
   party: number | null = null;
   /** Bang hội (id + tên) — nguồn chính là GuildStore, gán khi đăng nhập / vào / rời bang. */
@@ -108,7 +118,7 @@ export class PlayerSession implements Unit {
 
   /** Tính lại chỉ số theo cấp và trang bị. `fill` = hồi đầy HP/MP (khi vào game, lên cấp, hồi sinh). */
   refreshStats(fill: boolean): void {
-    const s = characterStats(this.sect, this.level, this.record.eq, this.record.enh);
+    const s = characterStats(this.sect, this.level, this.record.eq, this.record.enh, petBonus(this.pet));
     this.stats = { ...s, level: this.level };
     this.maxHp = s.maxHp;
     this.maxMp = s.maxMp;

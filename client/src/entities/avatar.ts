@@ -1,3 +1,5 @@
+import { MountView, PetView } from './petView';
+import { transitionProgress, MOUNT_ON, MOUNT_OFF, MOUNT_OFF_FAST } from './motion/transitions';
 import * as THREE from 'three';
 import { getMonster, type MonsterDef } from '../../../shared/data/monsters';
 import { FACTION_NAMES, getSect, type SectDef } from '../../../shared/data/sects';
@@ -69,6 +71,27 @@ export class Avatar implements UnitView {
   dead = false;
   /** Trung lập đang bật PK (từ cờ snapshot). */
   pk = false;
+  private ride?: MountView;
+  private follower?: PetView;
+  private seated = 0;
+  private leaving = false;
+  private fast = false;
+
+  companions(mount?:string,pet?:string,forced=false) {
+    if (mount && this.ride?.id !== mount) {
+      this.ride?.dispose();
+      this.ride = new MountView(mount);
+      this.root.add(this.ride.root);
+    }
+    if (!this.leaving && !mount) this.fast = forced;
+    this.leaving = !mount;
+    if (this.follower?.id !== pet) {
+      this.follower?.dispose();
+      this.follower = pet ? new PetView(pet,this.info.name) : undefined;
+      if (this.follower) this.root.add(this.follower.root);
+    }
+  }
+
   private tag: THREE.Sprite;
   private hpBar = new HpBar('#d9443a');
 
@@ -120,6 +143,13 @@ export class Avatar implements UnitView {
     this.setInfo(this.info);
   }
 
+  private title?: string;
+  setTitle(title?: string) {
+    if (this.title === title) return;
+    this.title = title;
+    this.setInfo(this.info);
+  }
+
   /** Bật PK thì tên đổi màu đỏ và ghi rõ, để người khác biết có thể bị tấn công. */
   setPk(on: boolean): void {
     if (on === this.pk) return;
@@ -165,7 +195,20 @@ export class Avatar implements UnitView {
 
   update(dt: number, a: AnimInput, time: number): void {
     if (this.lod === 'hidden') return;
-    this.model.update(dt, { ...a, dead: this.dead }, time);
+    this.follower?.update(time);
+    const off = this.fast ? MOUNT_OFF_FAST : MOUNT_OFF;
+    this.seated = !this.ride ? 0 : this.leaving
+      ? 1-transitionProgress(this.fast?'mountOffFast':'mountOff',(1-this.seated)*off+dt)
+      : transitionProgress('mountOn',this.seated*MOUNT_ON+dt);
+    if (this.ride && !this.seated && this.leaving) {
+      this.ride.dispose();
+      this.ride = undefined;
+    }
+    const lift = (0.49+(this.ride?.update(dt,a.speed) ?? 0))*this.seated;
+    if (this.ride) this.ride.root.scale.setScalar(Math.max(0.001,this.seated));
+    this.model.update(dt, { ...a, speed:a.speed*(1-this.seated), seated:this.seated, seatHeight:lift, dead:this.dead }, time);
+    this.tag.position.y = 2.75+lift;
+    this.hpBar.sprite.position.y = 2.3+lift;
   }
 
   /** Mức chi tiết hiện tại (Yêu cầu 15.5). `hidden` ẩn cả bảng tên và bỏ cập nhật model. */
@@ -184,6 +227,7 @@ export class Avatar implements UnitView {
       this.pk ? '#ff5a4a' : FACTION_COLORS[this.sect.faction],
       this.info.guild,
       this.warEnemy,
+      this.title,
     );
     t.position.y = 2.75;
     return t;
@@ -197,6 +241,8 @@ export class Avatar implements UnitView {
     disposeSprite(this.tag);
     this.hpBar.dispose();
     // Model tự trả texture / hình học dùng chung về RefCache, không dispose thẳng ở đây.
+    this.ride?.dispose();
+    this.follower?.dispose();
     this.model.dispose();
     this.hitProxy.geometry.dispose();
   }
