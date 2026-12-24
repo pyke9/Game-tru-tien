@@ -1,3 +1,4 @@
+import { cleanSave } from './saveData';
 import { encodeAppearance, sanitizeAppearance, type Appearance } from '../shared/appearance';
 import { emptyQuestLog, getQuest, type QuestLog } from '../shared/data/quests';
 import { sanitizeBag, sanitizeEnhance, sanitizeEquipment, type Bag, type EnhanceMap, type Equipment } from '../shared/inventory';
@@ -68,6 +69,7 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
   }
   return {
     ...(r as CharacterRecord),
+    ...cleanSave(r,log),
     id: r.id ?? 0,
     accountId: r.accountId ?? null,
     gold: Number.isFinite(r.gold) ? Math.max(0, Math.floor(r.gold!)) : 0,

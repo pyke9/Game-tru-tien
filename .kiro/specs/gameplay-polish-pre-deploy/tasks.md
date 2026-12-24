@@ -624,74 +624,74 @@ Quy ước test: mỗi property là một bài `fast-check` riêng với `{ numR
     - **Property 89: Linh thú luôn đứng ngoài chiến đấu**
     - **Validates: Requirements 11.16**
 
-- [ ] 19. Hoàn thiện lưu trữ và kiểm tra dữ liệu
-  - [ ] 19.1 Làm sạch Save_Data khi nạp
+- [x] 19. Hoàn thiện lưu trữ và kiểm tra dữ liệu
+  - [x] 19.1 Làm sạch Save_Data khi nạp
     - `server/characterStore.ts` `migrateRecord`: loại id Daily_Quest/Achievement/Title/Mount/Spirit_Pet/Dao_Path/kỹ năng không còn trong `shared/data/`, hoàn Skill_Point cho kỹ năng bị loại; Skill_Level ngoài [1, 10] hoặc sai bất biến thì đặt lại miễn phí; ghi log cảnh báo kèm id nhân vật
     - _Requirements: 13.5, 13.6_
-  - [ ] 19.2 Viết `shared/dataValidation.ts`
+  - [x] 19.2 Viết `shared/dataValidation.ts`
     - `validateData(data?)` thuần: id duy nhất, tham chiếu tồn tại (kỹ năng của Dao_Path, vật phẩm thưởng, Monster/Zone của Boss_Schedule, Daily_Quest, Achievement), số hữu hạn không âm
     - _Requirements: 13.9_
-  - [ ]* 19.3 Viết property test cho giá trị mặc định khi nạp
+  - [x]* 19.3 Viết property test cho giá trị mặc định khi nạp
     - **Property 100: Nạp nhân vật thiếu trường mới sinh đúng giá trị mặc định**
     - **Validates: Requirements 13.4**
     - File `tests/storage.test.ts`
-  - [ ]* 19.4 Viết property test cho loại id lạ
+  - [x]* 19.4 Viết property test cho loại id lạ
     - **Property 101: Nạp loại id không còn tồn tại và hoàn điểm giữ bất biến**
     - **Validates: Requirements 13.5**
-  - [ ]* 19.5 Viết property test cho sửa Skill_Level sai
+  - [x]* 19.5 Viết property test cho sửa Skill_Level sai
     - **Property 102: Nạp sửa Skill_Level/bất biến sai bằng đặt lại miễn phí**
     - **Validates: Requirements 13.6**
-  - [ ]* 19.6 Viết property test khứ hồi lưu/nạp
+  - [x]* 19.6 Viết property test khứ hồi lưu/nạp
     - **Property 103: Lưu rồi nạp lại cho trạng thái tương đương (khứ hồi)**
     - **Validates: Requirements 13.7**
-  - [ ]* 19.7 Viết property test cho kiểm tra dữ liệu
+  - [x]* 19.7 Viết property test cho kiểm tra dữ liệu
     - **Property 104: Kiểm thử dữ liệu phát hiện mọi vi phạm trong dữ liệu mới**
     - **Validates: Requirements 13.9**
     - File `tests/dataValidation.test.ts`, kèm ví dụ `validateData()` trên dữ liệu thật trả danh sách rỗng
 
-- [ ] 20. Checkpoint - Ensure all tests pass
+- [x] 20. Checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 21. Cân bằng số liệu
-  - [ ] 21.1 Hoàn thiện bảng cân bằng trong `shared/balance.ts`
+- [x] 21. Cân bằng số liệu
+  - [x] 21.1 Hoàn thiện bảng cân bằng trong `shared/balance.ts`
     - `EXP_TIME_TARGETS` theo cảnh giới và tốc độ cày giả định; khoảng số đòn hạ quái/bị hạ cho mốc cấp 10–60; bảng cường hóa +1 đến +10 mọi bậc với kỳ vọng số lần thử và tổng chi phí (dùng công thức `shared/forge.ts`); hàm ước tính thời gian lên cấp
     - _Requirements: 6.1, 6.2, 6.5_
-  - [ ] 21.2 Chỉnh số liệu nội dung theo bảng cân bằng
+  - [x] 21.2 Chỉnh số liệu nội dung theo bảng cân bằng
     - `shared/data/monsters.ts` (exp, chỉ số), `shared/data/quests.ts` (thưởng exp/vàng), `shared/data/items.ts` (giá bán ≤ giá mua), `shared/data/skills.ts` (hệ số để DPS các phái lệch ≤25%)
     - _Requirements: 6.3, 6.4, 6.6, 6.7_
-  - [ ] 21.3 Viết công cụ dòng lệnh cân bằng
+  - [x] 21.3 Viết công cụ dòng lệnh cân bằng
     - Tạo `server/balanceCli.ts` in bảng exp theo cấp, thời gian ước tính, chi phí cường hóa; thêm script `"balance": "tsx server/balanceCli.ts"` vào `package.json`
     - _Requirements: 6.8_
-  - [ ]* 21.4 Viết property test cho thời gian lên cấp
+  - [x]* 21.4 Viết property test cho thời gian lên cấp
     - **Property 41: Thời gian lên cấp ước tính nằm trong khoảng mục tiêu mỗi cảnh giới**
     - **Validates: Requirements 6.2**
     - File `tests/balance.test.ts`
-  - [ ]* 21.5 Viết property test cho exp nhiệm vụ mỗi Zone
+  - [x]* 21.5 Viết property test cho exp nhiệm vụ mỗi Zone
     - **Property 42: Kinh nghiệm nhiệm vụ một Zone đạt tối thiểu 60% yêu cầu qua Zone kế**
     - **Validates: Requirements 6.3**
   - [x]* 21.6 Viết property test cho giá bán và giá mua
     - **Property 43: Giá bán không bao giờ vượt giá mua**
     - **Validates: Requirements 6.4**
-  - [ ]* 21.7 Viết property test cho số đòn theo phái và cấp
+  - [x]* 21.7 Viết property test cho số đòn theo phái và cấp
     - **Property 44: Số đòn để hạ quái và bị quái hạ nằm trong khoảng khai báo mỗi phái, mỗi mốc cấp**
     - **Validates: Requirements 6.6**
     - File `tests/combatBalance.test.ts`
-  - [ ]* 21.8 Viết property test cho DPS giữa các phái
+  - [x]* 21.8 Viết property test cho DPS giữa các phái
     - **Property 45: DPS trung bình mỗi phái không lệch quá 25% so với trung bình 6 phái**
     - **Validates: Requirements 6.7**
     - File `tests/combatBalance.test.ts`
-  - [ ]* 21.9 Viết property test cho dữ liệu nhân vật khi đổi số liệu
+  - [x]* 21.9 Viết property test cho dữ liệu nhân vật khi đổi số liệu
     - **Property 47: Thay đổi số liệu cân bằng không làm đổi dữ liệu nhân vật đã lưu**
     - **Validates: Requirements 6.10**
     - File `tests/storage.test.ts`
-  - [ ]* 21.10 Viết unit test cho bảng cường hóa
+  - [x]* 21.10 Viết unit test cho bảng cường hóa
     - Trong `tests/balance.test.ts`: đủ +1 đến +10 cho mọi bậc, kỳ vọng số lần thử và chi phí tăng dần
     - _Requirements: 6.5_
-  - [ ]* 21.11 Viết smoke test cho công cụ cân bằng
+  - [x]* 21.11 Viết smoke test cho công cụ cân bằng
     - File `tests/balanceCli.test.ts`: hàm in bảng chạy không lỗi và có đủ 60 dòng cấp
     - _Requirements: 6.8_
 
-- [ ] 22. Final checkpoint - Ensure all tests pass
+- [x] 22. Final checkpoint - Ensure all tests pass
   - Chạy `npm run typecheck` và `npm test`. Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

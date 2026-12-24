@@ -9,6 +9,7 @@
     "dev:server": "tsx watch server/index.ts --dev",
     "dev:client": "vite --config client/vite.config.ts",
     "start:server": "tsx server/index.ts",
+    "balance": "tsx server/balanceCli.ts",
     "admin": "tsx server/adminCli.ts",
     "build": "vite build --config client/vite.config.ts",
     "typecheck": "tsc --noEmit",

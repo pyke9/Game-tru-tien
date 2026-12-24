@@ -1,7 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ITEMS } from '../shared/data/items';
-import { validateBalanceData } from '../shared/balance';
+import { getItem, ITEMS, TIER_LEVELS, weaponFor } from '../shared/data/items';
+import { SPAWN_ZONES, monsterExp } from '../shared/data/monsters';
+import { expToNext, MAX_LEVEL, REALMS } from '../shared/progression';
+import { enhanceCost, MAX_ENHANCE } from '../shared/forge';
+import { SECTS } from '../shared/data/sects';
+import { ENHANCEMENT_TABLES, EXP_TIME_TARGETS, FARM_MONSTER, levelEstimate, realmSeconds, tierForLevel, zoneBudget, validateBalanceData } from '../shared/balance';
 import { PBT_PARAMS } from './arbitraries';
 
 const fin = (min: number, max: number) => fc.double({ min, max, noNaN: true });
@@ -140,4 +144,62 @@ describe('giá vật phẩm', () => {
       if (item.buy === 0) expect(item.sell, item.id).toBeGreaterThanOrEqual(0);
     }
   });
+});
+
+it('Property 41: same-level solo grinding fits the realm budgets',()=>{
+  expect(EXP_TIME_TARGETS.map(t=>t.realmId)).toEqual(REALMS.map(r=>r.id));
+  for (const t of EXP_TIME_TARGETS) {
+    expect(realmSeconds(t.realmId)).toBeGreaterThanOrEqual(t.minSec);
+    expect(realmSeconds(t.realmId)).toBeLessThanOrEqual(t.maxSec);
+  }
+  fc.assert(fc.property(fc.constantFrom(...EXP_TIME_TARGETS),fc.integer({min:90,max:110}),(t,pct)=>{
+    const realm = REALMS.find(r=>r.id===t.realmId)!;
+    let seconds = 0;
+    for (let l=realm.minLevel;l<=realm.maxLevel;l++) {
+      seconds += expToNext(l)*60/(monsterExp(FARM_MONSTER,l)*t.killsPerMinute);
+    }
+    expect(realmSeconds(t.realmId)).toBeCloseTo(seconds);
+    expect(seconds*100/pct).toBeGreaterThanOrEqual(t.minSec*0.8);
+    expect(seconds*100/pct).toBeLessThanOrEqual(t.maxSec*1.2);
+  }),PBT_PARAMS);
+  expect(levelEstimate(MAX_LEVEL).seconds).toBe(0);
+});
+
+it('Property 42: every zone covers 60% of the next entry level and basic supplies',()=>{
+  for (const z of SPAWN_ZONES) {
+    const {exp,required,gold} = zoneBudget(z);
+    expect(exp,z.id).toBeGreaterThanOrEqual(required*0.6);
+    const tier = tierForLevel(z.minLevel);
+    const potion = tier===1?1:2;
+    const supplies = getItem('pot_hp_'+potion)!.buy+getItem('pot_mp_'+potion)!.buy;
+    for (const s of SECTS) {
+      const upgrade = enhanceCost(getItem(weaponFor(s.id,tier)),0)!;
+      expect(gold,z.id).toBeGreaterThanOrEqual(supplies+upgrade.gold);
+    }
+  }
+  fc.assert(fc.property(fc.constantFrom(...SPAWN_ZONES),fc.integer({min:0,max:100}),(z,pct)=>{
+    const {exp,required} = zoneBudget(z);
+    const initial = Math.floor(expToNext(z.minLevel)*pct/100);
+    expect(exp).toBeGreaterThanOrEqual((required-initial)*0.6);
+  }),PBT_PARAMS);
+});
+
+it('all tiers cover +1 through +10 with increasing cumulative costs including lost ranks',()=>{
+  expect(ENHANCEMENT_TABLES).toHaveLength(TIER_LEVELS.length);
+  ENHANCEMENT_TABLES.forEach((rows,i)=>{
+    expect(rows).toHaveLength(MAX_ENHANCE);
+    for (const [e,row] of rows.entries()) {
+      expect(row.level).toBe(e+1);
+      const cost = enhanceCost(getItem(weaponFor(SECTS[0].id,i+1)),e)!;
+      expect(row.cost).toEqual(cost);
+      for (const key of ['attempts','gold','stones'] as const) {
+        const prev = rows[e-1]?.[key] ?? 0;
+        const failed = cost.risky ? rows[e-2][key] : prev;
+        const price = key==='attempts'?1:cost[key];
+        expect(row[key]).toBeGreaterThan(prev);
+        expect(row[key]*cost.rate).toBeCloseTo(price+prev-(1-cost.rate)*failed,6);
+      }
+    }
+  });
+  expect(validateBalanceData({curve:[{level:1,exp:100},{level:2,exp:90}]})).not.toEqual([]);
 });

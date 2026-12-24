@@ -59,7 +59,7 @@ const LANG_TIEU: SkillDef[] = [
 ];
 
 const HUYEN_NHAM: SkillDef[] = [
-  S({ id: 'hn_basic', sectId: 'huyen_nham', name: 'Trượng Kích', slot: 0, unlockLevel: 1, cooldown: 1.7, mpCost: 0, castTime: 0, range: 3, target: 'enemy', effects: [{ type: 'damage', coef: 0.9 }], fx: 'slash', description: 'Đánh thường bằng trượng, tự lặp lại.' }, P),
+  S({ id: 'hn_basic', sectId: 'huyen_nham', name: 'Trượng Kích', slot: 0, unlockLevel: 1, cooldown: 1.7, mpCost: 0, castTime: 0, range: 3, target: 'enemy', effects: [{ type: 'damage', coef: 1.4 }], fx: 'slash', description: 'Đánh thường bằng trượng, tự lặp lại.' }, P),
   S({ id: 'hn_hang_ma', sectId: 'huyen_nham', name: 'Hàng Ma Trượng', slot: 1, unlockLevel: 1, cooldown: 5, mpCost: 8, castTime: 0, range: 3, target: 'enemy', effects: [{ type: 'damage', coef: 1.4 }, { type: 'taunt' }], fx: 'heavy_slash', description: 'Đòn trượng nặng 140% công, kéo quái về phía mình.' }, P),
   S({ id: 'hn_hong_chung', sectId: 'huyen_nham', name: 'Hồng Chung Hống', slot: 2, unlockLevel: 5, cooldown: 12, mpCost: 15, castTime: 0, range: 0, target: 'self_area', radius: 8, effects: [{ type: 'damage', coef: 0.6 }, { type: 'taunt' }], fx: 'ring', description: 'Tiếng chuông khiêu khích mọi quái trong 8 m.' }, P),
   S({ id: 'hn_kim_cang', sectId: 'huyen_nham', name: 'Kim Cang Thuẫn', slot: 3, unlockLevel: 10, cooldown: 20, mpCost: 20, castTime: 0, range: 0, target: 'self', effects: [{ type: 'shield', pctMaxHp: 20, duration: 10 }], fx: 'shield', description: 'Khiên hấp thụ sát thương bằng 20% HP tối đa trong 10 giây.' }, P),

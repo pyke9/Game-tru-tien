@@ -29,7 +29,14 @@ export class DailySystem {
           return def && Number.isInteger(q.progress) && q.progress >= 0 && q.progress <= def.goal.count &&
             q.done === (q.progress === def.goal.count);
         }) && new Set(d.quests.map(q => q.id)).size === DAILY_COUNT) return;
-    p.record.daily = dailyList(p.level,p.record.id,date);
+    const fresh = dailyList(p.level,p.record.id,date)!;
+    // A retired objective must not reset today's completed tasks or chest.
+    if (d?.date === date && Array.isArray(d.quests)) {
+      const kept = d.quests.filter(q => q && dailyById.has(q.id));
+      fresh.quests = [...kept,...fresh.quests.filter(q => !kept.some(old => old.id === q.id))].slice(0,DAILY_COUNT);
+      fresh.chestClaimed = d.chestClaimed;
+    }
+    p.record.daily = fresh;
     this.world.persist(p);
   }
 

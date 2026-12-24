@@ -46,7 +46,7 @@ const STARTER_MONSTERS: readonly MonsterDef[] = [
   { id: 'da_tru', name: 'Dã Trư', shape: 'boar', color: 0x6b4a32, scale: 1, aggressive: false, damageType: 'physical', hpMul: 1, atkMul: 0.9, defMul: 1, attackRange: 2.2, attackCooldown: 2, moveSpeed: 5, aggroRange: 0, leashRange: 35, expBase: 30 },
   { id: 'thanh_lang', name: 'Thanh Lang', shape: 'wolf', color: 0x5d7f8a, scale: 1, aggressive: true, damageType: 'physical', hpMul: 0.9, atkMul: 1, defMul: 0.9, attackRange: 2.2, attackCooldown: 1.8, moveSpeed: 6.5, aggroRange: 12, leashRange: 40, expBase: 34 },
   { id: 'moc_linh', name: 'Mộc Linh', shape: 'spirit', color: 0x7ed36b, scale: 1, aggressive: true, damageType: 'magic', hpMul: 0.8, atkMul: 1.1, defMul: 0.7, attackRange: 15, attackCooldown: 2.4, moveSpeed: 4.5, aggroRange: 14, leashRange: 40, expBase: 36 },
-  { id: 'thach_khoi', name: 'Thạch Khôi', shape: 'golem', color: 0x8b8a84, scale: 1.3, aggressive: true, damageType: 'physical', hpMul: 1.6, atkMul: 1.15, defMul: 1.8, attackRange: 2.8, attackCooldown: 2.6, moveSpeed: 4, aggroRange: 10, leashRange: 40, expBase: 45 },
+  { id: 'thach_khoi', name: 'Thạch Khôi', shape: 'golem', color: 0x8b8a84, scale: 1.3, aggressive: true, damageType: 'physical', hpMul: 1.25, atkMul: 1.15, defMul: 1.8, attackRange: 2.8, attackCooldown: 2.6, moveSpeed: 4, aggroRange: 10, leashRange: 40, expBase: 45 },
   { id: 'hac_lang', name: 'Hắc Lang', shape: 'wolf', color: 0x2a2a30, scale: 1.1, aggressive: true, damageType: 'physical', hpMul: 1, atkMul: 1.1, defMul: 1, attackRange: 2.3, attackCooldown: 1.6, moveSpeed: 7, aggroRange: 14, leashRange: 45, expBase: 38 },
   {
     id: 'hac_phong_vuong', name: 'Hắc Phong Lang Vương', shape: 'wolf', color: 0x1a1420, scale: 2.2, aggressive: true, damageType: 'physical',
@@ -138,10 +138,10 @@ export interface MonsterStats {
 }
 
 export function monsterStats(def: MonsterDef, level: number): MonsterStats {
-  const atk = Math.round((6 + level * 5) * def.atkMul);
+  const atk = Math.round((6 + level * (def.boss ? 5 : 3.6)) * def.atkMul);
   const defense = Math.round((3 + level * 3) * def.defMul);
   return {
-    maxHp: Math.round((60 + level * 40 + level * level * 4) * def.hpMul),
+    maxHp: Math.round((60 + level * 40 + level * level * (def.boss ? 4 : 1.25)) * def.hpMul),
     physAtk: atk,
     magicAtk: atk,
     physDef: defense,
@@ -154,7 +154,7 @@ export function monsterStats(def: MonsterDef, level: number): MonsterStats {
 }
 
 export function monsterExp(def: MonsterDef, level: number): number {
-  return Math.round(def.expBase * Math.pow(level, 1.5));
+  return Math.round(def.expBase * Math.pow(level, def.boss ? 1.5 : 1.35));
 }
 
 export interface SpawnZone {

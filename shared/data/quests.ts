@@ -66,8 +66,10 @@ function expeditionQuests(): QuestDef[] {
   for (const [i, g] of HUNTING_GROUNDS.entries()) {
     const { monster, minLevel, maxLevel, relic } = g;
     const [report, purpose] = FIELD_NOTES[g.id];
+    // Two-objective zones have no report quest. Pay a larger share per objective.
+    const share = i % 2 === 0 ? 0.65 : 0.95;
     const reward = (level: number) => ({
-      exp: Math.round(expToNext(Math.min(level, 59)) * 0.75), gold: level * 12,
+      exp: Math.round(expToNext(Math.min(level, 59)) * share), gold: level * 12,
     });
     const huntId = g.id + '_hunt';
     const count = monster.boss ? 1 : 5;
@@ -106,7 +108,7 @@ function expeditionQuests(): QuestDef[] {
 
 export const QUESTS: readonly QuestDef[] = [
   {
-    id: 'nhap_mon',
+    id: 'nhap_mon', zoneId: 'doi_bac',
     name: 'Bái kiến sơn môn',
     giver: 'van_hac',
     turnIn: 'han_thiet',
@@ -119,7 +121,7 @@ export const QUESTS: readonly QuestDef[] = [
     hint: 'Gặp thợ rèn Hàn Thiết ở phía đông quảng trường.',
   },
   {
-    id: 'duoc_diem',
+    id: 'duoc_diem', zoneId: 'rung_truc_dong',
     name: 'Ghé dược điếm',
     giver: 'han_thiet',
     turnIn: 'ba_to',
@@ -133,21 +135,21 @@ export const QUESTS: readonly QuestDef[] = [
     hint: 'Gặp Bà Tô ở dược điếm.',
   },
   {
-    id: 'nan_lon_rung',
+    id: 'nan_lon_rung', zoneId: 'rung_truc_dong',
     name: 'Nạn lợn rừng',
     giver: 'ly_tuan_son',
     turnIn: 'ly_tuan_son',
     level: 1,
     requires: 'nhap_mon',
     objectives: [{ type: 'kill', monster: 'da_tru', count: 6 }],
-    rewards: { exp: 200, gold: 30, items: [{ id: 'feet_1', n: 1 }] },
+    rewards: { exp: 220, gold: 30, items: [{ id: 'feet_1', n: 1 }] },
     offer: 'Lợn rừng ở rừng trúc phía tây nam phá hết ruộng rau của sơn môn. Hạ sáu con cho ta.',
     progress: 'Rừng trúc ở phía tây nam, ra khỏi cổng núi rồi rẽ trái.',
     complete: 'Tốt lắm. Đôi giày này đi đường núi êm chân hơn.',
     hint: 'Hạ Dã Trư ở rừng trúc phía tây nam quảng trường.',
   },
   {
-    id: 'thit_tru',
+    id: 'thit_tru', zoneId: 'doi_bac',
     name: 'Thịt rừng bồi bổ',
     giver: 'ba_to',
     turnIn: 'ba_to',
@@ -161,63 +163,63 @@ export const QUESTS: readonly QuestDef[] = [
     hint: 'Thu thập Thịt Dã Trư từ Dã Trư.',
   },
   {
-    id: 'soi_xanh',
+    id: 'soi_xanh', zoneId: 'thao_nguyen_lang',
     name: 'Sói xanh quấy nhiễu',
     giver: 'ly_tuan_son',
     turnIn: 'ly_tuan_son',
     level: 3,
     requires: 'nan_lon_rung',
     objectives: [{ type: 'kill', monster: 'thanh_lang', count: 8 }],
-    rewards: { exp: 600, gold: 60, items: [{ id: 'body_1', n: 1 }] },
+    rewards: { exp: 1200, gold: 70, items: [{ id: 'body_1', n: 1 }] },
     offer: 'Bầy Thanh Lang ở thảo nguyên phía tây đã tấn công người hái thuốc. Chúng chủ động lao vào người, đừng đi một mình khi còn yếu.',
     progress: 'Thảo nguyên sói ở thẳng phía tây cổng núi.',
     complete: 'Thảo nguyên yên được ít lâu rồi. Áo này của đội tuần sơn, ngươi mặc đi.',
     hint: 'Hạ Thanh Lang ở thảo nguyên phía tây.',
   },
   {
-    id: 'moc_linh',
+    id: 'moc_linh', zoneId: 'moc_linh_lam',
     name: 'Tinh hoa Mộc Linh',
     giver: 'thanh_y',
     turnIn: 'thanh_y',
     level: 5,
     requires: 'soi_xanh',
     objectives: [{ type: 'collect', item: 'q_moc_tinh', count: 6 }],
-    rewards: { exp: 1100, gold: 90, items: [{ id: 'head_moc_linh', n: 1 }, { id: 'pot_mp_2', n: 3 }] },
+    rewards: { exp: 4700, gold: 110, items: [{ id: 'head_moc_linh', n: 1 }, { id: 'pot_mp_2', n: 3 }] },
     offer: 'Mộc Linh trong rừng tây bắc bị tà khí làm cuồng. Lấy Mộc Linh Tinh trong thân chúng về đây, ta sẽ tịnh hóa.',
     progress: 'Mộc Linh đánh từ xa bằng gai gỗ. Áp sát nhanh thì đỡ khổ.',
     complete: 'Linh khí trong hạt này vẫn trong. Cảm ơn ngươi, chiếc mũ lá này giúp tâm thần yên tĩnh.',
     hint: 'Thu thập Mộc Linh Tinh từ Mộc Linh ở rừng phía tây bắc.',
   },
   {
-    id: 'thach_tam',
+    id: 'thach_tam', zoneId: 'thach_coc',
     name: 'Lõi đá Thạch Khôi',
     giver: 'han_thiet',
     turnIn: 'han_thiet',
     level: 8,
     requires: 'moc_linh',
     objectives: [{ type: 'collect', item: 'q_hoa_tam', count: 5 }],
-    rewards: { exp: 2200, gold: 150, weaponTier: 2 },
+    rewards: { exp: 2600, gold: 150, weaponTier: 2 },
     offer: 'Lò rèn cần lửa mạnh hơn. Hỏa Thạch Tâm trong người Thạch Khôi ở thạch cốc phía tây xa là thứ ta cần. Năm viên.',
     progress: 'Thạch Khôi da dày, chém chậm mà đau. Đừng đứng đỡ đòn.',
     complete: 'Lửa này đủ rèn binh khí tốt rồi. Đây, món đầu tiên ra lò là của ngươi.',
     hint: 'Thu thập Hỏa Thạch Tâm từ Thạch Khôi ở thạch cốc phía tây xa.',
   },
   {
-    id: 'hac_lang',
+    id: 'hac_lang', zoneId: 'hac_phong_coc',
     name: 'Bầy sói Hắc Phong',
     giver: 'ly_tuan_son',
     turnIn: 'ly_tuan_son',
     level: 9,
     requires: 'thach_tam',
     objectives: [{ type: 'kill', monster: 'hac_lang', count: 8 }],
-    rewards: { exp: 3000, gold: 200, items: [{ id: 'body_2', n: 1 }] },
+    rewards: { exp: 11500, gold: 200, items: [{ id: 'body_2', n: 1 }] },
     offer: 'Sói đen ở Hắc Phong Cốc phía tây bắc xa đang tụ thành bầy lớn. Phải chặn trước khi chúng tràn xuống.',
     progress: 'Hắc Phong Cốc nằm sau rừng Mộc Linh. Cẩn thận con đầu đàn.',
     complete: 'Ngươi tiến bộ nhanh thật. Trưởng lão Vân Hạc đang muốn gặp ngươi.',
     hint: 'Hạ Hắc Lang ở Hắc Phong Cốc.',
   },
   {
-    id: 'lang_vuong',
+    id: 'lang_vuong', zoneId: 'lang_vuong',
     name: 'Hắc Phong Lang Vương',
     giver: 'van_hac',
     turnIn: 'van_hac',
