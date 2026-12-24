@@ -293,6 +293,7 @@ export class AutoPilot {
     const p = this.host.pos();
     const d = Math.hypot(npc.x - p.x, npc.z - p.z);
     const verb = goal.act === 'accept' ? 'nhận' : goal.act === 'turnin' ? 'trả' : 'gặp';
+    if (this.questFlight(npc, ARRIVE_NPC, goal.quest, npc.name)) return;
     if (d > ARRIVE_NPC) {
       this.steer({ x: npc.x, z: npc.z }, dt);
       this.render(goal.quest, `Đi tới ${npc.name} để ${verb} nhiệm vụ · ${Math.round(d)} m`);
@@ -348,6 +349,7 @@ export class AutoPilot {
         if (d < bd) [zone, bd] = [z, d];
       }
       if (!zone) return this.stop(`Không biết ${name} ở đâu. Dừng tự động.`);
+      if (this.questFlight(zone, zone.radius * 0.5, goal.quest, 'vùng ' + name)) return;
       if (bd > zone.radius * 0.5) {
         this.steer({ x: zone.x, z: zone.z }, dt);
         this.render(goal.quest, `Đi tới vùng ${name} · ${Math.round(bd)} m`);
@@ -404,6 +406,7 @@ export class AutoPilot {
     const p = this.host.pos();
     const basic = basicAttack(this.host.sectId());
     const stand = Math.max(1.5, Math.min(basic.range * 0.8, 14));
+    if (this.questFlight(t, stand, title, label)) return;
     const dist = Math.hypot(t.x - p.x, t.z - p.z);
     this.render(title, `${dist > stand ? 'Tiến tới' : 'Đang đánh'} ${label} · ${Math.round(dist)} m`);
 
@@ -477,6 +480,28 @@ export class AutoPilot {
 
   // ======================= Di chuyển =======================
 
+  /** Q giữ ngự kiếm đến khi vào tầm, rồi chờ hạ cánh trước khi tương tác. */
+  private questFlight(dest: Pt, range: number, title: string, label: string): boolean {
+    const p = this.host.pos();
+    if (this.mode !== 'quest' || !p.flying) return false;
+    const dx = dest.x - p.x;
+    const dz = dest.z - p.z;
+    const distance = Math.hypot(dx, dz);
+    const landing = distance <= range;
+    this.path = landing ? null : [{ x: dest.x, z: dest.z }];
+    this.repathT = 0;
+    this.pathFails = 0;
+    this.jumpT = 0;
+    this.cmd = {
+      mz: landing ? 0 : 1,
+      camYaw: Math.atan2(-dx, -dz),
+      jump: false,
+      down: landing,
+    };
+    this.render(title, landing ? 'Đang hạ kiếm…' : `Ngự kiếm tới ${label} · ${Math.round(distance)} m`);
+    return true;
+  }
+
   /** Đi tới điểm đích theo đường đi bộ. Đặt `cmd`; Game đưa vào input. */
   private steer(dest: Pt, dt: number): void {
     const p = this.host.pos();
@@ -537,7 +562,10 @@ export class AutoPilot {
     const attr = this.line.geometry.getAttribute('position') as THREE.BufferAttribute;
     const p = this.host.pos();
     const pts: Pt[] = [{ x: p.x, z: p.z }, ...(this.path ?? [])].slice(0, 63);
-    pts.forEach((q, i) => attr.setXYZ(i, q.x, this.host.hf.heightAt(q.x, q.z) + 1.2, q.z));
+    pts.forEach((q, i) => {
+      const y = this.host.hf.heightAt(q.x, q.z) + 1.2;
+      attr.setXYZ(i, q.x, p.flying ? Math.max(p.y, y) : y, q.z);
+    });
     attr.needsUpdate = true;
     this.line.geometry.setDrawRange(0, this.cmd ? pts.length : 0);
   }
