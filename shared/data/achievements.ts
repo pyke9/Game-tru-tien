@@ -1,4 +1,5 @@
 export const GROUP_NAMES = {
+  wolf:'Hạ Hắc Phong Lang Vương và trả nhiệm vụ',
   level:'Cấp nhân vật', kills:'Quái đã hạ', enhance:'Cường hóa', guild:'Tham gia bang',
   worldboss:'Boss thế giới', quest:'Nhiệm vụ', daily:'Nhiệm vụ ngày',
 };
@@ -16,12 +17,14 @@ function series(group: AchGroup, thresholds: number[], names: string[]): Achieve
     const id = group+'_'+threshold;
     const titleId = 'title_'+id;
     TITLES.set(titleId,names[i]);
-    const reward = group === 'worldboss' || (i === thresholds.length-1 && group !== 'guild')
+    const reward = group === 'worldboss' || (i === thresholds.length-1 && group !== 'guild' && group !== 'wolf')
       ? {items:[{id:'mat_luyen_thach',n:i+1}]} : i === 0 ? {} : {gold:100*(i+1)};
     return {id,group,threshold,titleId,reward};
   });
 }
+export const WOLF_CLUE = 'Manh mối bí cảnh · Sau thác nước, tìm vết móng sói khắc trên đá.';
 export const ACHIEVEMENTS = [
+  ...series('wolf',[1],['Diệt Lang']),
   ...series('level',[10,16,31,46,60],['Sơ Nhập Tiên Môn','Trúc Cơ Đạo Sĩ','Kim Đan Chân Nhân','Nguyên Anh Tôn Giả','Đỉnh Cao Tiên Đạo']),
   ...series('kills',[10,100,500,1000,5000],['Thợ Săn','Trừ Yêu','Hàng Ma','Thiên Sát','Vạn Thú Kinh']),
   ...series('enhance',[1,3,5,7,9],['Học Đồ','Thợ Rèn','Luyện Khí Sư','Thần Công','Thiên Công']),

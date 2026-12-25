@@ -1,4 +1,10 @@
 import { SIM_HZ } from '../shared/constants';
+import type { MonsterSpecial } from '../shared/data/monsters';
+import { wolfCover } from '../shared/world/rockLayout';
+
+const leap: MonsterSpecial = { name: 'Vồ', shape: 'line', width: 2.5, radius: 8, windup: 0.85, cooldown: 6, coef: 1.2 };
+const finale: MonsterSpecial = { name: 'Hắc Phong Tuyệt Sát', radius: 32, windup: 5, cooldown: 0, coef: 8 };
+const renewal: MonsterSpecial = { name: 'Hồi sinh lực', radius: 3, windup: 3, cooldown: 12, coef: 0 };
 import { resolveCollisions } from '../shared/structures';
 import { moveModifiers } from '../shared/combat';
 import { MONSTERS, getMonster, monsterIndex, monsterStats, type MonsterDef, type SpawnZone } from '../shared/data/monsters';
@@ -12,6 +18,7 @@ import { dist2, dist3, hasStatus, inSafeZone, isHostile, secToTicks, type Status
 type AiState = 'idle' | 'chase' | 'return';
 
 export interface PendingSpecial {
+  skill: MonsterSpecial;
   atTick: number;
   cx: number;
   cz: number;
@@ -42,8 +49,33 @@ export class Monster implements Unit {
   threat = new Map<number, number>();
   attackReadyTick = 0;
   specialReadyTick = 0;
+  guard = 0;
+  breakReady = 0;
+  phase = 0;
+  leapReady = 0;
+  packOwner?: number;
+  marks = new Map<number, { stage: number; end: number }>();
+
+  get elite() {
+    return this.def.id === 'hac_phong_vuong' || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
+  }
+
+  encounter(player: Unit, tick: number) {
+    const mark = this.marks.get(player.id);
+    const combo = mark && mark.end > tick ? mark.stage : 0;
+    if (this.def.worldBoss || (!combo && !this.elite && !this.pendingSpecial)) return;
+    const cast = this.pendingSpecial;
+    return {
+      phase: this.phase, guard: this.elite ? this.guard : -1, combo,
+      action: hasStatus(this, 'stun') ? 'Choáng · Phản công' : cast?.skill.name,
+      until: cast?.atTick,
+      resistant: this.breakReady > tick ? this.breakReady : undefined,
+      covered: cast?.skill === finale && dist2(this, player.pos()) <= finale.radius + player.bodyRadius
+        ? !player.flying() && wolfCover(this, player.pos()) : undefined,
+    };
+  }
   pendingSpecial: PendingSpecial | null = null;
-  charge: { yaw: number; remaining: number; touched: Set<number> } | null = null;
+  charge: { yaw: number; remaining: number; touched: Set<number>; skill?: MonsterSpecial } | null = null;
   wander: { x: number; z: number } | null = null;
   nextWanderTick = 0;
   diedTick = 0;
@@ -216,10 +248,20 @@ export class MonsterManager {
   update(): void {
     const tick = this.world.tick;
     for (const m of [...this.monsters.values()]) {
+      if (!this.monsters.has(m.id)) continue;
+      for (const [id, mark] of m.marks) if (mark.end <= tick) m.marks.delete(id);
+      if (m.alive && m.state === 'chase' && (m.pendingSpecial || m.charge || m.def.id === 'hac_phong_vuong') && !m.def.worldBoss) {
+        const target = this.pickTarget(m);
+        if (!target || dist2(m, m.home) > m.def.leashRange) {
+          this.startReturn(m);
+          continue;
+        }
+        if (m.def.id === 'hac_phong_vuong') this.advanceWolf(m, target);
+      }
       const stopped = !m.alive || hasStatus(m, 'stun') || hasStatus(m, 'root') || hasStatus(m, 'bind');
       if (m.charge && stopped) m.charge = null;
       if (m.pendingSpecial) {
-        if (!m.alive || hasStatus(m, 'stun') || (m.def.id === 'da_tru' && stopped)) {
+        if (!m.alive || hasStatus(m, 'stun') || ((m.def.id === 'da_tru' || m.pendingSpecial.skill === leap) && stopped)) {
           this.combat.cancelMonsterSpecial(m);
           if (!m.alive) {
             this.updateDead(m, tick);
@@ -245,7 +287,7 @@ export class MonsterManager {
         this.stepCharge(m);
         continue;
       }
-      const speed = m.def.moveSpeed * mods.speedMul;
+      const speed = m.def.moveSpeed * mods.speedMul * (m.phase >= 2 ? 1.35 : 1);
       switch (m.state) {
         case 'idle':
           this.updateIdle(m, tick, speed, mods.rooted);
@@ -275,6 +317,37 @@ export class MonsterManager {
     this.spawnInZone(zone);
   }
 
+  private advanceWolf(m: Monster, target: Unit): void {
+    const ratio = m.hp / m.maxHp;
+    if (m.phase < 1 && ratio <= 0.7) {
+      m.phase = 1;
+      for (const side of [-1, 1]) {
+        const pup = this.spawnAt('thanh_lang', 5, m.x, m.z + 3 * side)!;
+        pup.packOwner = m.id;
+        pup.addThreat(target.id, 1);
+      }
+    }
+    if (m.phase < 2 && ratio <= 0.4) m.phase = 2;
+    if (m.phase < 3 && ratio <= 0.15 && !hasStatus(m, 'stun')) {
+      m.phase = 3;
+      this.combat.cancelMonsterSpecial(m);
+      m.charge = null;
+      m.guard = 0;
+      m.breakReady = 0;
+      this.combat.monsterSpecial(m, finale);
+    }
+  }
+
+  private resetEncounter(m: Monster): void {
+    this.combat.cancelMonsterSpecial(m);
+    m.charge = null;
+    m.marks.clear();
+    m.guard = m.phase = m.breakReady = m.leapReady = m.specialReadyTick = 0;
+    if (m.def.id === 'hac_phong_vuong') {
+      for (const pup of this.monsters.values()) if (pup.packOwner === m.id) this.removeTemporary(pup);
+    }
+  }
+
   private stepCharge(m: Monster): void {
     const c = m.charge!;
     // Quét từng đoạn ngắn để dừng trước đá, tường và cột mảnh.
@@ -285,7 +358,7 @@ export class MonsterManager {
       const z = m.z + Math.cos(c.yaw) * step;
       const pushed = resolveCollisions(this.hf, x, z, groundHeight(this.hf, x, z));
       if (Math.hypot(x - pushed.x, z - pushed.z) > 1e-6 || inSafeZone({ x, z })) {
-        this.combat.addStatus(m, m, { id: 'boar_wall', damageType: 'physical' }, 'stun', 2, { name: 'Choáng sau cú húc' });
+        this.combat.addStatus(m, m, { id: 'wall_impact', damageType: 'physical' }, 'stun', 2, { name: 'Choáng sau va chạm' });
         this.combat.emit({ k: 'charge', s: m.id, d: null, result: 'stun' }, m.pos());
         m.charge = null;
         m.moving = false;
@@ -381,6 +454,31 @@ export class MonsterManager {
       m.unreachableSince = -1;
     }
 
+    if (m.def.id === 'moc_linh' && m.hp < m.maxHp * 0.7 && tick >= m.specialReadyTick) {
+      m.specialReadyTick = tick + secToTicks(renewal.cooldown);
+      this.combat.monsterSpecial(m, renewal);
+      return;
+    }
+    if (m.def.id === 'thanh_lang' || (m.def.id === 'hac_phong_vuong' && m.phase === 0)) {
+      if (m.def.id === 'thanh_lang') {
+        const pack = [...this.near(tp, 20)].filter(w => w.alive && w.def.id === 'thanh_lang' && w.threat.has(t.id));
+        const rank = pack.indexOf(m);
+        const busy = pack.filter(w => w.pendingSpecial?.skill === leap || w.charge?.skill === leap);
+        if (busy.length >= 2) return;
+        if (rank >= 2 || (rank >= 0 && pack.length > 1 && d > 6)) {
+          const yaw = t.yaw() + (rank % 2 ? 1 : -1) * Math.PI / 2;
+          const radius = rank >= 2 ? 7 : 4;
+          if (!rooted) m.stepToward(tp.x + radius*Math.sin(yaw), tp.z + radius*Math.cos(yaw), speed, 0.5);
+          return;
+        }
+      }
+      if (!rooted && !hasStatus(m, 'bind') && tick >= m.leapReady && d <= leap.radius && d > 2) {
+        m.face(tp);
+        m.leapReady = tick + secToTicks(leap.cooldown);
+        this.combat.monsterSpecial(m, leap);
+        return;
+      }
+    }
     if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius
         && (m.def.id !== 'da_tru' || (!rooted && !hasStatus(m, 'bind')))) {
       m.specialReadyTick = tick + secToTicks(m.def.special.cooldown);
@@ -394,7 +492,7 @@ export class MonsterManager {
     }
     m.face(tp);
     if (tick >= m.attackReadyTick) {
-      m.attackReadyTick = tick + secToTicks(m.def.attackCooldown);
+      m.attackReadyTick = tick + secToTicks(m.def.attackCooldown * (m.phase >= 2 ? 0.65 : 1));
       m.lastCombatTick = tick;
       this.combat.monsterAttack(m, t);
     }
@@ -402,6 +500,7 @@ export class MonsterManager {
 
   private startReturn(m: Monster): void {
     if (m.def.worldBoss) return this.returnWorldBoss(m);
+    this.resetEncounter(m);
     m.state = 'return';
     m.threat.clear();
     m.unreachableSince = -1;
@@ -419,7 +518,7 @@ export class MonsterManager {
   }
 
   onKilled(m: Monster): void {
-    if (m.pendingSpecial) this.combat.cancelMonsterSpecial(m);
+    this.resetEncounter(m);
     m.diedTick = this.world.tick;
     m.threat.clear();
     m.state = 'idle';

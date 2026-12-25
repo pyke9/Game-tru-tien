@@ -323,6 +323,16 @@ export class AutoPilot {
     const def = getMonster(goal.monster);
     const name = def?.name ?? goal.monster;
     const alive = this.host.monsters().filter((m) => m.defId === goal.monster);
+    if (def?.boss) {
+      const gate = alive[0] ?? SPAWN_ZONES.find(z => z.monsterId === goal.monster);
+      if (!gate || Math.hypot(gate.x - p.x, gate.z - p.z) <= def.aggroRange + 8) {
+        this.host.send({ t: 'auto', d: null });
+        return this.stop('Thử thách ' + name + ' · Tự chọn mục tiêu và đánh. Nhấn Q sau khi thắng để trả nhiệm vụ.');
+      }
+      this.steer(gate, dt);
+      this.render(goal.quest, 'Đến rìa vùng thử thách · ' + name);
+      return;
+    }
 
     // Giữ mục tiêu cũ nếu còn sống, không thì chọn con gần nhất.
     let t = this.target ? alive.find((m) => m.id === this.target!.id) ?? null : null;
@@ -368,7 +378,7 @@ export class AutoPilot {
     const p = this.host.pos();
     const a = this.anchor;
     const fromAnchor = (m: { x: number; z: number }) => Math.hypot(m.x - a.x, m.z - a.z);
-    const alive = this.host.monsters();
+    const alive = this.host.monsters().filter(m => !m.boss);
 
     let t = this.target ? alive.find((m) => m.id === this.target!.id) ?? null : null;
     if (t && fromAnchor(t) > FARM_LEASH) t = null; // chạy xa quá thì bỏ

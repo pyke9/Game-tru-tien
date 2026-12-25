@@ -83,6 +83,12 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .bar.hp .fill { background: linear-gradient(#e25a4a, #8d2218); }
 .bar.mp .fill { background: linear-gradient(#5a9ee2, #1f4f8d); }
 .bar.stamina .fill { background: linear-gradient(#40896b, #175246); }
+.encounter {
+  position: absolute; left: 50%; top: 17%; transform: translateX(-50%); max-width: 52%;
+  text-align: center; background: #0b1522eb; color: #ffebb9; border: 1px solid #a88e58;
+  padding: 5px 14px; font-size: 14px; pointer-events: none;
+}
+.encounter progress { width: 100%; accent-color: #e4b761; height: 10px; }
 .charge-hint {
   position: absolute; top: 28%; left: 50%; transform: translateX(-50%); opacity: 0;
   color: #fff2c7; background: #100f19d9; border-bottom: 2px solid #e1bb77;

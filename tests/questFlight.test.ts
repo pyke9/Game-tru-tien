@@ -31,6 +31,39 @@ function setup() {
   return { pilot, pos, host, send, npc };
 }
 
+it('Q guides to the challenge, stops outside aggro, then resumes for turn-in', () => {
+  const { pilot, host, pos, send } = setup();
+  const defId = 'hac_phong_vuong';
+  const boss = { id: 99, defId, x: -234, z: -135, boss: true, level: 12 };
+  host.ui.quests.active.lang_vuong = [0];
+  host.monsters = () => [boss];
+  Object.assign(pos, spawnState(host.hf, -234, -100));
+  pilot.update(SIM_DT);
+  expect(pilot.cmd?.mz).toBe(1);
+  pos.z = -112;
+  pilot.update(SIM_DT);
+  expect(pilot.active).toBe(false);
+  expect(host.notify).toHaveBeenCalledWith(expect.stringContaining('Nhấn Q'));
+  expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ d: 99 }));
+  host.ui.quests.active.lang_vuong = [1];
+  pilot.toggle('quest');
+  pilot.update(SIM_DT);
+  expect(pilot.active).toBe(true);
+  pilot.dispose();
+});
+
+it('farm mode ignores bosses even when they are closest', () => {
+  const { pilot, host, pos } = setup();
+  host.monsters = () => [
+    { id: 99, defId:'hac_phong_vuong', x:pos.x+1,z:pos.z, boss:true, level:12 },
+    { id: 98, defId:'hac_lang', x:pos.x+3,z:pos.z, boss:false, level:10 },
+  ];
+  pilot.toggle('farm');
+  pilot.update(SIM_DT);
+  expect(host.setTarget).toHaveBeenCalledWith(98);
+  pilot.dispose();
+});
+
 it('Q flies to the quest giver and lands before accepting', () => {
   const { pilot, pos, host, send, npc } = setup();
   for (let seq = 0; seq < 300 && pos.flying; seq++) {

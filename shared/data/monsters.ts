@@ -51,7 +51,7 @@ const STARTER_MONSTERS: readonly MonsterDef[] = [
   { id: 'hac_lang', name: 'Hắc Lang', shape: 'wolf', color: 0x2a2a30, scale: 1.1, aggressive: true, damageType: 'physical', hpMul: 1, atkMul: 1.1, defMul: 1, attackRange: 2.3, attackCooldown: 1.6, moveSpeed: 7, aggroRange: 14, leashRange: 45, expBase: 38 },
   {
     id: 'hac_phong_vuong', name: 'Hắc Phong Lang Vương', shape: 'wolf', color: 0x1a1420, scale: 2.2, aggressive: true, damageType: 'physical',
-    hpMul: 8, atkMul: 1.6, defMul: 1.5, attackRange: 3.5, attackCooldown: 2, moveSpeed: 7, aggroRange: 16, leashRange: 55, expBase: 300, boss: true,
+    hpMul: 6, atkMul: 1.15, defMul: 1.5, attackRange: 3.5, attackCooldown: 2, moveSpeed: 7, aggroRange: 16, leashRange: 55, expBase: 300, boss: true,
     special: { name: 'Phong Lang Hống', cooldown: 10, radius: 9, coef: 1.4 },
   },
 ];

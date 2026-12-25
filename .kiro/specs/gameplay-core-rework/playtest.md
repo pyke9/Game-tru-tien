@@ -52,6 +52,32 @@ Bản gốc qua typecheck và 377 test trong 66 file. Không phát hiện test �
 - Sau sửa đã qua typecheck, build và 388 test trong 68 file khi bật lượt mô phỏng. Để chạy lại trong PowerShell, đặt `$env:VTL_REPLAY='1'` rồi chạy `npm test`.
 - Chưa có người chơi thử độc lập hoặc xác minh HUD trực tiếp trong trình duyệt. Giữ 1.1 và 2.5 mở đến khi ghi được lượt chơi tay, mức dễ đọc của cảnh báo khi tắt rung và khả năng tự giải thích, lặp lại cách dụ húc vào đá.
 
+## Đợt 3–4 · Chiến đấu và Hắc Phong Lang Vương
+
+### Kịch bản nghiệm thu
+
+| Việc | Cách kiểm tra | Kết quả tự động |
+|---|---|---|
+| 3.1 | Đánh Mộc Linh lúc vận công, đánh tiếp sau phá thế, sau đó kéo ra khỏi bãi | Ngắt đúng đòn, choáng 2 giây, kháng phá thế 7 giây tính từ lúc ngắt, về bãi xóa tiến độ |
+| 3.2 | Hai Lăng Tiêu cùng đánh một mục tiêu, chỉ một người dùng đủ combo trong 6 giây | Dấu riêng từng người, kích nổ thêm một đòn hệ số 1,5. Cấp 1 dùng Lưu Vân Trảm độc lập |
+| 3.3 | Năm Thanh Lang cùng đuổi một nhân vật cấp 12 | Tách sang hai phía, tối đa hai con vồ cùng lúc, bỏ đuổi khi ra xa |
+| 3.4 | Cắt và để hoàn tất lượt hồi của Mộc Linh. So sánh hai hướng đánh Thạch Khôi | Hồi 30% máu tối đa nếu hoàn tất. Giáp trước nhân hệ số đòn trực tiếp với 0,45 |
+| 3.5 | Q tới rìa bãi Lang Vương, bật lại sau khi hạ boss. Z cạnh boss và Hắc Lang | Q dừng ngoài tầm phát hiện và tiếp tục trả nhiệm vụ. Z chọn quái thường. Chưa có nhiệm vụ phân nhánh để thử lựa chọn |
+| 4.1 | Vào trận từ cách 5 m, hạ máu theo mốc và thử tụt thẳng xuống 14% | Có vồ, Phong Lang Hống, hai sói con ở 70%, cuồng hóa ở 40%, tuyệt kỹ ở 15%. Không gọi trùng khi máu tăng lại |
+| 4.2 | Đứng sau đá, rời chỗ núp ngay trước khi chiêu nổ, hoặc phá thế khi tụ lực | Chỉ che khi còn sau đá trên mặt đất. Hai đòn trực tiếp gây sát thương trong lúc vận công đủ phá thế |
+| 4.3 | Vào trận qua WebSocket khi đang tụ lực. Kéo boss về, hạ boss, mở trận mới | Nhận đúng pha, mốc tick và trạng thái che. Dọn cảnh báo, sói con và tiến độ |
+| 4.4 | Trả nhiệm vụ hai lần, đăng nhập lại, thử bản ghi cũ đã xong nhiệm vụ | Diệt Lang và manh mối hiển thị trong Thành tựu (Y). Không nhân đôi vàng hoặc thành tựu. Mở được nhiệm vụ cấp 13 |
+
+### Điều kiện thử solo
+
+Chạy `npx vitest run tests/wolfTrial.test.ts tests/encounters.test.ts tests/questFlight.test.ts`. Mỗi phái dùng một nhân vật cấp 12 mặc đủ trang bị bậc 2, mang sáu đan HP và sáu đan MP loại 2, gặp riêng boss cùng sói được gọi. Kịch bản dùng đánh thường, kỹ năng đã mở, đan dược và ưu tiên sói con trong 4 m. Dùng cùng hạt giống sát thương 42, tối đa 120 giây mô phỏng mỗi trận.
+
+Bản thử đầu với trang bị bậc 3 có 4/6 phái thua. Đã đổi hệ số máu Lang Vương từ 8 xuống 6, công từ 1,6 xuống 1,15 và cấp sói con từ 9 xuống 5. Cả 6/6 phái thắng kịch bản cuối. Kết quả này xác nhận có đường thắng trong phòng thử. Chưa đo tỷ lệ thắng ở bãi thật với quái xung quanh, nhiều hạt giống hay người điều khiển trực tiếp.
+
+### Kiểm tra hồi quy
+
+Đã chạy typecheck, build và toàn bộ 408 test trong 70 file với VTL_REPLAY=1. Chạy lại riêng 16 test liên quan cũng đạt. Đã chỉnh cấp nhân vật trong test đàn sói và test choáng để nhân vật sống qua đòn đánh trước khi đo di chuyển. Chưa xem trực tiếp HUD trong trình duyệt. Khi chơi thử cần kiểm tra thanh phá thế, chỉ báo núp đá, khả năng đọc đếm ngược và độ rõ của lời nhắc Q.
+
 ## Mẫu phiên 30 phút
 
 Ngày, bản build, mã người thử, phái, cấp ban đầu, thiết bị và độ trễ nếu biết

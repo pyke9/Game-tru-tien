@@ -725,6 +725,19 @@ export class Game {
     this.deployables.sync(m.dp ?? [], this.hf);
     this.hud.setVitals(m.me.hp, m.me.mp, m.me.maxHp, m.me.maxMp);
     this.hud.setStamina(staminaAt(m.you, m.tick), m.you.flying);
+    const encounters = m.encounters ?? {};
+    const focus = Object.values(encounters).find(e => e.covered !== undefined)
+      ?? encounters[this.targetId ?? -1];
+    const hints: string[] = [];
+    if (focus) {
+      const seconds = (tick: number) => Math.max(0, (tick - m.tick) / SIM_HZ).toFixed(1) + 's';
+      if (focus.phase) hints.push(['', 'Gọi bầy', 'Cuồng hóa', 'Tử chiến'][focus.phase]);
+      if (focus.action) hints.push(focus.action + (focus.until ? ' ' + seconds(focus.until) : ''));
+      if (focus.covered !== undefined) hints.push(focus.covered ? 'Đã được đá che' : 'Phá thế hoặc núp sau đá phía đông / tây bãi');
+      if (focus.guard >= 0) hints.push(focus.resistant ? 'Kháng phá thế ' + seconds(focus.resistant) : 'Phá thế ' + focus.guard + '%');
+      if (focus.combo) hints.push(focus.combo === 1 ? 'Kiếm Ấn → Lưu Vân Trảm' : 'Kiếm Ấn → Kiếm Khí Hoàn');
+    }
+    this.hud.encounter(hints.join(' · '), focus?.guard ?? -1);
     this.selfAvatar.dead = m.me.dead;
     this.selfAvatar.setHp((m.me.hp / m.me.maxHp) * 100);
 
@@ -929,9 +942,14 @@ export class Game {
         this.skillFx.onCast(ev);
         return;
       }
+      case 'swordBurst':
+        if (ev.s === this.selfId) this.hud.chargeHint('Kiếm Ấn bùng nổ!');
+        break;
       case 'charge': {
         if (ev.d !== this.selfId && (ev.d !== null || (this.me?.auto !== ev.s && this.targetId !== ev.s))) break;
-        const label = { hit: 'Húc trúng!', miss: 'Húc hụt', perfect: 'Né hoàn hảo · +15 thể lực', stun: 'Dã Trư choáng · Phản công!' };
+        const v = this.viewOf(ev.s);
+        const boar = v instanceof MonsterView && v.def.id === 'da_tru';
+        const label = { hit: boar ? 'Húc trúng!' : 'Vồ trúng!', miss: boar ? 'Húc hụt' : 'Vồ hụt', perfect: 'Né hoàn hảo · +15 thể lực', stun: 'Choáng · Phản công!' };
         this.hud.chargeHint(label[ev.result]);
         this.hud.message(label[ev.result], 'combat');
         break;
@@ -939,7 +957,7 @@ export class Game {
       case 'tg':
         this.telegraphs.show(ev);
         if (ev.sh === 'line' && (this.targetId === ev.s || this.me?.auto === ev.s)) {
-          this.hud.chargeHint('Sắp húc · Shift + hướng ngang để né');
+          this.hud.chargeHint('Né ngang · Shift + phím di chuyển');
         }
         return;
       case 'tgx':

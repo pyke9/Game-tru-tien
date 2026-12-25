@@ -8,6 +8,7 @@ import { SectResourceSystem } from './sectResource';
 import { DeployableManager } from './deployables';
 import { SIM_HZ } from '../shared/constants';
 import { PERFECT_TICKS } from '../shared/movement';
+import { wolfCover } from '../shared/world/rockLayout';
 import {
   GLOBAL_COOLDOWN,
   rollDamage,
@@ -334,6 +335,18 @@ export class CombatSystem {
         for (let i = 0; i < (e.hits ?? 1) && dst.alive; i++) {
           total += this.strike(src, dst, e.coef, sk.damageType, bonusCrit);
         }
+        if (total > 0 && dst.alive && isMonster(dst) && isPlayer(src) && src.level >= 10 && !dst.def.worldBoss) {
+          const mark = dst.marks.get(src.id);
+          if (sk.id === 'lt_phi_kiem') dst.marks.set(src.id, { stage: 1, end: this.tick + secToTicks(6) });
+          else if (mark && mark.end > this.tick) {
+            if (sk.id === 'lt_luu_van' && mark.stage === 1) mark.stage = 2;
+            if (sk.id === 'lt_kiem_khi' && mark.stage === 2) {
+              dst.marks.delete(src.id);
+              total += this.strike(src, dst, 1.5, sk.damageType);
+              this.emit({ k: 'swordBurst', s: src.id, d: dst.id }, dst.pos());
+            }
+          }
+        }
         return total;
       }
       case 'heal': {
@@ -390,6 +403,7 @@ export class CombatSystem {
   /** Một đòn trực tiếp: tính trúng/trượt, bạo kích, rồi trừ máu. */
   strike(src: Unit, dst: Unit, coef: number, type: 'physical' | 'magic', bonusCrit = 0): number {
     const pvp = effectiveSide(src).kind === 'player' && effectiveSide(dst).kind === 'player';
+    if (isMonster(dst) && dst.def.id === 'thach_khoi' && !hasStatus(dst, 'stun') && !isBehind(src, dst)) coef *= 0.45;
     const roll = rollDamage(src.stats, dst.stats, { coef, type, pvp, bonusCrit, multiplier: this.damageMultiplier(src, dst) }, this.rng);
     return this.applyDamage(src, dst, roll, false);
   }
@@ -451,6 +465,17 @@ export class CombatSystem {
     const dealt = Math.min(amount, dst.hp);
     if (dealt > 0 && isPlayer(dst)) this.world.mounts?.forceDismount(dst,'damage');
     dst.hp -= amount;
+    if (src && dealt > 0 && !periodic && dst.hp > 0 && isMonster(dst) && dst.elite
+        && effectiveSide(src).kind === 'player' && this.tick >= dst.breakReady) {
+      dst.guard += dst.pendingSpecial ? 50 : 25;
+      if (dst.guard >= 100) {
+        dst.guard = 0;
+        dst.breakReady = this.tick + secToTicks(7);
+        this.cancelMonsterSpecial(dst);
+        dst.charge = null;
+        this.addStatus(src, dst, { id: 'guard_break', damageType: 'physical' }, 'stun', 2, { name: 'Phá thế' });
+      }
+    }
     this.world.bosses?.damage(src, dst, dealt);
     this.emit(
       { k: 'hit', s: sid, d: dst.id, a: amount, h: 'dmg', ...(roll.crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) },
@@ -639,16 +664,15 @@ export class CombatSystem {
     this.strike(m, t, 1, m.def.damageType);
   }
 
-  monsterSpecial(m: Monster): void {
-    const sp = m.def.special;
+  monsterSpecial(m: Monster, sp = m.def.special): void {
     if (!sp || m.pendingSpecial) return;
-    const windup = telegraphWindup(m.def);
+    const windup = sp === m.def.special ? telegraphWindup(m.def) : sp.windup ?? 1;
     const shape = sp.shape ?? 'circle';
     const atTick = this.tick + secToTicks(windup);
     const cx = m.x;
     const cz = m.z;
     const yaw = m.yaw();
-    m.pendingSpecial = { atTick, cx, cz, yaw };
+    m.pendingSpecial = { atTick, cx, cz, yaw, skill: sp };
     this.emit(
       {
         k: 'tg',
@@ -668,13 +692,17 @@ export class CombatSystem {
   }
 
   resolveMonsterSpecial(m: Monster): void {
-    const sp = m.def.special;
     const pending = m.pendingSpecial;
-    if (!sp || !pending) return;
+    if (!pending) return;
+    const sp = pending.skill;
     m.pendingSpecial = null;
     this.emit({ k: 'use', s: m.id, sk: 'mon_special', d: null }, m.pos());
-    if (m.def.id === 'da_tru') {
-      m.charge = { yaw: pending.yaw, remaining: sp.radius, touched: new Set() };
+    if (m.def.id === 'moc_linh') {
+      this.heal(m, m, Math.ceil(m.maxHp * 0.3), false, false);
+      return;
+    }
+    if (m.def.id === 'da_tru' || (sp.shape === 'line' && (m.def.id === 'thanh_lang' || m.def.id === 'hac_phong_vuong'))) {
+      m.charge = { yaw: pending.yaw, remaining: sp.radius, touched: new Set(), skill: sp };
       return;
     }
     const tg: TelegraphDef = {
@@ -685,6 +713,7 @@ export class CombatSystem {
     };
     for (const u of this.world.unitsNear({ x: pending.cx, y: m.y, z: pending.cz }, sp.radius + 3)) {
       if (u.alive && effectiveSide(u).kind === 'player' && inTelegraph(tg, pending.cx, pending.cz, pending.yaw, u.pos().x, u.pos().z, u.bodyRadius)) {
+        if (m.phase === 3 && sp !== m.def.special && !u.flying() && wolfCover(m, u.pos())) continue;
         this.strike(m, u, sp.coef, m.def.damageType);
       }
     }
@@ -692,7 +721,7 @@ export class CombatSystem {
 
   sweepCharge(m: Monster, length: number): void {
     const c = m.charge!;
-    const sp = m.def.special!;
+    const sp = c.skill ?? m.def.special!;
     const segment: TelegraphDef = { shape: 'line', r: length, width: sp.width };
     for (const u of this.world.unitsNear(m, 5)) {
       if (!u.alive || effectiveSide(u).kind !== 'player' || c.touched.has(u.id)

@@ -44,6 +44,7 @@ export class AchievementSystem {
     this.check(p,'enhance',Math.max(0,...Object.values(p.record.enh)));
     this.check(p,'guild',p.guild === null ? 0 : 1);
     this.check(p,'quest',p.record.quests.done.length);
+    if (p.record.quests.done.includes('lang_vuong')) this.check(p,'wolf',1);
   }
 
   private unlocked(p: PlayerSession, id: unknown) {

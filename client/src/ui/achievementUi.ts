@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, GROUP_NAMES, TITLES, type AchievementView } from '../../../shared/data/achievements';
+import { ACHIEVEMENTS, GROUP_NAMES, TITLES, WOLF_CLUE, type AchievementView } from '../../../shared/data/achievements';
 import { getItem } from '../../../shared/data/items';
 import { GameWindow, esc } from './window';
 
@@ -22,7 +22,7 @@ export class AchievementUi extends GameWindow {
     this.body.innerHTML = '<strong>Đã đạt '+a.earned.length+' / '+ACHIEVEMENTS.length+'</strong>'+
       ACHIEVEMENTS.map(d => {
         const has = a.earned.includes(d.id);
-        const reward = d.reward.gold ? d.reward.gold+' vàng' :
+        const reward = has && d.group === 'wolf' ? WOLF_CLUE : d.reward.gold ? d.reward.gold+' vàng' :
           d.reward.items?.map(i => getItem(i.id)!.name+' ×'+i.n).join(', ');
         const button = has ? '<button data-title="'+d.titleId+'">'+(a.title === d.titleId?'Tắt':'Bật')+'</button>' : '';
         return '<section>'+button+'<b>'+(has?'✓ ':'')+esc(TITLES.get(d.titleId)!)+'</b><br>'+

@@ -234,6 +234,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       this.combat.deployables.removeAllOf(victim.id);
       this.summons.removeAllOf(victim.id);
     }
+    if (victim instanceof Monster && victim.packOwner !== undefined) {
+      this.monsters.onKilled(victim);
+      return;
+    }
     if (victim instanceof Monster && victim.def.worldBoss) {
       this.stateStore.transaction(() => {
         this.bosses.onBossKilled(victim, Date.now());
@@ -886,7 +890,12 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         if (!s.seenVis.has(o.id)) send(s.ws, { t: 'pvis', id: o.id, v: this.visOf(o) });
       }
       s.seenVis = inAoi;
-      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].map((m) => m.tuple());
+      const encounters: Extract<ServerMessage, { t: 'snap' }>['encounters'] = {};
+      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].map(m => {
+        const info = m.encounter(s, this.tick);
+        if (m.alive && info && (m.state === 'chase' || info.combo)) encounters[m.id] = info;
+        return m.tuple();
+      });
       const ev: CombatEvent[] = [];
       for (const e of events) {
         const removed = e.ev.k === 'vanish' || (e.ev.k === 'die' && isSummonId(e.ev.d));
@@ -899,7 +908,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         : undefined;
       for (const summon of this.summons.near(s.state, AOI_RADIUS)) ms.push(summon.tuple(s));
       const dp = this.combat.deployables.snapshot(s.state, AOI_RADIUS, this.tick);
-      send(s.ws, { t: 'snap', companions, titles, boss: this.bosses.snapshot(s), gd: this.loot.near(s), dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
+      send(s.ws, { t: 'snap', encounters, companions, titles, boss: this.bosses.snapshot(s), gd: this.loot.near(s), dp, tick: this.tick, ack: s.ackSeq, you: s.state, me: this.selfCombat(s), ps, ms, ev, pt });
     }
   }
 

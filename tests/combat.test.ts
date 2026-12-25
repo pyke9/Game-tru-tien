@@ -273,6 +273,8 @@ describe('chiến đấu qua mạng', () => {
   it('choáng làm người chơi đứng yên trên server', async () => {
     const { c: a } = await env.join('Võ Tăng', 'huyen_nham');
     const { c: b, w: wb } = await env.join('Thích Khách', 'huyet_anh');
+    // Định Thân Ấn gây sát thương trước khi áp choáng. Dùng mục tiêu đủ máu cho cả đòn chí mạng.
+    await b.dev('level 20');
     await a.dev('level 20');
     await a.dev(`tp ${FIELD.x} ${FIELD.z}`);
     await b.dev(`tp ${FIELD.x} ${FIELD.z + 1.5}`);

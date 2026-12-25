@@ -206,6 +206,7 @@ export type CombatEvent =
   | { k: 'int'; s: number }
   | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
   | { k: 'tgx'; s: number }
+  | { k: 'swordBurst'; s: number; d: number }
   | { k: 'charge'; s: number; d: number | null; result: 'hit' | 'miss' | 'stun' | 'perfect' }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
   | { k: 'vanish'; d: number }
@@ -261,6 +262,10 @@ export type ServerMessage =
       titles?: Record<number,string>;
       ps: PlayerTuple[];
       ms: MonsterTuple[];
+      encounters?: Record<number, {
+        guard: number; phase: number; action?: string; until?: number; resistant?: number;
+        combo?: number; covered?: boolean;
+      }>;
       ev: CombatEvent[];
       /** Thành viên tổ đội (kể cả ở xa ngoài tầm nhìn). */
       pt?: PartyTuple[];

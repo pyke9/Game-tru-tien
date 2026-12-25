@@ -37,28 +37,28 @@ Mục tiêu đầu tiên là một trận Dã Trư mà người chơi muốn t�
 
 Sau đợt 2.
 
-- [ ] 3.1 Thêm thanh phá thế cho tinh anh. Cho phép ngắt một số chiêu đang vận công và tạo khoảng phản công ngắn.
+- [x] 3.1 Thêm thanh phá thế cho tinh anh. Cho phép ngắt một số chiêu đang vận công và tạo khoảng phản công ngắn.
   - *Nghiệm thu* — Phá thế hủy đúng đòn đang chờ, không khóa quái liên tục, reset khi về bãi.
-- [ ] 3.2 Thử combo Lăng Tiêu bằng Phi Kiếm Thuật, Lưu Vân Trảm và Kiếm Khí Hoàn. Dùng tài nguyên phái hiện có nếu phù hợp.
+- [x] 3.2 Thử combo Lăng Tiêu bằng Phi Kiếm Thuật, Lưu Vân Trảm và Kiếm Khí Hoàn. Dùng tài nguyên phái hiện có nếu phù hợp.
   - *Nghiệm thu* — Cấp 10 thử được combo, cấp 1 vẫn đánh độc lập. Hai người không tiêu nhầm dấu của nhau.
-- [ ] 3.3 Cho Thanh Lang tản ra áp sát hai bên, giới hạn số con cùng vồ.
+- [x] 3.3 Cho Thanh Lang tản ra áp sát hai bên, giới hạn số con cùng vồ.
   - *Nghiệm thu* — Có lối thoát cho người chơi đơn, đàn sói bỏ đuổi đúng phạm vi.
-- [ ] 3.4 Cho Mộc Linh vận công hồi máu và Thạch Khôi giảm sát thương phía trước.
+- [x] 3.4 Cho Mộc Linh vận công hồi máu và Thạch Khôi giảm sát thương phía trước.
   - *Nghiệm thu* — Có thể ngắt hồi máu hoặc vòng ra sau. Mọi phái đều có cách xử lý.
-- [ ] 3.5 Tách Auto đi đường, luyện quái và thử thách trong `client/src/autoPilot.ts`. Dừng trước cửa thử thách, hiện lý do và cách tiếp tục.
+- [x] 3.5 Tách Auto đi đường, luyện quái và thử thách trong `client/src/autoPilot.ts`. Dừng trước cửa thử thách, hiện lý do và cách tiếp tục.
   - *Nghiệm thu* — Q vẫn làm nhiệm vụ thường, không tự chọn nhánh hay tự né. Test lại `tests/questFlight.test.ts`.
 
 ## 4. P0 · Hắc Phong Lang Vương cấp 12
 
 Sau đợt 3.
 
-- [ ] 4.1 Thêm các pha theo máu cho `hac_phong_vuong`. Giữ Phong Lang Hống, thêm vồ ở đầu trận, gọi sói ở 70%, cuồng hóa ở 40% và tụ lực ở 15%.
+- [x] 4.1 Thêm các pha theo máu cho `hac_phong_vuong`. Giữ Phong Lang Hống, thêm vồ ở đầu trận, gọi sói ở 70%, cuồng hóa ở 40% và tụ lực ở 15%.
   - *Nghiệm thu* — Mỗi mốc kích hoạt tối đa một lần, xử lý được sát thương vượt nhiều mốc. Không đổi boss thế giới.
-- [ ] 4.2 Tạo hai cách sống sót qua tuyệt kỹ cuối bằng phá thế hoặc núp sau đá có dấu hiệu rõ ràng.
+- [x] 4.2 Tạo hai cách sống sót qua tuyệt kỹ cuối bằng phá thế hoặc núp sau đá có dấu hiệu rõ ràng.
   - *Nghiệm thu* — Server kiểm tra che chắn tại lúc đánh. Một nhân vật cấp 12 mỗi phái đều có đường thắng.
-- [ ] 4.3 Dọn sói con, cảnh báo và trạng thái khi boss chết hoặc về bãi. Kiểm tra người vào muộn.
+- [x] 4.3 Dọn sói con, cảnh báo và trạng thái khi boss chết hoặc về bãi. Kiểm tra người vào muộn.
   - *Nghiệm thu* — Trận kế tiếp sạch trạng thái, người vào giữa trận thấy đúng pha.
-- [ ] 4.4 Gắn danh hiệu Diệt Lang và manh mối bí cảnh vào lần hoàn thành đầu. Giữ chuỗi `lang_vuong` sang cấp 13.
+- [x] 4.4 Gắn danh hiệu Diệt Lang và manh mối bí cảnh vào lần hoàn thành đầu. Giữ chuỗi `lang_vuong` sang cấp 13.
   - *Nghiệm thu* — Thử nhận lại sau đăng nhập không nhân đôi thưởng. Nhân vật cũ vẫn đi tiếp được.
 
 ## 5. P0 · Làm lại 30 phút đầu

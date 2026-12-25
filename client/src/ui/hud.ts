@@ -8,6 +8,7 @@ export type MessageKind = 'system' | 'join' | 'leave' | 'warn' | 'combat' | 'exp
 /** Giao diện trong game: khung nhân vật, khung tin hệ thống, số người online, phím tắt. */
 export class Hud {
   private el: HTMLElement;
+  private encounterLabel = '';
   private nameEl: HTMLElement;
   private metaEl: HTMLElement;
   private hpBar: HTMLElement;
@@ -38,6 +39,7 @@ export class Hud {
     this.el.className = 'hud';
     this.el.innerHTML = `
       <div class="charge-hint" role="status"></div>
+      <div class="encounter" hidden><div></div><progress max="100" aria-label="Phá thế"></progress></div>
       <div class="panel portrait">
         <div class="pname"></div>
         <div class="pmeta"></div>
@@ -112,6 +114,18 @@ export class Hud {
   }
 
   private lastVitals = '';
+  encounter(label: string, guard: number): void {
+    const key = label + '/' + guard;
+    if (this.encounterLabel === key) return;
+    this.encounterLabel = key;
+    const panel = this.el.querySelector<HTMLElement>('.encounter')!;
+    panel.hidden = !label;
+    panel.querySelector('div')!.textContent = label;
+    const bar = panel.querySelector('progress')!;
+    bar.hidden = guard < 0;
+    bar.value = guard;
+  }
+
   chargeHint(text: string): void {
     const hint = this.el.querySelector<HTMLElement>('.charge-hint')!;
     hint.textContent = text;

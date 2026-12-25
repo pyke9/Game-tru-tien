@@ -23,6 +23,20 @@ export interface RockSpot {
 export const ROCK_COLLIDE_HEIGHT = 1.2;
 export const ROCK_KINDS = 6;
 
+export const WOLF_ROCKS: RockSpot[] = [-1, 1].map(side => ({
+  x: -234 + side * 8, z: -135, kind: 2, scale: 2.6, rot: 0, height: 3,
+}));
+
+export function wolfCover(origin: {x:number;z:number}, target: {x:number;z:number}): boolean {
+  const dx = target.x - origin.x, dz = target.z - origin.z;
+  const len2 = dx * dx + dz * dz;
+  if (!len2) return false;
+  return WOLF_ROCKS.some(rock => {
+    const t = ((rock.x - origin.x) * dx + (rock.z - origin.z) * dz) / len2;
+    return t > 0 && t < 1 && Math.hypot(origin.x + dx*t - rock.x, origin.z + dz*t - rock.z) <= rockColliderRadius(rock);
+  });
+}
+
 const CELL = 16;
 const EDGE_MARGIN = 24;
 const MAX_ROCKS = 900;
@@ -41,7 +55,7 @@ const spotCache = new WeakMap<Heightfield, RockSpot[]>();
 
 function scanRockSpots(hf: Heightfield, exclude?: (x: number, z: number) => boolean): RockSpot[] {
   const limit = WORLD_SIZE / 2 - EDGE_MARGIN;
-  const out: RockSpot[] = [];
+  const out: RockSpot[] = WOLF_ROCKS.filter(r => !exclude?.(r.x, r.z));
   const seed = TERRAIN_SEED ^ 0x5eed;
   const cells = Math.floor((limit * 2) / CELL);
   for (let gz = 0; gz <= cells; gz++) {
