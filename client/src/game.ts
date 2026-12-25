@@ -17,7 +17,7 @@ import { MONSTERS } from '../../shared/data/monsters';
 import { NPCS, NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import { FACTION_NAMES, getSect } from '../../shared/data/sects';
 import { sectSkills, type SkillDef } from '../../shared/data/skills';
-import { stepMovement, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
+import { stepMovement, staminaAt, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
 import { FLIGHT_MIN_LEVEL, canFly } from '../../shared/progression';
 import {
   FLAG_CASTING,
@@ -685,8 +685,10 @@ export class Game {
     return {
       mountSpeed: mountSpeed(this.mountId),
       runSpeed: (getSect(this.self.sectId)?.moveSpeed ?? 6) * mods.speedMul,
+      tick: Math.floor(this.nowTick),
       canFly: canFly(this.self.level),
       rooted: mods.rooted,
+      bound: this.me?.st.some(s => s.type === 'bind'),
     };
   }
 
@@ -722,6 +724,7 @@ export class Game {
     this.hud.setResource(m.me.resource);
     this.deployables.sync(m.dp ?? [], this.hf);
     this.hud.setVitals(m.me.hp, m.me.mp, m.me.maxHp, m.me.maxMp);
+    this.hud.setStamina(staminaAt(m.you, m.tick), m.you.flying);
     this.selfAvatar.dead = m.me.dead;
     this.selfAvatar.setHp((m.me.hp / m.me.maxHp) * 100);
 
@@ -729,7 +732,8 @@ export class Game {
     this.pending = this.pending.filter((p) => p.seq > m.ack);
     let s = m.you;
     const params = this.params();
-    for (const p of this.pending) s = stepMovement(s, p, params, this.hf);
+    let replayTick = m.tick;
+    for (const p of this.pending) s = stepMovement(s, p, { ...params, tick: ++replayTick }, this.hf);
     const dx = this.state.x - s.x;
     const dy = this.state.y - s.y;
     const dz = this.state.z - s.z;
@@ -925,8 +929,18 @@ export class Game {
         this.skillFx.onCast(ev);
         return;
       }
+      case 'charge': {
+        if (ev.d !== this.selfId && (ev.d !== null || (this.me?.auto !== ev.s && this.targetId !== ev.s))) break;
+        const label = { hit: 'Húc trúng!', miss: 'Húc hụt', perfect: 'Né hoàn hảo · +15 thể lực', stun: 'Dã Trư choáng · Phản công!' };
+        this.hud.chargeHint(label[ev.result]);
+        this.hud.message(label[ev.result], 'combat');
+        break;
+      }
       case 'tg':
         this.telegraphs.show(ev);
+        if (ev.sh === 'line' && (this.targetId === ev.s || this.me?.auto === ev.s)) {
+          this.hud.chargeHint('Sắp húc · Shift + hướng ngang để né');
+        }
         return;
       case 'tgx':
         this.telegraphs.cancel(ev.s);
@@ -1289,7 +1303,7 @@ export class Game {
   /** Người chơi đang tự bấm phím / chuột để di chuyển (dùng để tự tắt chế độ tự động). */
   private manualMoveInput(): boolean {
     const i = this.input;
-    return i.down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (i.mouseLeft && i.mouseRight);
+    return i.down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight') || (i.mouseLeft && i.mouseRight);
   }
 
   private buildInput(): MoveInput {
@@ -1320,6 +1334,7 @@ export class Game {
       camYaw: this.orbit.yaw,
       jump: space && !flying,
       up: space && flying,
+      shift: i.down('ShiftLeft', 'ShiftRight'),
       down: i.down('ShiftLeft', 'ShiftRight') && flying,
       fly: this.wantFly,
     };

@@ -60,7 +60,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     environment: { dayMinutes, tz: opts.tz || DEFAULT_TZ, worldSeed: opts.worldSeed ?? TERRAIN_SEED },
   });
 
-  const wss = new WebSocketServer({ port: opts.port, maxPayload: MAX_MESSAGE_BYTES });
+  const wss = new WebSocketServer({ port: opts.port, host: opts.adminAll ? '127.0.0.1' : undefined, maxPayload: MAX_MESSAGE_BYTES });
   await new Promise<void>((resolve, reject) => {
     wss.once('listening', resolve);
     wss.once('error', reject);

@@ -7,6 +7,7 @@ import { Summon, type SummonManager } from './summons';
 import { SectResourceSystem } from './sectResource';
 import { DeployableManager } from './deployables';
 import { SIM_HZ } from '../shared/constants';
+import { PERFECT_TICKS } from '../shared/movement';
 import {
   GLOBAL_COOLDOWN,
   rollDamage,
@@ -24,6 +25,7 @@ import {
   dist3,
   effectiveSide,
   hasStatus,
+  inSafeZone,
   isBehind,
   isFriendly,
   isHostile,
@@ -514,7 +516,7 @@ export class CombatSystem {
   addStatus(
     src: Unit,
     dst: Unit,
-    sk: SkillDef,
+    sk: Pick<SkillDef, 'id' | 'damageType'>,
     type: StatusType,
     duration: number,
     o: { amount?: number; interval?: number; pct?: number; stat?: Status['stat']; name: string },
@@ -671,6 +673,10 @@ export class CombatSystem {
     if (!sp || !pending) return;
     m.pendingSpecial = null;
     this.emit({ k: 'use', s: m.id, sk: 'mon_special', d: null }, m.pos());
+    if (m.def.id === 'da_tru') {
+      m.charge = { yaw: pending.yaw, remaining: sp.radius, touched: new Set() };
+      return;
+    }
     const tg: TelegraphDef = {
       shape: sp.shape ?? 'circle',
       r: sp.radius,
@@ -680,6 +686,29 @@ export class CombatSystem {
     for (const u of this.world.unitsNear({ x: pending.cx, y: m.y, z: pending.cz }, sp.radius + 3)) {
       if (u.alive && effectiveSide(u).kind === 'player' && inTelegraph(tg, pending.cx, pending.cz, pending.yaw, u.pos().x, u.pos().z, u.bodyRadius)) {
         this.strike(m, u, sp.coef, m.def.damageType);
+      }
+    }
+  }
+
+  sweepCharge(m: Monster, length: number): void {
+    const c = m.charge!;
+    const sp = m.def.special!;
+    const segment: TelegraphDef = { shape: 'line', r: length, width: sp.width };
+    for (const u of this.world.unitsNear(m, 5)) {
+      if (!u.alive || effectiveSide(u).kind !== 'player' || c.touched.has(u.id)
+          || inSafeZone(u.pos()) || Math.abs(u.pos().y - m.y) > 2) continue;
+      const overlaps = (p: { x: number; z: number }) =>
+        inTelegraph(segment, m.x, m.z, c.yaw, p.x, p.z, u.bodyRadius);
+      const dodge = isPlayer(u) && !u.state.flying ? u.state.dodge : undefined;
+      const perfect = dodge && this.tick >= dodge.start && this.tick - dodge.start < PERFECT_TICKS && overlaps(dodge);
+      if (!perfect && !overlaps(u.pos())) continue;
+      c.touched.add(u.id);
+      if (perfect) {
+        dodge.stamina = Math.min(100, dodge.stamina + 15);
+        this.emit({ k: 'charge', s: m.id, d: u.id, result: 'perfect' }, m.pos());
+      } else {
+        const dealt = this.strike(m, u, sp.coef, m.def.damageType);
+        this.emit({ k: 'charge', s: m.id, d: u.id, result: dealt > 0 ? 'hit' : 'miss' }, m.pos());
       }
     }
   }

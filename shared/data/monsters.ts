@@ -43,7 +43,8 @@ export interface MonsterDef {
 }
 
 const STARTER_MONSTERS: readonly MonsterDef[] = [
-  { id: 'da_tru', name: 'Dã Trư', shape: 'boar', color: 0x6b4a32, scale: 1, aggressive: false, damageType: 'physical', hpMul: 1, atkMul: 0.9, defMul: 1, attackRange: 2.2, attackCooldown: 2, moveSpeed: 5, aggroRange: 0, leashRange: 35, expBase: 30 },
+  { id: 'da_tru', name: 'Dã Trư', shape: 'boar', color: 0x6b4a32, scale: 1, aggressive: false, damageType: 'physical', hpMul: 1, atkMul: 0.9, defMul: 1, attackRange: 2.2, attackCooldown: 2, moveSpeed: 5, aggroRange: 0, leashRange: 35, expBase: 30,
+    special: { name: 'Dã Trư Xung Phong', shape: 'line', radius: 9, width: 2, cooldown: 8, windup: 1.2, coef: 1.3 } },
   { id: 'thanh_lang', name: 'Thanh Lang', shape: 'wolf', color: 0x5d7f8a, scale: 1, aggressive: true, damageType: 'physical', hpMul: 0.9, atkMul: 1, defMul: 0.9, attackRange: 2.2, attackCooldown: 1.8, moveSpeed: 6.5, aggroRange: 12, leashRange: 40, expBase: 34 },
   { id: 'moc_linh', name: 'Mộc Linh', shape: 'spirit', color: 0x7ed36b, scale: 1, aggressive: true, damageType: 'magic', hpMul: 0.8, atkMul: 1.1, defMul: 0.7, attackRange: 15, attackCooldown: 2.4, moveSpeed: 4.5, aggroRange: 14, leashRange: 40, expBase: 36 },
   { id: 'thach_khoi', name: 'Thạch Khôi', shape: 'golem', color: 0x8b8a84, scale: 1.3, aggressive: true, damageType: 'physical', hpMul: 1.25, atkMul: 1.15, defMul: 1.8, attackRange: 2.8, attackCooldown: 2.6, moveSpeed: 4, aggroRange: 10, leashRange: 40, expBase: 45 },

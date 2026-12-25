@@ -1,4 +1,5 @@
 import { SIM_HZ } from '../shared/constants';
+import { resolveCollisions } from '../shared/structures';
 import { moveModifiers } from '../shared/combat';
 import { MONSTERS, getMonster, monsterIndex, monsterStats, type MonsterDef, type SpawnZone } from '../shared/data/monsters';
 import { groundHeight } from '../shared/movement';
@@ -42,6 +43,7 @@ export class Monster implements Unit {
   attackReadyTick = 0;
   specialReadyTick = 0;
   pendingSpecial: PendingSpecial | null = null;
+  charge: { yaw: number; remaining: number; touched: Set<number> } | null = null;
   wander: { x: number; z: number } | null = null;
   nextWanderTick = 0;
   diedTick = 0;
@@ -111,7 +113,10 @@ export class Monster implements Unit {
     const d = Math.hypot(dx, dz);
     if (d <= stopAt) return true;
     const step = Math.min(d - stopAt, speed / SIM_HZ);
-    this.moveTo(this.x + (dx / d) * step, this.z + (dz / d) * step);
+    const x = this.x + (dx / d) * step;
+    const z = this.z + (dz / d) * step;
+    const next = this.def.id === 'da_tru' ? resolveCollisions(this.hf, x, z, this.y) : { x, z };
+    this.moveTo(next.x, next.z);
     this._yaw = Math.atan2(dx, dz);
     this.moving = true;
     return d - step <= stopAt + 1e-3;
@@ -211,8 +216,10 @@ export class MonsterManager {
   update(): void {
     const tick = this.world.tick;
     for (const m of [...this.monsters.values()]) {
+      const stopped = !m.alive || hasStatus(m, 'stun') || hasStatus(m, 'root') || hasStatus(m, 'bind');
+      if (m.charge && stopped) m.charge = null;
       if (m.pendingSpecial) {
-        if (!m.alive || hasStatus(m, 'stun')) {
+        if (!m.alive || hasStatus(m, 'stun') || (m.def.id === 'da_tru' && stopped)) {
           this.combat.cancelMonsterSpecial(m);
           if (!m.alive) {
             this.updateDead(m, tick);
@@ -234,6 +241,10 @@ export class MonsterManager {
       m.moving = false;
       if (hasStatus(m, 'stun')) continue;
       const mods = moveModifiers(m.statuses, false);
+      if (m.charge) {
+        this.stepCharge(m);
+        continue;
+      }
       const speed = m.def.moveSpeed * mods.speedMul;
       switch (m.state) {
         case 'idle':
@@ -262,6 +273,34 @@ export class MonsterManager {
     // Hồi sinh ở điểm ngẫu nhiên trong vùng, cấp ngẫu nhiên.
     this.monsters.delete(m.id);
     this.spawnInZone(zone);
+  }
+
+  private stepCharge(m: Monster): void {
+    const c = m.charge!;
+    // Quét từng đoạn ngắn để dừng trước đá, tường và cột mảnh.
+    let budget = Math.min(18 / SIM_HZ, c.remaining);
+    while (budget > 1e-6) {
+      const step = Math.min(0.15, budget);
+      const x = m.x + Math.sin(c.yaw) * step;
+      const z = m.z + Math.cos(c.yaw) * step;
+      const pushed = resolveCollisions(this.hf, x, z, groundHeight(this.hf, x, z));
+      if (Math.hypot(x - pushed.x, z - pushed.z) > 1e-6 || inSafeZone({ x, z })) {
+        this.combat.addStatus(m, m, { id: 'boar_wall', damageType: 'physical' }, 'stun', 2, { name: 'Choáng sau cú húc' });
+        this.combat.emit({ k: 'charge', s: m.id, d: null, result: 'stun' }, m.pos());
+        m.charge = null;
+        m.moving = false;
+        return;
+      }
+      this.combat.sweepCharge(m, step);
+      m.moveTo(x, z);
+      m.moving = true;
+      c.remaining -= step;
+      budget -= step;
+    }
+    if (c.remaining < 1e-6) {
+      if (!c.touched.size) this.combat.emit({ k: 'charge', s: m.id, d: null, result: 'miss' }, m.pos());
+      m.charge = null;
+    }
   }
 
   private updateIdle(m: Monster, tick: number, speed: number, rooted: boolean): void {
@@ -342,7 +381,8 @@ export class MonsterManager {
       m.unreachableSince = -1;
     }
 
-    if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius) {
+    if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius
+        && (m.def.id !== 'da_tru' || (!rooted && !hasStatus(m, 'bind')))) {
       m.specialReadyTick = tick + secToTicks(m.def.special.cooldown);
       m.face(tp);
       this.combat.monsterSpecial(m);

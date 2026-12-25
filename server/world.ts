@@ -21,7 +21,7 @@ import { MAX_ENHANCE } from '../shared/forge';
 import { SPAWN_ZONES, getMonster, monsterExp } from '../shared/data/monsters';
 import { visOf, type GearVis } from '../shared/data/visuals';
 import { addItem } from '../shared/inventory';
-import { sanitizeInput, spawnState, stepMovement } from '../shared/movement';
+import { DODGE_TICKS, sanitizeInput, spawnState, stepMovement } from '../shared/movement';
 import { MAX_LEVEL, canFly, expToNext, realmForLevel } from '../shared/progression';
 import {
   FLAG_CASTING,
@@ -828,7 +828,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private stepPlayerMovement(s: PlayerSession, now: number): void {
     const mods = moveModifiers(s.statuses, !s.alive);
-    const params = { mountSpeed:mountSpeed(s.mount), runSpeed: s.sect.moveSpeed * mods.speedMul, canFly: canFly(s.level), rooted: mods.rooted };
+    const params = {
+      tick: this.tick, mountSpeed: mountSpeed(s.mount), runSpeed: s.sect.moveSpeed * mods.speedMul,
+      canFly: canFly(s.level), rooted: mods.rooted, bound: hasStatus(s, 'bind'),
+    };
     s.tokens = Math.min(INPUT_TOKENS_MAX, s.tokens + 1);
     let processed = 0;
     while (s.tokens > 0 && s.inputs.length > 0) {
@@ -841,11 +844,12 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       processed++;
       s.lastInputAt = now;
     }
-    if (processed === 0 && now - s.lastInputAt > IDLE_STEP_AFTER_MS) {
+    const dashing = s.state.dodge && this.tick < s.state.dodge.start + DODGE_TICKS;
+    if (processed === 0 && (now - s.lastInputAt > IDLE_STEP_AFTER_MS || dashing)) {
       // Client im lặng (mất focus, giật mạng): vẫn áp trọng lực, giữ nguyên trạng thái bay.
       s.state = stepMovement(
         s.state,
-        { seq: s.ackSeq, mx: 0, mz: 0, camYaw: 0, jump: false, up: false, down: false, fly: s.state.flying },
+        { seq: s.ackSeq, shift: s.state.shiftHeld, mx: 0, mz: 0, camYaw: 0, jump: false, up: false, down: false, fly: s.state.flying },
         params,
         this.hf,
       );

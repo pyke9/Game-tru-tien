@@ -82,6 +82,12 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .bar .fill { height: 100%; transition: width 0.2s; }
 .bar.hp .fill { background: linear-gradient(#e25a4a, #8d2218); }
 .bar.mp .fill { background: linear-gradient(#5a9ee2, #1f4f8d); }
+.bar.stamina .fill { background: linear-gradient(#40896b, #175246); }
+.charge-hint {
+  position: absolute; top: 28%; left: 50%; transform: translateX(-50%); opacity: 0;
+  color: #fff2c7; background: #100f19d9; border-bottom: 2px solid #e1bb77;
+  padding: 6px 14px; font-weight: 700; pointer-events: none; text-align: center;
+}
 .bar.resource .fill { background: linear-gradient(#daa949, #946019); }
 .bar.exp { height: 8px; }
 .bar.exp .fill { background: linear-gradient(#e6c77a, #9a7a30); }

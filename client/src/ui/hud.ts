@@ -12,6 +12,8 @@ export class Hud {
   private metaEl: HTMLElement;
   private hpBar: HTMLElement;
   private mpBar: HTMLElement;
+  private staminaBar: HTMLElement;
+  private lastStamina = -1;
   private expBar: HTMLElement;
   private hpText: HTMLElement;
   private mpText: HTMLElement;
@@ -35,11 +37,13 @@ export class Hud {
     this.el = document.createElement('div');
     this.el.className = 'hud';
     this.el.innerHTML = `
+      <div class="charge-hint" role="status"></div>
       <div class="panel portrait">
         <div class="pname"></div>
         <div class="pmeta"></div>
         <div class="bar hp"><div class="fill"></div><span></span></div>
         <div class="bar mp"><div class="fill"></div><span></span></div>
+        <div class="bar stamina"><div class="fill"></div><span>Thể lực 100 · Shift né</span></div>
         <div class="bar resource" hidden><div class="fill"></div><span></span></div>
         <div class="bar exp"><div class="fill"></div><span></span></div>
         <div class="fly-state"></div>
@@ -61,6 +65,7 @@ export class Hud {
     this.metaEl = q('.pmeta');
     this.hpBar = q('.bar.hp .fill');
     this.mpBar = q('.bar.mp .fill');
+    this.staminaBar = q('.bar.stamina');
     this.expBar = q('.bar.exp .fill');
     this.hpText = q('.bar.hp span');
     this.mpText = q('.bar.mp span');
@@ -107,6 +112,22 @@ export class Hud {
   }
 
   private lastVitals = '';
+  chargeHint(text: string): void {
+    const hint = this.el.querySelector<HTMLElement>('.charge-hint')!;
+    hint.textContent = text;
+    for (const anim of hint.getAnimations()) anim.cancel();
+    hint.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 1400);
+  }
+
+  setStamina(value: number, flying: boolean): void {
+    const pct = Math.floor(value);
+    if (pct === this.lastStamina && this.staminaBar.hidden === flying) return;
+    this.lastStamina = pct;
+    this.staminaBar.hidden = flying;
+    this.staminaBar.querySelector<HTMLElement>('.fill')!.style.width = pct + '%';
+    this.staminaBar.querySelector('span')!.textContent = 'Thể lực ' + pct + ' · Shift né';
+  }
+
   setResource(resource: import('../../../shared/protocol').SelfCombat['resource']): void {
     this.resourceBar.parentElement!.hidden = !resource;
     if (!resource) return;

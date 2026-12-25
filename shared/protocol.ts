@@ -206,6 +206,7 @@ export type CombatEvent =
   | { k: 'int'; s: number }
   | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
   | { k: 'tgx'; s: number }
+  | { k: 'charge'; s: number; d: number | null; result: 'hit' | 'miss' | 'stun' | 'perfect' }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
   | { k: 'vanish'; d: number }
   | { k: 'die'; d: number; s: number | null };

@@ -24,7 +24,27 @@ import type { Heightfield } from './terrain';
  * Hàm phải tất định: không dùng Math.random, Date hay trạng thái ngoài.
  */
 
+export const DODGE_COST = 35;
+export const PERFECT_TICKS = 4;
+export const DODGE_TICKS = 6;
+export interface Dodge {
+  start: number;
+  x: number;
+  z: number;
+  yaw: number;
+  stamina: number;
+  lastStep: number;
+}
+
+// Tick mô phỏng, không phụ thuộc số gói input đến trong một lần cập nhật.
+export function staminaAt(s: MoveState, tick: number): number {
+  const d = s.dodge;
+  return d ? Math.min(100, d.stamina + Math.max(0, tick - d.start - 30) * 0.45) : 100;
+}
+
 export interface MoveState {
+  dodge?: Dodge;
+  shiftHeld?: boolean;
   x: number;
   y: number;
   z: number;
@@ -36,6 +56,7 @@ export interface MoveState {
 }
 
 export interface MoveInput {
+  shift?: boolean;
   seq: number;
   /** Sang phải (+1) / trái (-1), theo hướng camera. */
   mx: number;
@@ -51,12 +72,14 @@ export interface MoveInput {
 }
 
 export interface MoveParams {
+  tick?: number;
   /** Tốc chạy đã nhân hệ số buff/làm chậm. */
   runSpeed: number;
   mountSpeed?: number;
   canFly: boolean;
   /** Bị choáng, trói chân hoặc đã chết: không tự di chuyển được (vẫn rơi theo trọng lực). */
   rooted?: boolean;
+  bound?: boolean;
 }
 
 export function spawnState(hf: Heightfield, x: number, z: number): MoveState {
@@ -89,6 +112,7 @@ export function sanitizeInput(raw: unknown): MoveInput | null {
     mx: clamp(r.mx as number, -1, 1),
     mz: clamp(r.mz as number, -1, 1),
     camYaw: (r.camYaw as number) % (Math.PI * 2),
+    shift: r.shift === true,
     jump: r.jump === true,
     up: r.up === true,
     down: r.down === true,
@@ -112,8 +136,29 @@ export function stepMovement(s: MoveState, inp: MoveInput, p: MoveParams, hf: He
   }
   const sin = Math.sin(inp.camYaw);
   const cos = Math.cos(inp.camYaw);
-  const dirX = -sin * mz + cos * mx;
-  const dirZ = -cos * mz - sin * mx;
+  let dirX = -sin * mz + cos * mx;
+  let dirZ = -cos * mz - sin * mx;
+  const tick = p.tick;
+  const pressed = inp.shift && !s.shiftHeld;
+  if (inp.shift) n.shiftHeld = true;
+  else delete n.shiftHeld;
+  let dash = false;
+  if (tick !== undefined) {
+    const stamina = staminaAt(s, tick);
+    if (pressed && !p.rooted && !p.bound && !s.flying && !inp.fly && s.grounded && !isInWater(hf, s)
+        && stamina >= DODGE_COST && (!s.dodge || tick - s.dodge.start >= 24)) {
+      n.dodge = { start: tick, lastStep: tick - 1, x: s.x, z: s.z,
+        yaw: len > 0.01 ? Math.atan2(dirX, dirZ) : s.yaw, stamina: stamina - DODGE_COST };
+    }
+    const d = n.dodge;
+    if (d && tick >= d.start && tick < d.start + DODGE_TICKS && !p.rooted && !p.bound && !s.flying && !inp.fly) {
+      dash = tick > d.lastStep;
+      n.dodge = { ...d, lastStep: tick };
+      dirX = dash ? Math.sin(d.yaw) : 0;
+      dirZ = dash ? Math.cos(d.yaw) : 0;
+      inp = { ...inp, jump: false };
+    }
+  }
 
   // Lên / xuống kiếm.
   const wantFly = inp.fly && p.canFly;
@@ -127,7 +172,7 @@ export function stepMovement(s: MoveState, inp: MoveInput, p: MoveParams, hf: He
     n.vy = 0;
   }
 
-  const speed = n.flying ? FLY_SPEED : p.runSpeed * (isInWater(hf, n) ? SWIM_SPEED_FACTOR : n.grounded ? (p.mountSpeed ?? 1) : 1);
+  const speed = dash ? 18 : n.flying ? FLY_SPEED : p.runSpeed * (isInWater(hf, n) ? SWIM_SPEED_FACTOR : n.grounded ? (p.mountSpeed ?? 1) : 1);
   let nx = clamp(n.x + dirX * speed * dt, -LIMIT, LIMIT);
   let nz = clamp(n.z + dirZ * speed * dt, -LIMIT, LIMIT);
 
@@ -155,7 +200,7 @@ export function stepMovement(s: MoveState, inp: MoveInput, p: MoveParams, hf: He
   nx = clamp(pushed.x, -LIMIT, LIMIT);
   nz = clamp(pushed.z, -LIMIT, LIMIT);
 
-  if (len > 0.01) n.yaw = Math.atan2(dirX, dirZ);
+  if (Math.hypot(dirX, dirZ) > 0.01) n.yaw = Math.atan2(dirX, dirZ);
   n.x = nx;
   n.z = nz;
   const g = surfaceHeight(hf, n.x, n.z, n.y);

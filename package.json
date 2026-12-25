@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "concurrently -k -n server,client -c yellow,cyan \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "tsx watch server/index.ts --dev",
+    "playtest:boar": "tsx tests/boarLab.ts",
     "dev:client": "vite --config client/vite.config.ts",
     "start:server": "tsx server/index.ts",
     "balance": "tsx server/balanceCli.ts",
