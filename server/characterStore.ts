@@ -1,6 +1,7 @@
 import { cleanSave } from './saveData';
+import { readJourney, type Journey } from '../shared/journey';
 import { encodeAppearance, sanitizeAppearance, type Appearance } from '../shared/appearance';
-import { emptyQuestLog, getQuest, type QuestLog } from '../shared/data/quests';
+import { emptyQuestLog, getQuest, savedQuestId, type QuestLog } from '../shared/data/quests';
 import { sanitizeBag, sanitizeEnhance, sanitizeEquipment, type Bag, type EnhanceMap, type Equipment } from '../shared/inventory';
 import type { CharSummary } from '../shared/protocol';
 import { nameKey, nowIso, type Db } from './db';
@@ -45,6 +46,7 @@ export interface CharacterRecord {
   /** Từ Milestone 5: cấp cường hóa của món đang mặc. */
   enh: EnhanceMap;
   quests: QuestLog;
+  journey?: Journey;
   /** HP/MP lúc thoát; null = đầy. */
   hp: number | null;
   mp: number | null;
@@ -60,7 +62,8 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
   // id / accountId do CharacterStore gán từ cột trong cơ sở dữ liệu.
   const q = (r.quests ?? emptyQuestLog()) as QuestLog;
   const active: QuestLog['active'] = {};
-  for (const [id, prog] of Object.entries(q.active ?? {})) {
+  for (const [key, prog] of Object.entries(q.active ?? {})) {
+    const id = savedQuestId(key);
     if (getQuest(id) && Array.isArray(prog)) active[id] = prog.map((v) => (Number.isFinite(v) ? v : 0));
   }
   const ap = sanitizeAppearance(r.ap, r.sectId ?? '');
@@ -70,13 +73,14 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
   return {
     ...(r as CharacterRecord),
     ...cleanSave(r,log),
+    ...(r.journey ? { journey: readJourney(r.journey) } : {}),
     id: r.id ?? 0,
     accountId: r.accountId ?? null,
     gold: Number.isFinite(r.gold) ? Math.max(0, Math.floor(r.gold!)) : 0,
     bag: sanitizeBag(r.bag),
     eq: sanitizeEquipment(r.eq),
     enh: sanitizeEnhance(r.enh, sanitizeEquipment(r.eq)),
-    quests: { active, done: Array.isArray(q.done) ? q.done.filter((id) => typeof id === 'string' && getQuest(id)) : [] },
+    quests: { active, done: Array.isArray(q.done) ? q.done.filter(id => typeof id === 'string').map(savedQuestId).filter(id => getQuest(id)) : [] },
     hp: typeof r.hp === 'number' ? r.hp : null,
     mp: typeof r.mp === 'number' ? r.mp : null,
     ap: ap.ap,

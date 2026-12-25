@@ -51,6 +51,7 @@ export interface CombatWorld {
 }
 
 export interface QueuedEvent {
+  trialOwner?: number;
   ev: CombatEvent;
   x: number;
   z: number;
@@ -93,7 +94,9 @@ export class CombatSystem {
   }
 
   emit(ev: CombatEvent, at: Vec3): void {
-    this.events.push({ ev, x: at.x, z: at.z });
+    const trialOwner = ('s' in ev && ev.s !== null ? this.world.getUnit(ev.s)?.trialOwner : undefined)
+      ?? ('d' in ev && ev.d !== null ? this.world.getUnit(ev.d)?.trialOwner : undefined);
+    this.events.push({ ev, x: at.x, z: at.z, ...(trialOwner ? {trialOwner} : {}) });
   }
 
   drainEvents(): QueuedEvent[] {
@@ -230,6 +233,23 @@ export class CombatSystem {
         dealt += this.applyEffect(p, t, e, sk, opener);
         if (!t.alive) break;
       }
+    }
+    const relic = p.record.journey?.relic;
+    if (relic && sk.slot === 1 && dealt > 0 && isMonster(primary) && !primary.def.worldBoss) {
+      if (relic === 'jade') {
+        this.addStatus(p,p,{id:'jade_relic',damageType:sk.damageType},'shield',4,
+          { amount:Math.ceil(p.maxHp*0.1), name:'Ngọc Hộ Thân' });
+      } else if (relic === 'ember' && primary.alive) {
+        this.strike(p,primary,0.55,sk.damageType);
+      } else if (relic === 'storm') {
+        let remaining = 3;
+        for (const foe of this.world.unitsNear(primary,6)) {
+          if (foe === primary || !foe.alive || !isMonster(foe) || foe.def.worldBoss || !isHostile(p,foe)) continue;
+          this.strike(p,foe,0.8,sk.damageType);
+          if (--remaining === 0) break;
+        }
+      }
+      this.emit({ k:'relic', s:p.id, relic },p.pos());
     }
     if (lifesteal && lifesteal.type === 'lifesteal' && dealt > 0) {
       this.heal(p, p, Math.round((dealt * lifesteal.pct) / 100), false, false);
@@ -417,7 +437,7 @@ export class CombatSystem {
   /** Trừ máu sau khiên; xử lý thù hận và cái chết. Trả về lượng máu thật bị trừ. */
   applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean, redirected = false): number {
     if (!dst.alive) return 0;
-    if ((src?.owner || dst.owner) && (!src?.alive || !isHostile(src, dst))) return 0;
+    if ((src?.owner || dst.owner || dst.trialOwner || src?.trialOwner) && (!src?.alive || !isHostile(src, dst))) return 0;
     if (src?.owner) src.owner.lastCombatTick = this.tick;
     const sid = src?.id ?? 0;
     if (src) src.lastCombatTick = this.tick;
@@ -724,7 +744,7 @@ export class CombatSystem {
     const sp = c.skill ?? m.def.special!;
     const segment: TelegraphDef = { shape: 'line', r: length, width: sp.width };
     for (const u of this.world.unitsNear(m, 5)) {
-      if (!u.alive || effectiveSide(u).kind !== 'player' || c.touched.has(u.id)
+      if (!u.alive || effectiveSide(u).kind !== 'player' || c.touched.has(u.id) || !isHostile(m,u)
           || inSafeZone(u.pos()) || Math.abs(u.pos().y - m.y) > 2) continue;
       const overlaps = (p: { x: number; z: number }) =>
         inTelegraph(segment, m.x, m.z, c.yaw, p.x, p.z, u.bodyRadius);
@@ -733,6 +753,7 @@ export class CombatSystem {
       if (!perfect && !overlaps(u.pos())) continue;
       c.touched.add(u.id);
       if (perfect) {
+        if (m.trialOwner === u.id) m.avoidedCharge = true;
         dodge.stamina = Math.min(100, dodge.stamina + 15);
         this.emit({ k: 'charge', s: m.id, d: u.id, result: 'perfect' }, m.pos());
       } else {

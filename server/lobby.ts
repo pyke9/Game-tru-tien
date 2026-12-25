@@ -233,6 +233,7 @@ export class LobbyConn {
     store.create(this.account!.id, {
       name, sectId: sect.id, level: 1, exp: 0, x: spawn.x, y: spawn.y, z: spawn.z, createdAt: now, lastLoginAt: '',
       gold: 0, bag: emptyBag(), eq: {}, enh: {}, quests: emptyQuestLog(), hp: null, mp: null, ap,
+      journey: { stage: 'alarm' },
     });
     this.lobby.logger.info(`${this.account!.username} tạo nhân vật ${name} (${sect.id})`);
     this.sendChars();

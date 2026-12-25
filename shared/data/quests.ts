@@ -236,6 +236,17 @@ export const QUESTS: readonly QuestDef[] = [
 ];
 
 const byId = new Map(QUESTS.map((q) => [q.id, q]));
+// Tuyến thôn bị tập kích được lưu riêng. Khóa và tiến độ cũ vẫn dùng cho phần thưởng tuyến chính.
+export const OPENING_QUEST_IDS: Readonly<Record<string,string>> = {
+  nhap_mon:'nhap_mon', duoc_diem:'duoc_diem', nan_lon_rung:'nan_lon_rung',
+  thit_tru:'thit_tru', soi_xanh:'soi_xanh', moc_linh:'moc_linh',
+  thach_tam:'thach_tam', hac_lang:'hac_lang', lang_vuong:'lang_vuong',
+};
+
+export function savedQuestId(id: string): string {
+  return Object.hasOwn(OPENING_QUEST_IDS,id) ? OPENING_QUEST_IDS[id] : id;
+}
+
 export function getQuest(id: string): QuestDef | undefined {
   return byId.get(id);
 }

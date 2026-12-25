@@ -38,6 +38,7 @@ export interface Status {
 export type UnitStats = AttackerStats & DefenderStats;
 
 export interface Unit {
+  trialOwner?: number;
   readonly ownerId?: number;
   readonly owner?: Unit;
   lastAttacker?: { id: number; tick: number };
@@ -97,6 +98,8 @@ export function effectiveSide(unit: Unit): Unit {
 }
 
 export function isHostile(a: Unit, b: Unit): boolean {
+  if (a.trialOwner !== undefined && a.trialOwner !== effectiveSide(b).id) return false;
+  if (b.trialOwner !== undefined && b.trialOwner !== effectiveSide(a).id) return false;
   if (a.owner || b.owner) {
     if (a.owner?.alive === false || b.owner?.alive === false) return false;
     if (inSafeZone(a.pos()) || inSafeZone(b.pos()) ||

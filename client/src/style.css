@@ -315,6 +315,15 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .q-abandon { font-size: 11px; }
 
 .quest-tracker { position: absolute; right: 12px; top: 56px; width: 240px; font-size: 12px; text-shadow: 0 1px 2px #000, 0 0 4px #000; pointer-events: none !important; }
+.quest-stack { position:absolute; top:56px; right:12px; width:min(240px,34vw); max-height:60vh; overflow:auto; }
+.quest-stack .quest-tracker { position:static; width:100%; }
+.journey { padding:9px; margin-bottom:8px; font-size:13px; line-height:1.42; color:#f0e5cb; }
+.journey p { margin:5px 0; }
+.journey button { background:#14383b; border:1px solid #59887b; color:#e7ffea; padding:4px 7px; margin:2px; border-radius:4px; cursor:pointer; }
+.journey button:hover { background:#22504d; }
+.journey > button { color:#ffdc89; background:transparent; border:0; text-align:left; font-weight:bold; }
+.journey[hidden] { display:none; }
+@media(max-width:900px) { .quest-stack { top:216px; max-height:42vh; } }
 .qt-quest { margin-bottom: 8px; }
 .qt-name { color: var(--gold); font-weight: 600; font-family: var(--font); font-size: 13px; }
 .qt-name.ready { color: #ffd23f; }

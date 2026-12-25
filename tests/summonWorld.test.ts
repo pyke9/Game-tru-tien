@@ -135,6 +135,11 @@ describe('Summon và World', () => {
         (def, monsterLevel, playerLevel, random, kind) => {
           roll = random / 1000;
           const kill = (bySummon: boolean) => {
+            // Level-ups can add optional fields (notably daily) absent from the original level-one save.
+            // Reset these too, or a later case can earn a previous case's daily completion bonus.
+            for (const key of Object.keys(owner.record)) {
+              if (!Object.hasOwn(initial, key)) Reflect.deleteProperty(owner.record, key);
+            }
             Object.assign(owner.record, structuredClone(initial));
             owner.level = playerLevel;
             owner.record.exp = 0;

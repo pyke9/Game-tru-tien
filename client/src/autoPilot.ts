@@ -214,6 +214,7 @@ export class AutoPilot {
     if (!this.active) return;
     const me = this.host.me();
     if (me?.dead) return this.stop('Bạn đã trọng thương, dừng tự động.');
+    if (me?.journey?.trial) return this.stop('Đang trong thử thách. Tự điều khiển rồi bật lại sau.');
     if (this.host.manualInput()) return this.stop('Đã dừng tự động vì bạn tự di chuyển.');
 
     if (this.mode === 'farm') {

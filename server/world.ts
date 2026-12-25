@@ -126,7 +126,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.monsters = new MonsterManager(this, this.combat, hf, log.child('monsters'), rng);
     this.mounts = new MountSystem(this,hf);
     this.items = new ItemSystem(this, log.child('items'), rng);
-    this.quests = new QuestSystem(this, this.items, log.child('quests'));
+    this.quests = new QuestSystem(this, this.items, log.child('quests'), hf);
     this.forge = new ForgeSystem(this, this.items, log.child('forge'), rng);
     this.party = new PartySystem(this, log.child('party'));
     this.adminAll = opts.adminAll;
@@ -230,7 +230,14 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       return;
     }
     if (killer instanceof Summon) killer = killer.owner;
-    if (victim.kind === 'player') {
+    if (victim instanceof Monster && victim.trialOwner !== undefined) {
+      const p = this.sessions.get(victim.trialOwner);
+      if (p && p.alive && killer?.id === p.id) this.quests.journey.killed(p,victim);
+      else this.monsters.removeTemporary(victim);
+      return;
+    }
+    if (victim instanceof PlayerSession) {
+      this.quests.journey.death(victim,killer?.id);
       this.combat.deployables.removeAllOf(victim.id);
       this.summons.removeAllOf(victim.id);
     }
@@ -397,6 +404,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   /** Đưa nhân vật đã chọn ở sảnh vào thế giới. */
   private enterGame(ws: WebSocket, record: CharacterRecord, account: Account): PlayerSession {
     const isNew = !record.lastLoginAt;
+    record.journey ??= { stage:'alarm', paused:true };
     record.lastLoginAt = new Date().toISOString();
     this.store.put(record);
 
@@ -464,6 +472,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private handleMessage(s: PlayerSession, msg: Record<string, unknown>): void {
     switch (msg.t) {
+      case 'journey':
+        return this.quests.journey.action(s,msg.stage,msg.action);
       case 'input': {
         const inp = sanitizeInput(msg);
         if (!inp || inp.seq <= s.lastSeq) return;
@@ -648,10 +658,11 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     s.alive = true;
     s.statuses = [];
     s.refreshStats(true);
-    s.state = this.plazaSpawn();
+    const local = this.quests.journey.revive(s);
+    if (!local) s.state = this.plazaSpawn();
     s.inputs.length = 0;
     s.lastCombatTick = -100000;
-    send(s.ws, { t: 'sys', text: 'Đã hồi sinh tại quảng trường.' });
+    send(s.ws, { t: 'sys', text: local ? 'Đã hồi sinh tại thử thách.' : 'Đã hồi sinh tại quảng trường.' });
   }
 
   /** Lệnh dành cho lúc phát triển, chỉ chạy khi server bật --dev. */
@@ -772,6 +783,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.combat.deployables.removeAllOf(s.id);
     this.summons.removeAllOf(s.id);
     if (!this.sessions.delete(s.id)) return;
+    this.quests.journey.disconnect(s);
     // Quái quên người đã thoát, người khác ngừng đánh thường vào người này.
     for (const m of this.monsters.monsters.values()) m.threat.delete(s.id);
     for (const o of this.sessions.values()) if (o.auto === s.id) o.auto = null;
@@ -787,9 +799,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private saveSession(s: PlayerSession): void {
     s.record.sectResAt = Date.now();
-    s.record.x = s.state.x;
-    s.record.y = s.state.y;
-    s.record.z = s.state.z;
+    const saved = this.quests.journey.flyingLesson(s) ? spawnState(this.hf,0,-14) : s.state;
+    s.record.x = saved.x;
+    s.record.y = saved.y;
+    s.record.z = saved.z;
     s.record.hp = s.alive ? Math.ceil(s.hp) : null;
     s.record.mp = s.alive ? Math.floor(s.mp) : null;
     this.store.put(s.record);
@@ -804,6 +817,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     for (const s of this.sessions.values()) {
       this.mounts.update(s);
       this.stepPlayerMovement(s,now);
+      this.quests.journey.update(s);
     }
     this.bosses.update(now);
     if (this.scheduleEnabled) this.clock.tick(now);
@@ -834,7 +848,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     const mods = moveModifiers(s.statuses, !s.alive);
     const params = {
       tick: this.tick, mountSpeed: mountSpeed(s.mount), runSpeed: s.sect.moveSpeed * mods.speedMul,
-      canFly: canFly(s.level), rooted: mods.rooted, bound: hasStatus(s, 'bind'),
+      canFly: canFly(s.level) || this.quests.journey.flyingLesson(s), rooted: mods.rooted, bound: hasStatus(s, 'bind'),
     };
     s.tokens = Math.min(INPUT_TOKENS_MAX, s.tokens + 1);
     let processed = 0;
@@ -891,13 +905,14 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       }
       s.seenVis = inAoi;
       const encounters: Extract<ServerMessage, { t: 'snap' }>['encounters'] = {};
-      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].map(m => {
+      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].filter(m => !m.trialOwner || m.trialOwner === s.id).map(m => {
         const info = m.encounter(s, this.tick);
         if (m.alive && info && (m.state === 'chase' || info.combo)) encounters[m.id] = info;
         return m.tuple();
       });
       const ev: CombatEvent[] = [];
       for (const e of events) {
+        if (e.trialOwner !== undefined && e.trialOwner !== s.id) continue;
         const removed = e.ev.k === 'vanish' || (e.ev.k === 'die' && isSummonId(e.ev.d));
         if (Math.hypot(e.x - s.state.x, e.z - s.state.z) <= (removed ? AOI_RADIUS : EVENT_RADIUS)) ev.push(e.ev);
       }
@@ -919,6 +934,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       else s.cooldowns.delete(k);
     }
     return {
+      journey: this.quests.journey.view(s),
       mounts:s.record.mounts, mounting:s.mounting, remountAt:s.remountAt,
       pets:s.record.pets, activePet:s.pet?.id, petReadyAt:s.record.petReadyAt,
       daily:s.record.daily, dailyResetAt:this.daily.resetAt, achievements:s.record.achievements,

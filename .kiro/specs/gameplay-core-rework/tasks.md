@@ -63,17 +63,17 @@ Sau đợt 3.
 
 ## 5. P0 · Làm lại 30 phút đầu
 
-Sau đợt 2, nghiệm thu sau đợt 4.
+Đã triển khai tuyến mới song song với chín nhiệm vụ gốc. Sáu kịch bản tự động đi hết tuyến trong 74–116 giây. Các mốc phút dưới đây là mục tiêu thiết kế, chưa được xác nhận. Mục 5.6 đã có tính năng và còn chờ nghiệm thu cùng 5.7. Xem [nhật ký và phiếu thử](./playtest.md).
 
-- [ ] 5.1 Lập bảng chuyển đổi từng nhiệm vụ cấp 1–12 trong `shared/data/quests.ts`. Giữ ID cũ khi mục tiêu tương thích và xử lý log đang làm dở.
+- [x] 5.1 Lập bảng chuyển đổi từng nhiệm vụ cấp 1–12 trong `shared/data/quests.ts`. Giữ ID cũ khi mục tiêu tương thích và xử lý log đang làm dở.
   - *Nghiệm thu* — Test nhân vật mới, đang làm, đã xong và đã sang cấp 13. Không mất thưởng hoặc kẹt chuỗi.
-- [ ] 5.2 Thêm mục tiêu tương tác, bảo vệ và lựa chọn vào `server/quests.ts`, nhật ký và chỉ đường. Hỗ trợ bỏ qua hướng dẫn.
+- [x] 5.2 Thêm mục tiêu tương tác, bảo vệ và lựa chọn vào `server/quests.ts`, nhật ký và chỉ đường. Hỗ trợ bỏ qua hướng dẫn.
   - *Nghiệm thu* — Server kiểm tra phạm vi và thứ tự. Rời mạng giữa bước có thể tiếp tục.
-- [ ] 5.3 Phút 0–8, mở bằng thôn bị tấn công. Dạy né qua Dã Trư, sau đó chọn cứu người hoặc giữ cổng.
+- [x] 5.3 Phút 0–8, mở bằng thôn bị tấn công. Dạy né qua Dã Trư, sau đó chọn cứu người hoặc giữ cổng.
   - *Nghiệm thu* — Hai đường có phản hồi NPC khác nhau và cùng trở về tuyến chính.
-- [ ] 5.4 Phút 8–15, giới thiệu kỹ năng riêng từng phái và mini boss dùng lại cơ chế húc, phá thế.
+- [x] 5.4 Phút 8–15, giới thiệu kỹ năng riêng từng phái và mini boss dùng lại cơ chế húc, phá thế.
   - *Nghiệm thu* — Không yêu cầu kỹ năng chưa mở. Thất bại thử lại ngay tại khu vực.
-- [ ] 5.5 Phút 15–22, cho bay thử cùng sư phụ đến động phủ, giải một trận pháp ngắn.
+- [x] 5.5 Phút 15–22, cho bay thử cùng sư phụ đến động phủ, giải một trận pháp ngắn.
   - *Nghiệm thu* — Hết lượt hoặc mất kết nối đưa về điểm an toàn, không mở vĩnh viễn quyền bay sớm.
 - [ ] 5.6 Phút 22–30, trao pháp bảo có hiệu ứng nhìn thấy được và hé lộ Lang Vương qua trận giữ cửa động.
   - *Nghiệm thu* — Người thử mô tả được tác dụng pháp bảo và mục tiêu tiếp theo. Không ép đạt cấp 12 trong 30 phút.
@@ -84,13 +84,13 @@ Sau đợt 2, nghiệm thu sau đợt 4.
 
 Sau khi đợt 5 đạt tiêu chí.
 
-- [ ] 6.1 Làm một lần độ kiếp Trúc Cơ với thiên lôi báo trước, khoảng nghỉ và tâm ma. Đối chiếu `shared/progression.ts` trước khi gắn quyền bay.
+- [x] 6.1 Làm một lần độ kiếp Trúc Cơ với thiên lôi báo trước, khoảng nghỉ và tâm ma. Đối chiếu `shared/progression.ts` trước khi gắn quyền bay.
   - *Nghiệm thu* — Có thử lại, giữ tiến độ cũ và không cấp thưởng hai lần khi kết nối lại.
-- [ ] 6.2 Cho thử hai biến thể kỹ năng sớm qua pháp bảo mượn. Giữ chọn Đạo chính thức ở cấp 31.
+- [x] 6.2 Cho thử hai biến thể kỹ năng sớm qua pháp bảo mượn. Giữ chọn Đạo chính thức ở cấp 31.
   - *Nghiệm thu* — Đổi được cách chơi, tháo pháp bảo hoàn nguyên, không tiêu điểm Đạo.
-- [ ] 6.3 Tạo một cơ duyên yêu hồ với hai lựa chọn, ghi hệ quả vào nhân vật và mở cuộc gặp tiếp theo.
+- [x] 6.3 Tạo một cơ duyên yêu hồ với hai lựa chọn, ghi hệ quả vào nhân vật và mở cuộc gặp tiếp theo.
   - *Nghiệm thu* — NPC nhớ lựa chọn sau đăng nhập, không nhận đồng thời hai kết quả.
-- [ ] 6.4 Thử một truyền thừa gồm hai tàn quyển mở biến thể công pháp.
+- [x] 6.4 Thử một truyền thừa gồm hai tàn quyển mở biến thể công pháp.
   - *Nghiệm thu* — Có gợi ý tìm mảnh còn thiếu và cách kiểm tra hiệu ứng trước khi trang bị.
 
 ## 7. P1 · Khám phá thế giới

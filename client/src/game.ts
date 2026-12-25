@@ -35,6 +35,8 @@ import {
 import { lerp, lerpAngle } from '../../shared/rng';
 import { getHeightfield, type Heightfield } from '../../shared/terrain';
 import { AutoPilot } from './autoPilot';
+import { JourneyUi } from './ui/journeyUi';
+import { relics } from '../../shared/journey';
 import { OrbitCamera } from './cameraController';
 import { Avatar, MonsterView, type UnitView } from './entities/avatar';
 import type { GearVis } from './entities/modelApi';
@@ -190,6 +192,7 @@ export class Game {
   private questLog: QuestLogWindow;
   private tracker: QuestTracker;
   private autoPilot: AutoPilot;
+  private journey: JourneyUi;
   private interactHint: HTMLElement;
 
   // Xã hội
@@ -349,7 +352,20 @@ export class Game {
       this.bagWin.render();
     });
     this.questLog = new QuestLogWindow(uiRoot, this.ui, actions);
-    this.tracker = new QuestTracker(uiRoot, this.ui);
+    const quests = document.createElement('aside');
+    quests.className = 'quest-stack';
+    uiRoot.appendChild(quests);
+    this.journey = new JourneyUi(this.scene, this.hf, quests, action => {
+      const j = this.me?.journey;
+      if (!j) return;
+      if (action === 'target') {
+        if (j.enemy) this.setTarget(j.enemy);
+        return;
+      }
+      this.autoPilot.stop();
+      this.conn.send({ t:'journey', stage:j.stage, action });
+    });
+    this.tracker = new QuestTracker(quests, this.ui);
     this.partyFrame = new PartyFrame(uiRoot, () => this.selfId, actions, (id) => this.setTarget(id));
     this.prompts = new RequestPrompts(uiRoot);
     this.tradeWin = new TradeWindow(uiRoot, this.ui, actions);
@@ -659,6 +675,7 @@ export class Game {
   dispose(): void {
     this.stop();
     this.autoPilot.dispose();
+    this.journey.dispose();
     for (const off of this.offs) off();
     this.offs = [];
     this.input.dispose();
@@ -686,7 +703,7 @@ export class Game {
       mountSpeed: mountSpeed(this.mountId),
       runSpeed: (getSect(this.self.sectId)?.moveSpeed ?? 6) * mods.speedMul,
       tick: Math.floor(this.nowTick),
-      canFly: canFly(this.self.level),
+      canFly: canFly(this.self.level) || this.me?.journey?.trial === 'flight',
       rooted: mods.rooted,
       bound: this.me?.st.some(s => s.type === 'bind'),
     };
@@ -695,8 +712,13 @@ export class Game {
   private onSnap(m: Snap): void {
     this.serverTick = m.tick;
     this.serverTickAt = performance.now();
+    const before = this.me?.journey;
+    const journey = m.me.journey;
+    if (before?.trial === 'flight' && journey?.trial !== 'flight') this.wantFly = false;
     this.me = m.me;
     this.ui.me = m.me;
+    if (before?.stage !== journey?.stage || before?.trial !== journey?.trial || before?.seal !== journey?.seal ||
+        before?.paused !== journey?.paused || before?.altar !== journey?.altar || before?.ascended !== journey?.ascended) this.questLog.render();
     const riding = m.companions?.[this.selfId];
     this.mountId = riding?.mount;
     this.selfAvatar.companions(riding?.mount,riding?.pet,(m.me.remountAt ?? 0)>m.tick);
@@ -705,12 +727,13 @@ export class Game {
     this.achievementUi.update(m.me.achievements);
     this.selfAvatar.setTitle(TITLES.get(m.titles?.[this.selfId] ?? ''));
     this.bossUi.update(m.boss, m.gd, m.you);
-    const skillKey = JSON.stringify([m.me.dao, m.me.skillLevels, m.me.skillResets]);
+    const skillKey = JSON.stringify([m.me.dao, m.me.skillLevels, m.me.skillResets, journey?.relic]);
     if (this.skillKey !== skillKey) {
       this.skillKey = skillKey;
       this.skills = sectSkills(this.self.sectId, m.me.dao).map(sk => {
         const lv = m.me.skillLevels?.[sk.id] ?? 1;
-        return { ...scaledSkill(sk, lv), description: this.skillTexts[sk.id] ?? skillText(sk, lv) };
+        const extra = sk.slot === 1 && journey?.relic ? ' · ' + relics[journey.relic][1] : '';
+        return { ...scaledSkill(sk, lv), description: (this.skillTexts[sk.id] ?? skillText(sk, lv)) + extra };
       });
       this.combatUi.setSkills(this.skills);
       this.skillWin.render();
@@ -792,7 +815,10 @@ export class Game {
       const def = MONSTERS[typeIdx];
       if (!def) continue;
       seen.add(id);
-      this.pushSample(id, () => summon ? new SummonView(id, level, summon) : new MonsterView(id, def.id, level),
+      const trial = id === journey?.enemy ? journey?.trial : undefined;
+      const appearance = trial === 'chief' ? { ...def, name:'Nanh Chúa', scale:1.55, color:0xa74a27 } :
+        trial === 'demon' ? { ...def, name:'Tâm ma · ' + this.self.name, color:0x69368a, scale:1.45 } : def;
+      this.pushSample(id, () => summon ? new SummonView(id, level, summon) : new MonsterView(id, appearance, level),
         { tick: m.tick, x, y, z, yaw, flags, hp });
       const view = this.entities.get(id)?.view;
       if (summon && view instanceof SummonView) view.info = summon;
@@ -941,6 +967,12 @@ export class Game {
       case 'cast': {
         this.skillFx.onCast(ev);
         return;
+      }
+      case 'relic': {
+        const v = this.viewOf(ev.s);
+        if (v) this.fx.buff(() => v.root.position, { ember:0xff802a, jade:0x26f8b4, storm:0xae91ff }[ev.relic]);
+        if (ev.s === this.selfId) this.hud.chargeHint(relics[ev.relic][0]);
+        break;
       }
       case 'swordBurst':
         if (ev.s === this.selfId) this.hud.chargeHint('Kiếm Ấn bùng nổ!');
@@ -1273,7 +1305,7 @@ export class Game {
 
   private bindKeys(): void {
     this.input.onPress('KeyF', () => {
-      if (!canFly(this.self.level)) {
+      if (!canFly(this.self.level) && this.me?.journey?.trial !== 'flight') {
         this.hud.message(`Cần đạt cấp ${FLIGHT_MIN_LEVEL} (Trúc Cơ) mới ngự kiếm được.`, 'warn');
         return;
       }
@@ -1522,6 +1554,7 @@ export class Game {
     if (this.shopWin.isOpen && this.ui.shopNpc && this.npcDistance(this.ui.shopNpc) > NPC_INTERACT_RANGE + 2) this.shopWin.close();
     if (this.forgeWin.isOpen && this.forgeWin.npc && this.npcDistance(this.forgeWin.npc) > NPC_INTERACT_RANGE + 2) this.forgeWin.close();
     this.tracker.update(this.state, this.orbit.yaw);
+    this.journey.update(this.me?.journey, this.state, this.orbit.yaw, this.nowTick, this.self.level, this.self.sectId);
   }
 
   private renderSelf(dt: number): void {

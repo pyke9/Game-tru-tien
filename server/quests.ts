@@ -1,8 +1,11 @@
 import { getItem, weaponFor } from '../shared/data/items';
+import { JourneySystem } from './journey';
+import type { World } from './world';
+import type { Heightfield } from '../shared/terrain';
 import { getNpc } from '../shared/data/npcs';
 import { getQuest, objectiveProgress, questAvailability, questComplete, type QuestDef } from '../shared/data/quests';
 import { addItem, countItem, removeItem } from '../shared/inventory';
-import type { GameServices, ItemSystem } from './items';
+import type { ItemSystem } from './items';
 import type { Logger } from './logger';
 import type { PlayerSession } from './player';
 
@@ -10,11 +13,15 @@ const MAX_ACTIVE_QUESTS = 10;
 
 /** Nhận, theo dõi tiến độ, trả nhiệm vụ. */
 export class QuestSystem {
+  readonly journey: JourneySystem;
   constructor(
-    private svc: GameServices,
+    private svc: World,
     private items: ItemSystem,
     private log: Logger,
-  ) {}
+    hf: Heightfield,
+  ) {
+    this.journey = new JourneySystem(svc,hf);
+  }
 
   sendLog(p: PlayerSession): void {
     this.svc.send(p, { t: 'quests', log: p.record.quests });

@@ -18,6 +18,8 @@ import { countItem } from '../../../shared/inventory';
 import type { NpcMarker } from '../entities/npcView';
 import type { UiActions, UiState } from './inventoryUi';
 import { GameWindow, esc } from './window';
+import { chapterText } from './journeyUi';
+import { destination, episodes } from '../../../shared/journey';
 
 const bagCounter = (st: UiState) => (id: string) => countItem(st.bag, id);
 
@@ -222,7 +224,13 @@ export class QuestLogWindow extends GameWindow {
           <button class="q-abandon" data-q="${q.id}">Hủy nhiệm vụ</button></div>`;
       })
       .join('');
-    this.body.innerHTML =
+    const j = this.st.me?.journey;
+    const point = j && destination(j,this.st.level);
+    const journey = j && point ? '<section class="q-entry"><b>'+esc(episodes[j.stage][0])+
+      (j.paused ? ' · Đã tạm dừng' : '')+'</b><p>'+esc(chapterText(j,this.st.level,this.st.sect.id))+
+      '</p>Đích ('+point.x+', '+point.z+')'+(j.fox ? '<br>Tàn quyển '+(j.stage === 'done' ? 2 : 1)+'/2' : '')+
+      (j.ascended ? '<br>Đã vượt kiếp Trúc Cơ' : '')+'</section>' : '';
+    this.body.innerHTML = journey +
       (list || '<p class="tip-meta">Chưa nhận nhiệm vụ nào. Tìm NPC có dấu <b style="color:#ffd23f">!</b> trên đầu ở quảng trường.</p>') +
       `<div class="tip-meta">Đã hoàn thành ${this.st.quests.done.length} / ${QUESTS.length} nhiệm vụ.</div>`;
     this.body.querySelectorAll<HTMLButtonElement>('.q-abandon').forEach((b) =>

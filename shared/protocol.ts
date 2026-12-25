@@ -52,6 +52,7 @@ export interface BossScheduleView {
 }
 
 export type ClientMessage =
+  | { t: 'journey'; stage: import('./journey').Stage; action: string }
   | { t: 'mount'; id: string }
   | { t: 'dismount' }
   | { t: 'pet'; id: string | null }
@@ -162,6 +163,7 @@ export interface StatusView {
 export type DeployableTuple = [id: number, x: number, z: number, radius: number, ticksLeft: number];
 
 export interface SelfCombat {
+  journey?: import('./journey').JourneyView;
   mounts?: string[];
   mounting?: {id:string; end:number} | null;
   remountAt?: number;
@@ -207,6 +209,7 @@ export type CombatEvent =
   | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
   | { k: 'tgx'; s: number }
   | { k: 'swordBurst'; s: number; d: number }
+  | { k: 'relic'; s: number; relic: import('./journey').Relic }
   | { k: 'charge'; s: number; d: number | null; result: 'hit' | 'miss' | 'stun' | 'perfect' }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
   | { k: 'vanish'; d: number }

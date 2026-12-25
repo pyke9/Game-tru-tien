@@ -54,10 +54,13 @@ export class Monster implements Unit {
   phase = 0;
   leapReady = 0;
   packOwner?: number;
+  trialOwner?: number;
+  trialChief = false;
+  avoidedCharge = false;
   marks = new Map<number, { stage: number; end: number }>();
 
   get elite() {
-    return this.def.id === 'hac_phong_vuong' || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
+    return this.trialChief || this.def.id === 'hac_phong_vuong' || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
   }
 
   encounter(player: Unit, tick: number) {
@@ -371,6 +374,7 @@ export class MonsterManager {
       budget -= step;
     }
     if (c.remaining < 1e-6) {
+      if (m.trialOwner && !c.touched.has(m.trialOwner)) m.avoidedCharge = true;
       if (!c.touched.size) this.combat.emit({ k: 'charge', s: m.id, d: null, result: 'miss' }, m.pos());
       m.charge = null;
     }

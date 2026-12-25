@@ -78,6 +78,53 @@ Bản thử đầu với trang bị bậc 3 có 4/6 phái thua. Đã đổi hệ
 
 Đã chạy typecheck, build và toàn bộ 408 test trong 70 file với VTL_REPLAY=1. Chạy lại riêng 16 test liên quan cũng đạt. Đã chỉnh cấp nhân vật trong test đàn sói và test choáng để nhân vật sống qua đòn đánh trước khi đo di chuyển. Chưa xem trực tiếp HUD trong trình duyệt. Khi chơi thử cần kiểm tra thanh phá thế, chỉ báo núp đá, khả năng đọc đếm ngược và độ rõ của lời nhắc Q.
 
+## Đợt 5–6 · Trống báo nguy và kiếp Trúc Cơ
+
+### Vào chơi
+
+- Khởi động bằng `npm run dev`. Dùng nhân vật mới trên dữ liệu thử để bắt đầu ở **Trống báo nguy**, phía phải màn hình. Với nhân vật cũ, chọn **Tiếp tục ngoại truyện**. Nhật ký L hiển thị chỉ dẫn và tọa độ. Nút bỏ qua tạm dừng câu chuyện tại bước hiện tại.
+- Đến gần cột sáng trong 4 m và đứng trên đất để tương tác. Q vẫn chạy nhiệm vụ gốc và tự dừng trong thử thách. Chọn **Chọn đối thủ** hoặc Tab, nhấn 1 để đánh thường và 2 để dùng chiêu đầu.
+- Vượt Dã Trư bằng cách rời đường húc. Chọn cứu dân hoặc giữ cổng, gặp Nanh Chúa rồi trở về chỗ Vân Hạc. Hồi đầy máu và linh lực một lần khi hai nhánh hội lại, thêm một lần khi mở cửa động.
+- Bấm F tại lượt mượn kiếm, bay theo Vân Hạc trong 45 giây. Hết giờ, hủy, ra xa đường bay hơn 18 m hoặc ngắt kết nối sẽ quay về quảng trường. Đến cửa động khi đang bay thì tự đáp và thu kiếm. Nếu thoát giữa trận pháp, các ấn đúng đã mở được lưu.
+- Chiêu số 2 trên quái PvE ngoài boss thế giới có thể nhận hiệu ứng pháp bảo. Xem mô tả trước khi đổi. Hỏa Ấn thêm một đòn 55% công, Ngọc Hộ Thân tạo khiên 10% HP trong 4 giây, Thiên Lôi Quyết đánh lan 80% công lên tối đa 3 quái khác trong 6 m. Có thể tháo mà vẫn giữ điểm kỹ năng và Đạo.
+- Gỡ bẫy thì gặp lại yêu hồ. Báo sư môn thì gặp Vân Hạc. Hai nhánh dẫn đến tàn quyển thứ hai ở bia đá. Nhân vật chỉ giữ một kết quả.
+- Từ cấp 16 có thể chọn **Tìm lôi đài** dù đang dở truyện. Né ba vùng sét bán kính 3 m, báo trước 1,8 giây, nghỉ 2 giây giữa hai đợt. Đánh bại tâm ma để nhận 1.000 EXP một lần theo giới hạn cấp. Cấp 20 vẫn mở bay thường, cấp 31 vẫn mở chọn Đạo.
+
+### Dữ liệu và phạm vi đo
+
+Bảng `OPENING_QUEST_IDS` trong `shared/data/quests.ts` giữ nguyên chín ID từ nhap_mon đến lang_vuong. Tiến độ, điều kiện và phần thưởng của tuyến gốc độc lập với truyện mới. Dữ liệu cũ không có journey sẽ tạm dừng hướng dẫn khi vào game. Quái thử thách chỉ hiển thị cho chủ phiên, không cấp EXP, đồ hay tiến độ săn quái thông thường. Đăng nhập lại giữa trận giữ bước truyện, bắt đầu lại trận từ đầu.
+
+Các lượt dưới đây bắt đầu tại (8, 0), cấp 1, không có quái ngoài tuyến thử. Kịch bản tự tìm đường, nhập lệnh di chuyển từng tick, dùng kỹ năng, biết trước đáp án và chọn ngay, không dịch chuyển giữa các bước. Thời gian tính từ quảng trường tới ghép đủ hai tàn quyển. Mỗi phái chạy một kịch bản với giá trị ngẫu nhiên chiến đấu cố định.
+
+| Phái | Tại thôn | Yêu hồ | Giây mô phỏng |
+|---|---|---|---:|
+| Lăng Tiêu | Cứu dân | Gỡ bẫy | 75 |
+| Thiên Cơ | Giữ cổng | Báo sư môn | 116 |
+| Huyền Nham | Giữ cổng | Gỡ bẫy | 88 |
+| Bích Thủy | Cứu dân | Báo sư môn | 111 |
+| Huyết Ảnh | Giữ cổng | Báo sư môn | 108 |
+| U Minh | Cứu dân | Gỡ bẫy | 74 |
+
+Thiên Cơ từng gục sau khi giữ cổng. Sau khi thêm hai điểm hồi sức cả sáu lượt đều qua. Tuyến mới có thể hoàn thành rất nhanh nếu đã biết đường. Chưa có bằng chứng tuyến này đủ cho 30 phút chơi của người mới. Cần đo thời gian đọc, khám phá, thất bại và thao tác thực tế trước khi quyết định kéo dài đoạn nào.
+
+### Nghiệm thu 5.6 và 5.7
+
+Mời ba người lần đầu chơi trên dữ liệu thử riêng. Không tiết lộ thứ tự các ấn hoặc cách phá thế. Dùng mẫu bên dưới cho từng người. Để trống dữ liệu chưa quan sát. Chỉ đánh dấu 5.6 khi người thử tự mô tả được hiệu ứng pháp bảo và việc tiếp theo. Với 5.7 cần ít nhất hai trong ba người tự vượt mini boss và nói được mục tiêu tiếp theo.
+
+| Mã | Phút muốn bật Q | Phút dừng hoặc bỏ cuộc | Tự qua Nanh Chúa | Tác dụng pháp bảo | Muốn làm gì tiếp | Khoảnh khắc nhớ nhất |
+|---|---|---|---|---|---|---|
+| A | | | | | | |
+| B | | | | | | |
+| C | | | | | | |
+
+### Chạy lại kiểm thử
+
+Kết quả đợt 5–6 gồm 431/431 test trong 71 file, có 23 test mới trong `tests/journey.test.ts`. TypeScript và build production đều đạt. Hai kịch bản đợt 1 từ (8, 0) vẫn dùng kỹ năng lần đầu tại tick 774 và 775.
+
+- `npx vitest run tests/journey.test.ts` kiểm tra lưu dữ liệu, kịch bản đi bộ và bay, giới hạn hành động, hai nhánh, pháp bảo và độ kiếp.
+- `node tests/journeyBrowser.mjs` khởi chạy Chrome headless với dữ liệu tạm. Đã kiểm tra DOM, thao tác nút và dựng, dọn cảnh Three.js ở 1366×768 và 800×640. Chưa đánh giá trực quan chất lượng khung hình trong game đầy đủ.
+- Khi chạy toàn bộ, đặt `$env:VTL_REPLAY='1'` trong PowerShell để bật cả hai lượt chuẩn đợt 1. Test triệu hồi số 17 đã tái hiện và sửa lỗi dữ liệu nhiệm vụ ngày sót từ lượt trước với seed -983886635. Không sửa công thức thưởng.
+
 ## Mẫu phiên 30 phút
 
 Ngày, bản build, mã người thử, phái, cấp ban đầu, thiết bị và độ trễ nếu biết
