@@ -39,6 +39,7 @@ export type UnitStats = AttackerStats & DefenderStats;
 
 export interface Unit {
   trialOwner?: number;
+  expedition?: { members:Set<number>; locked:boolean; credit:(id:number)=>void };
   readonly ownerId?: number;
   readonly owner?: Unit;
   lastAttacker?: { id: number; tick: number };
@@ -98,6 +99,8 @@ export function effectiveSide(unit: Unit): Unit {
 }
 
 export function isHostile(a: Unit, b: Unit): boolean {
+  if (a.expedition && !a.expedition.members.has(effectiveSide(b).id)) return false;
+  if (b.expedition && !b.expedition.members.has(effectiveSide(a).id)) return false;
   if (a.trialOwner !== undefined && a.trialOwner !== effectiveSide(b).id) return false;
   if (b.trialOwner !== undefined && b.trialOwner !== effectiveSide(a).id) return false;
   if (a.owner || b.owner) {

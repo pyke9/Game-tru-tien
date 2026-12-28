@@ -1,4 +1,5 @@
 import { cleanSave } from './saveData';
+import { readTravel } from '../shared/expeditions';
 import { readJourney, type Journey } from '../shared/journey';
 import { encodeAppearance, sanitizeAppearance, type Appearance } from '../shared/appearance';
 import { emptyQuestLog, getQuest, savedQuestId, type QuestLog } from '../shared/data/quests';
@@ -46,6 +47,7 @@ export interface CharacterRecord {
   /** Từ Milestone 5: cấp cường hóa của món đang mặc. */
   enh: EnhanceMap;
   quests: QuestLog;
+  travel?: import('../shared/expeditions').Travel;
   journey?: Journey;
   /** HP/MP lúc thoát; null = đầy. */
   hp: number | null;
@@ -73,6 +75,7 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
   return {
     ...(r as CharacterRecord),
     ...cleanSave(r,log),
+    ...(r.travel ? { travel: readTravel(r.travel) } : {}),
     ...(r.journey ? { journey: readJourney(r.journey) } : {}),
     id: r.id ?? 0,
     accountId: r.accountId ?? null,

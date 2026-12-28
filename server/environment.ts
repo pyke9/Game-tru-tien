@@ -14,6 +14,7 @@ export interface EnvironmentConfig {
 
 /** Đồng bộ Game Clock và Weather State, không tham gia mô phỏng chiến đấu/di chuyển. */
 export class EnvironmentSystem {
+  get climate() { return this.current.get('world'); }
   private current = new Map<string, WeatherState>();
 
   constructor(private world: EnvWorld, private cfg: EnvironmentConfig) {}

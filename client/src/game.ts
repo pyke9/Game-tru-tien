@@ -36,6 +36,7 @@ import { lerp, lerpAngle } from '../../shared/rng';
 import { getHeightfield, type Heightfield } from '../../shared/terrain';
 import { AutoPilot } from './autoPilot';
 import { JourneyUi } from './ui/journeyUi';
+import { TravelUi } from './ui/travel';
 import { relics } from '../../shared/journey';
 import { OrbitCamera } from './cameraController';
 import { Avatar, MonsterView, type UnitView } from './entities/avatar';
@@ -193,6 +194,7 @@ export class Game {
   private tracker: QuestTracker;
   private autoPilot: AutoPilot;
   private journey: JourneyUi;
+  private travel: TravelUi;
   private interactHint: HTMLElement;
 
   // Xã hội
@@ -355,6 +357,9 @@ export class Game {
     const quests = document.createElement('aside');
     quests.className = 'quest-stack';
     uiRoot.appendChild(quests);
+    this.travel = new TravelUi(this.scene,this.hf,uiRoot,action=>this.conn.send({t:'travel',action}));
+    this.input.onPress('KeyU',()=>this.travel.toggle());
+    this.listen('travel',m=>this.travel.draw(m.view,this.state));
     this.journey = new JourneyUi(this.scene, this.hf, quests, action => {
       const j = this.me?.journey;
       if (!j) return;
@@ -675,6 +680,7 @@ export class Game {
   dispose(): void {
     this.stop();
     this.autoPilot.dispose();
+    this.travel.dispose();
     this.journey.dispose();
     for (const off of this.offs) off();
     this.offs = [];
@@ -1535,6 +1541,7 @@ export class Game {
     this.env.setQuality(q);
     this.post.setQuality(q);
     setGlowQuality(q);
+    this.renderer.shadowMap.enabled = q === 'high';
     this.renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (this.nearShadow) this.nearShadow.setQuality(q);
     // fx có thể chưa tạo khi gọi lần đầu trong constructor
@@ -1542,7 +1549,10 @@ export class Game {
   }
 
   private updateNpcs(dt: number): void {
-    for (const n of this.npcs) n.update(dt,this.time,this.state,this.dialog.isOpen && this.dialog.npc?.id===n.def.id);
+    for (const n of this.npcs) {
+      n.root.visible = (n.def.x-this.state.x)**2+(n.def.z-this.state.z)**2 < (this.quality==='high'?85:42)**2;
+      if(n.root.visible) n.update(dt,this.time,this.state,this.dialog.isOpen && this.dialog.npc?.id===n.def.id);
+    }
     const near = this.nearestNpc();
     const text = near && !this.dialog.isOpen && !this.shopWin.isOpen && !this.forgeWin.isOpen ? `[E] Nói chuyện với ${getNpc(near)!.name}` : '';
     if (this.interactHint.textContent !== text) {
@@ -1554,6 +1564,7 @@ export class Game {
     if (this.shopWin.isOpen && this.ui.shopNpc && this.npcDistance(this.ui.shopNpc) > NPC_INTERACT_RANGE + 2) this.shopWin.close();
     if (this.forgeWin.isOpen && this.forgeWin.npc && this.npcDistance(this.forgeWin.npc) > NPC_INTERACT_RANGE + 2) this.forgeWin.close();
     this.tracker.update(this.state, this.orbit.yaw);
+    this.travel.move(this.state);
     this.journey.update(this.me?.journey, this.state, this.orbit.yaw, this.nowTick, this.self.level, this.self.sectId);
   }
 

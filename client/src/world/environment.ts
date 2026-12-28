@@ -118,6 +118,7 @@ export class Environment {
       // Mặt nước phản chiếu màu trời / mặt trăng theo SkyState (7.3); mưa làm tăng độ nhám.
       this.water.setSky(sky, terrainWetness());
     }
+    this.vegetation.updateVisible(camPos);
     this.waterfalls.update(time);
     this.ambient.update(playerPos, time);
     void camPos;

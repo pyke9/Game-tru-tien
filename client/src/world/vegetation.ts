@@ -144,6 +144,31 @@ export class Vegetation {
   readonly group = new THREE.Group();
   /** Tán lá (để bật/tắt bóng đổ theo chất lượng). */
   private meshes: THREE.InstancedMesh[] = [];
+  private sources = new Map<THREE.InstancedMesh,{matrices:Float32Array;colors:Float32Array}>();
+  private lastX=Infinity;
+  private lastZ=Infinity;
+  private radius=240;
+
+  // Compact from immutable placement data only when the camera crosses a distance threshold.
+  updateVisible(p:THREE.Vector3) {
+    if ((p.x-this.lastX)**2+(p.z-this.lastZ)**2<64) return;
+    this.lastX=p.x;
+    this.lastZ=p.z;
+    for (const [mesh,{matrices,colors}] of this.sources) {
+      let n=0;
+      const dst=mesh.instanceMatrix.array;
+      const tint=mesh.instanceColor!.array;
+      for(let i=0;i<matrices.length;i+=16) {
+        if((matrices[i+12]-p.x)**2+(matrices[i+14]-p.z)**2>this.radius**2) continue;
+        for(let j=0;j<16;j++) dst[n*16+j]=matrices[i+j];
+        for(let j=0;j<3;j++) tint[n*3+j]=colors[i/16*3+j];
+        n++;
+      }
+      mesh.count=n;
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor!.needsUpdate=true;
+    }
+  }
 
   constructor(hf: Heightfield) {
     const spots = computeVegetationSpots(hf);
@@ -203,6 +228,7 @@ export class Vegetation {
         im.receiveShadow = true;
         im.name = `${name}-${part}-${v}`;
         im.computeBoundingSphere();
+        this.sources.set(im,{matrices:new Float32Array(im.instanceMatrix.array),colors:new Float32Array(im.instanceColor!.array)});
         this.meshes.push(im);
         this.group.add(im);
       }
@@ -210,6 +236,8 @@ export class Vegetation {
   }
 
   setShadows(on: boolean): void {
+    this.radius=on?240:110;
+    this.lastX=Infinity;
     for (const m of this.meshes) m.castShadow = on;
   }
 }

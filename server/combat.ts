@@ -51,6 +51,7 @@ export interface CombatWorld {
 }
 
 export interface QueuedEvent {
+  audience?:Set<number>;
   trialOwner?: number;
   ev: CombatEvent;
   x: number;
@@ -94,9 +95,11 @@ export class CombatSystem {
   }
 
   emit(ev: CombatEvent, at: Vec3): void {
-    const trialOwner = ('s' in ev && ev.s !== null ? this.world.getUnit(ev.s)?.trialOwner : undefined)
-      ?? ('d' in ev && ev.d !== null ? this.world.getUnit(ev.d)?.trialOwner : undefined);
-    this.events.push({ ev, x: at.x, z: at.z, ...(trialOwner ? {trialOwner} : {}) });
+    const src='s' in ev && ev.s !== null ? this.world.getUnit(ev.s) : undefined;
+    const dst='d' in ev && ev.d !== null ? this.world.getUnit(ev.d) : undefined;
+    const trialOwner=src?.trialOwner ?? dst?.trialOwner;
+    const audience=(src?.expedition ?? dst?.expedition)?.members;
+    this.events.push({ ev, x: at.x, z: at.z, ...(trialOwner ? {trialOwner} : {}), ...(audience ? {audience} : {}) });
   }
 
   drainEvents(): QueuedEvent[] {
@@ -437,7 +440,8 @@ export class CombatSystem {
   /** Trừ máu sau khiên; xử lý thù hận và cái chết. Trả về lượng máu thật bị trừ. */
   applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean, redirected = false): number {
     if (!dst.alive) return 0;
-    if ((src?.owner || dst.owner || dst.trialOwner || src?.trialOwner) && (!src?.alive || !isHostile(src, dst))) return 0;
+    if ((src?.owner || dst.owner || dst.trialOwner || src?.trialOwner || src?.expedition || dst.expedition) && (!src?.alive || !isHostile(src, dst))) return 0;
+    if (dst.expedition?.locked) return 0;
     if (src?.owner) src.owner.lastCombatTick = this.tick;
     const sid = src?.id ?? 0;
     if (src) src.lastCombatTick = this.tick;
@@ -483,6 +487,7 @@ export class CombatSystem {
       return 0;
     }
     const dealt = Math.min(amount, dst.hp);
+    if (src && dealt > 0) dst.expedition?.credit(effectiveSide(src).id);
     if (dealt > 0 && isPlayer(dst)) this.world.mounts?.forceDismount(dst,'damage');
     dst.hp -= amount;
     if (src && dealt > 0 && !periodic && dst.hp > 0 && isMonster(dst) && dst.elite

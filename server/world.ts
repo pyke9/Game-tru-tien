@@ -52,6 +52,7 @@ import { ChatSystem, PartySystem, TradeSystem, type SocialWorld } from './social
 import type { Logger } from './logger';
 import { Monster, MonsterManager, type MonsterWorld } from './monsters';
 import { PlayerSession } from './player';
+import { Expeditions } from './expeditions';
 import { EnvironmentSystem, type EnvironmentConfig } from './environment';
 import { dist2, hasStatus, secToTicks, statusViews, type Unit, type Vec3 } from './units';
 
@@ -109,6 +110,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   });
   readonly trade: TradeSystem;
   readonly environment: EnvironmentSystem;
+  readonly expeditions = new Expeditions(this);
   private nextId = 1;
   private log: Logger;
 
@@ -230,6 +232,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       return;
     }
     if (killer instanceof Summon) killer = killer.owner;
+    if (victim instanceof Monster && victim.expedition) return this.expeditions.killed(victim);
     if (victim instanceof Monster && victim.trialOwner !== undefined) {
       const p = this.sessions.get(victim.trialOwner);
       if (p && p.alive && killer?.id === p.id) this.quests.journey.killed(p,victim);
@@ -472,6 +475,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private handleMessage(s: PlayerSession, msg: Record<string, unknown>): void {
     switch (msg.t) {
+      case 'travel':
+        return this.expeditions.action(s,msg.action);
       case 'journey':
         return this.quests.journey.action(s,msg.stage,msg.action);
       case 'input': {
@@ -826,12 +831,14 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.summons.expire(this.tick);
     this.combat.update(this.allUnits(), this.sessions.values());
     this.summons.update(this.tick, id => this.getUnit(id));
+    this.expeditions.beforeCombat();
     this.monsters.update();
     this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick);
     this.combat.updateZones();
     for (const s of this.sessions.values()) this.pets.update(s,now);
     if (this.tick % SIM_HZ === 0) {
       this.environment.update(now);
+      this.expeditions.update();
       this.trade.update();
       this.guilds.wars.update();
     }
@@ -905,7 +912,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       }
       s.seenVis = inAoi;
       const encounters: Extract<ServerMessage, { t: 'snap' }>['encounters'] = {};
-      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].filter(m => !m.trialOwner || m.trialOwner === s.id).map(m => {
+      const ms = [...this.monsters.near(s.state, AOI_RADIUS)].filter(m =>
+        (!m.expedition || m.expedition.members.has(s.id)) && (!m.trialOwner || m.trialOwner === s.id)).map(m => {
         const info = m.encounter(s, this.tick);
         if (m.alive && info && (m.state === 'chase' || info.combo)) encounters[m.id] = info;
         return m.tuple();
@@ -913,6 +921,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       const ev: CombatEvent[] = [];
       for (const e of events) {
         if (e.trialOwner !== undefined && e.trialOwner !== s.id) continue;
+        if (e.audience && !e.audience.has(s.id)) continue;
         const removed = e.ev.k === 'vanish' || (e.ev.k === 'die' && isSummonId(e.ev.d));
         if (Math.hypot(e.x - s.state.x, e.z - s.state.z) <= (removed ? AOI_RADIUS : EVENT_RADIUS)) ev.push(e.ev);
       }

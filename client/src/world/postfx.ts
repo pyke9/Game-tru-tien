@@ -8,8 +8,9 @@ import type { GfxQuality } from './environment';
 
 const QUALITY_KEY = 'vtl.gfx';
 
+
 export function loadQuality(): GfxQuality {
-  return localStorage.getItem(QUALITY_KEY) === 'low' ? 'low' : 'high';
+  return localStorage.getItem(QUALITY_KEY) === 'high' ? 'high' : 'low';
 }
 export function saveQuality(q: GfxQuality): void {
   localStorage.setItem(QUALITY_KEY, q);
@@ -44,8 +45,8 @@ export class PostFx {
 
   constructor(
     private renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
+    private scene: THREE.Scene,
+    private camera: THREE.Camera,
   ) {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
@@ -76,6 +77,7 @@ export class PostFx {
   render(): void {
     // Gom thống kê của toàn chuỗi EffectComposer vào một frame thay vì chỉ pass cuối.
     this.renderer.info.reset();
-    this.composer.render();
+    if (this.quality==='low') this.renderer.render(this.scene,this.camera);
+    else this.composer.render();
   }
 }

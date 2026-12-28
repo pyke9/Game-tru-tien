@@ -97,22 +97,22 @@ Sau khi đợt 5 đạt tiêu chí.
 
 Sau đợt 5, dùng chung phần thưởng đợt 6.
 
-- [ ] 7.1 Đặt một hang sau thác, rương ẩn và dấu vết dẫn đường từ manh mối Lang Vương.
+- [x] 7.1 Đặt một hang sau thác, rương ẩn và dấu vết dẫn đường từ manh mối Lang Vương.
   - *Nghiệm thu* — Tìm được bằng quan sát, không cần tọa độ. Mỗi nhân vật nhận thưởng một lần.
-- [ ] 7.2 Thêm một tinh anh tuần tra và sự kiện bảo vệ thôn có kết quả thắng, thua, hết giờ.
+- [x] 7.2 Thêm một tinh anh tuần tra và sự kiện bảo vệ thôn có kết quả thắng, thua, hết giờ.
   - *Nghiệm thu* — Chơi đơn được, có đóng góp nhóm, không để lại quái hoặc NPC sau sự kiện.
-- [ ] 7.3 Thử linh thảo theo khí hậu, thương nhân di chuyển và lối vào bí cảnh theo thời tiết.
+- [x] 7.3 Thử linh thảo theo khí hậu, thương nhân di chuyển và lối vào bí cảnh theo thời tiết.
   - *Nghiệm thu* — Có gợi ý chu kỳ và đường thay thế cho nhiệm vụ chính khi thời tiết chưa phù hợp.
 
 ## 8. P2 · Nội dung chơi lâu dài
 
 Sau khi vòng chơi đơn được kiểm chứng.
 
-- [ ] 8.1 Làm phó bản 3–5 người có chia nhiệm vụ phá trận, bảo vệ và ngắt chiêu.
+- [x] 8.1 Làm phó bản 3–5 người có chia nhiệm vụ phá trận, bảo vệ và ngắt chiêu.
   - *Nghiệm thu* — Đổi vai được, mất kết nối có thể vào lại, thưởng tính một lần.
-- [ ] 8.2 Thử tháp ba tầng với luật chiến đấu khác nhau và phần thưởng ngoại hình.
+- [x] 8.2 Thử tháp ba tầng với luật chiến đấu khác nhau và phần thưởng ngoại hình.
   - *Nghiệm thu* — Mỗi tầng yêu cầu một cách xử lý khác, lưu đúng tầng đã vượt.
-- [ ] 8.3 Thử hoạt động bang hội bảo vệ linh mạch và nhiệm vụ sư đồ cùng vượt thử thách.
+- [x] 8.3 Thử hoạt động bang hội bảo vệ linh mạch và nhiệm vụ sư đồ cùng vượt thử thách.
   - *Nghiệm thu* — Ghi nhận đóng góp hỗ trợ, không chỉ tính sát thương.
-- [ ] 8.4 Làm động phủ nhỏ để trưng bày chiến lợi phẩm, danh hiệu và thành tựu khám phá.
+- [x] 8.4 Làm động phủ nhỏ để trưng bày chiến lợi phẩm, danh hiệu và thành tựu khám phá.
   - *Nghiệm thu* — Bố trí được lưu qua đăng nhập, khách chỉ được xem.

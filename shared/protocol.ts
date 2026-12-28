@@ -52,6 +52,7 @@ export interface BossScheduleView {
 }
 
 export type ClientMessage =
+  | { t: 'travel'; action: string }
   | { t: 'journey'; stage: import('./journey').Stage; action: string }
   | { t: 'mount'; id: string }
   | { t: 'dismount' }
@@ -281,6 +282,7 @@ export type ServerMessage =
   | { t: 'sys'; text: string }
   /** Thông báo chỉ gửi cho mình: không dùng được kỹ năng, nhận kinh nghiệm... */
   | { t: 'achievement'; id: string }
+  | { t: 'travel'; view: import('./expeditions').TravelView }
   | { t: 'notice'; text: string; kind: 'fail' | 'exp' | 'level' | 'loot' | 'quest' }
   /** Toàn bộ túi đồ, trang bị, vàng: gửi khi vào game và mỗi lần thay đổi. */
   | { t: 'inv'; gold: number; bag: Bag; eq: Equipment; enh: EnhanceMap }

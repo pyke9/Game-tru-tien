@@ -55,6 +55,8 @@ export class Monster implements Unit {
   leapReady = 0;
   packOwner?: number;
   trialOwner?: number;
+  expedition?: { members:Set<number>; locked:boolean; credit:(id:number)=>void };
+  patrol = false;
   trialChief = false;
   avoidedCharge = false;
   marks = new Map<number, { stage: number; end: number }>();
@@ -387,7 +389,7 @@ export class MonsterManager {
     }
     if (m.def.aggressive) {
       let best: Unit | null = null;
-      let bestD = m.def.aggroRange;
+      let bestD = m.patrol ? 3 : m.def.aggroRange;
       for (const p of this.world.players()) {
         if (!this.canEngage(m, p)) continue;
         const d = dist2(m, p.pos());

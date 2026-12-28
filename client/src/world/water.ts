@@ -273,8 +273,12 @@ export function createWater(hf: Heightfield): WaterRenderer {
     (o as THREE.Sprite).isSprite === true ||
     o.userData.noReflect === true;
 
+  let lastReflection=-Infinity;
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (quality !== 'high' || !(camera instanceof THREE.PerspectiveCamera)) return;
+    const now=performance.now();
+    if(now-lastReflection<65) return;
+    lastReflection=now;
     updateReflectionCamera(camera);
     const hidden: THREE.Object3D[] = [];
     scene.traverse((o) => {
