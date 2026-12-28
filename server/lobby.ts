@@ -15,6 +15,8 @@ export interface LobbyWorld {
   isOnline(charId: number): boolean;
   /** Tài khoản này đang có nhân vật trong game không. */
   accountInGame(accountId: number): boolean;
+  /** Nhân vật mất kết nối giữa trận, còn đứng trong thế giới: chủ của nó được vào lại ngay. */
+  canResume(charId: number): boolean;
   /** Vị trí xuất hiện cho nhân vật mới. */
   plazaSpawn(): { x: number; y: number; z: number };
   /** Rời bang trước khi xóa nhân vật; trả lý do từ chối hoặc null. */
@@ -271,8 +273,9 @@ export class LobbyConn {
   private play(idRaw: unknown): void {
     const r = this.own(idRaw);
     if (!r) return this.err('no_char', 'Không tìm thấy nhân vật.');
-    if (this.lobby.w.isOnline(r.id)) return this.err('online', 'Nhân vật này đang trực tuyến.');
-    if (this.lobby.w.accountInGame(this.account!.id)) return this.err('account_online', 'Tài khoản đang có nhân vật khác trong game.');
+    const resume = this.lobby.w.canResume(r.id);
+    if (!resume && this.lobby.w.isOnline(r.id)) return this.err('online', 'Nhân vật này đang trực tuyến.');
+    if (!resume && this.lobby.w.accountInGame(this.account!.id)) return this.err('account_online', 'Tài khoản đang có nhân vật khác trong game.');
     this.onPlay(r, this.account!);
   }
 }

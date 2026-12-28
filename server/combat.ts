@@ -317,12 +317,12 @@ export class CombatSystem {
         const dz = pp.z - tp.z;
         const len = Math.hypot(dx, dz) || 1;
         const stop = target.bodyRadius + 1.2;
-        p.moveTo(tp.x + (dx / len) * stop, tp.z + (dz / len) * stop);
+        p.sweepTo(tp.x + (dx / len) * stop, tp.z + (dz / len) * stop);
         break;
       }
       case 'behind_target': {
         const back = target.bodyRadius + 1;
-        p.moveTo(tp.x - Math.sin(target.yaw()) * back, tp.z - Math.cos(target.yaw()) * back);
+        p.sweepTo(tp.x - Math.sin(target.yaw()) * back, tp.z - Math.cos(target.yaw()) * back);
         // Quay mặt về phía mục tiêu.
         p.state = { ...p.state, yaw: Math.atan2(tp.x - p.state.x, tp.z - p.state.z) };
         break;

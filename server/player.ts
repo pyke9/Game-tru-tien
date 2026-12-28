@@ -1,9 +1,10 @@
 import { petBonus, PET_MIN_LEVEL } from '../shared/data/spiritPets';
 import type { WebSocket } from 'ws';
-import { INPUT_TOKENS_MAX, MAX_WALK_SLOPE, WORLD_SIZE } from '../shared/constants';
+import { FLY_MIN_CLEARANCE, INPUT_TOKENS_MAX, MAX_WALK_SLOPE, STEP_DOWN, WORLD_SIZE } from '../shared/constants';
 import { encodeAppearance } from '../shared/appearance';
 import { getSect, type Faction, type SectDef } from '../shared/data/sects';
-import { groundHeight, type MoveInput, type MoveState } from '../shared/movement';
+import { groundHeight, surfaceHeight, type MoveInput, type MoveState } from '../shared/movement';
+import { floorAt, resolveCollisions } from '../shared/structures';
 import { characterStats } from '../shared/inventory';
 import type { CharacterInfo } from '../shared/protocol';
 import { clamp } from '../shared/rng';
@@ -159,7 +160,7 @@ export class PlayerSession implements Unit {
     x = clamp(x, -lim, lim);
     z = clamp(z, -lim, lim);
     const s = this.state;
-    const g = groundHeight(this.hf, x, z);
+    const g = surfaceHeight(this.hf, x, z, s.y);
     this.state = { ...s, x, z, y: s.flying ? Math.max(s.y, g + 0.6) : g, vy: 0, grounded: !s.flying };
   }
 
@@ -169,18 +170,47 @@ export class PlayerSession implements Unit {
   dash(dx: number, dz: number, distance: number): void {
     const len = Math.hypot(dx, dz);
     if (len < 1e-6) return;
-    dx /= len;
-    dz /= len;
-    let x = this.state.x;
-    let z = this.state.z;
-    const step = 0.5;
-    for (let d = 0; d < distance; d += step) {
-      const nx = x + dx * step;
-      const nz = z + dz * step;
-      if (!this.state.flying && groundHeight(this.hf, nx, nz) - groundHeight(this.hf, x, z) > MAX_WALK_SLOPE * step) break;
-      x = nx;
-      z = nz;
+    this.sweepTo(this.state.x + (dx / len) * distance, this.state.z + (dz / len) * distance, true);
+  }
+
+  /**
+   * Lướt thẳng tới (tx, tz) theo từng bước nhỏ, dùng cùng luật va chạm và mặt đứng với đi bộ:
+   * không xuyên tường, không lọt xuống dưới nền công trình, ra khỏi mép nền thì rơi theo trọng lực.
+   * `stopAtSlope`: dừng trước vách quá dốc khi không ngự kiếm.
+   */
+  sweepTo(tx: number, tz: number, stopAtSlope = false): void {
+    const lim = WORLD_SIZE / 2 - 5;
+    tx = clamp(tx, -lim, lim);
+    tz = clamp(tz, -lim, lim);
+    const { flying } = this.state;
+    let { x, y, z } = this.state;
+    const dist = Math.hypot(tx - x, tz - z);
+    if (dist < 1e-6) return;
+    const ux = (tx - x) / dist;
+    const uz = (tz - z) / dist;
+    // Bước nhỏ hơn bán kính thân nên không nhảy qua tường mỏng.
+    const count = Math.ceil(dist / 0.25);
+    const step = dist / count;
+    for (let i = 0; i < count; i++) {
+      const nx = x + ux * step;
+      const nz = z + uz * step;
+      if (stopAtSlope && !flying) {
+        const ground = groundHeight(this.hf, nx, nz);
+        const onFloor = floorAt(this.hf, nx, nz, y) >= ground;
+        if (!onFloor && ground > y && ground - groundHeight(this.hf, x, z) > MAX_WALK_SLOPE * step) break;
+      }
+      const to = resolveCollisions(this.hf, nx, nz, y);
+      // Bị vật cản đẩy lại quá nửa bước: dừng trước vật cản.
+      if ((to.x - x) * ux + (to.z - z) * uz < step * 0.5) break;
+      const surface = surfaceHeight(this.hf, to.x, to.z, y);
+      const ny = flying ? Math.max(y, surface + FLY_MIN_CLEARANCE) : surface >= y - STEP_DOWN ? surface : y;
+      // Xuống thấp hơn có thể chạm khối mà ở độ cao cũ còn đi qua phía trên được.
+      const fit = resolveCollisions(this.hf, to.x, to.z, ny);
+      if (Math.hypot(fit.x - to.x, fit.z - to.z) > 1e-3) break;
+      x = to.x;
+      y = ny;
+      z = to.z;
     }
-    this.moveTo(x, z);
+    this.state = { ...this.state, x, y, z, vy: 0, grounded: !flying && y <= surfaceHeight(this.hf, x, z, y) };
   }
 }

@@ -70,8 +70,10 @@ const RIPPLE_FN = /* glsl */ `
   }
 `;
 
-function fragmentShader(useReflection: boolean): string {
+/** Xuất ra để kiểm thử: mọi uniform dùng trong shader phải được khai báo. */
+export function fragmentShader(useReflection: boolean): string {
   return /* glsl */ `
+    uniform float uTime;
     uniform float uRainRipples;
     uniform vec3 sunDir;
     uniform vec3 moonDir;

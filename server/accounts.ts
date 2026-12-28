@@ -57,6 +57,8 @@ type Row = { id: number; username: string; admin: number; pass_hash: string };
  */
 export class AccountStore {
   private fails = new Map<string, number[]>();
+  /** Lượt kiểm tra mật khẩu cuối cùng đang chờ của từng khóa giới hạn. */
+  private queues = new Map<string, Promise<unknown>>();
 
   constructor(
     private db: Db,
@@ -92,6 +94,22 @@ export class AccountStore {
     for (const k of keys) this.fails.set(k, [...(this.fails.get(k) ?? []).filter((t) => now - t < FAIL_WINDOW_MS), now]);
   }
 
+  /**
+   * Chạy lần lượt các lượt kiểm tra mật khẩu cùng tài khoản hoặc cùng IP. Băm scrypt là bất đồng bộ, nên nếu chạy
+   * song song thì mọi lượt đều qua `locked()` trước khi lượt nào kịp ghi nhận là sai.
+   */
+  private async inTurn<T>(keys: string[], check: () => Promise<T>): Promise<T> {
+    const before = keys.map((k) => this.queues.get(k));
+    const run = Promise.all(before).then(check);
+    const settled = run.catch(() => undefined);
+    for (const k of keys) this.queues.set(k, settled);
+    try {
+      return await run;
+    } finally {
+      for (const k of keys) if (this.queues.get(k) === settled) this.queues.delete(k);
+    }
+  }
+
   async register(username: string, pass: string, admin = false): Promise<Account | 'taken'> {
     if (this.byName(username)) return 'taken';
     const hash = await hashPassword(pass);
@@ -107,7 +125,11 @@ export class AccountStore {
   }
 
   /** Kiểm tra mật khẩu. `rateKeys` (tên tài khoản, IP) dùng để giới hạn số lần sai. */
-  async login(username: string, pass: string, rateKeys: string[]): Promise<Account | 'locked' | 'bad'> {
+  login(username: string, pass: string, rateKeys: string[]): Promise<Account | 'locked' | 'bad'> {
+    return this.inTurn(rateKeys, () => this.checkLogin(username, pass, rateKeys));
+  }
+
+  private async checkLogin(username: string, pass: string, rateKeys: string[]): Promise<Account | 'locked' | 'bad'> {
     if (this.locked(rateKeys)) return 'locked';
     const r = this.db.prepare('SELECT * FROM accounts WHERE username_key = ?').get(nameKey(username)) as Row | undefined;
     // Vẫn băm khi không có tài khoản, để thời gian phản hồi không lộ tên nào tồn tại.
@@ -155,7 +177,11 @@ export class AccountStore {
    * Đổi mật khẩu: phải đúng mật khẩu cũ (tính vào giới hạn sai như đăng nhập).
    * Thành công thì thu hồi mọi phiên "ghi nhớ đăng nhập" của tài khoản.
    */
-  async changePassword(accountId: number, oldPass: string, newPass: string, rateKeys: string[]): Promise<'ok' | 'bad' | 'locked'> {
+  changePassword(accountId: number, oldPass: string, newPass: string, rateKeys: string[]): Promise<'ok' | 'bad' | 'locked'> {
+    return this.inTurn(rateKeys, () => this.checkAndChange(accountId, oldPass, newPass, rateKeys));
+  }
+
+  private async checkAndChange(accountId: number, oldPass: string, newPass: string, rateKeys: string[]): Promise<'ok' | 'bad' | 'locked'> {
     if (this.locked(rateKeys)) return 'locked';
     const r = this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as Row | undefined;
     if (!r || !(await verifyPassword(oldPass, r.pass_hash))) {

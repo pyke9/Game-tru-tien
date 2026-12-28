@@ -82,7 +82,12 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     let steps = 0;
     while (acc >= stepMs && steps < 5) {
       const s = performance.now();
-      world.step();
+      // Lỗi trong một tick không được làm dừng vòng lặp (nếu không cả thế giới đứng im).
+      try {
+        world.step();
+      } catch (e) {
+        log.error(`Lỗi ở tick ${world.tick}`, e);
+      }
       const cost = performance.now() - s;
       if (cost > stepMs * 0.5) log.warn(`Tick ${world.tick} chậm: ${cost.toFixed(1)} ms`);
       acc -= stepMs;

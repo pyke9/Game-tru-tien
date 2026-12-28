@@ -21,7 +21,7 @@ import { MAX_ENHANCE } from '../shared/forge';
 import { SPAWN_ZONES, getMonster, monsterExp } from '../shared/data/monsters';
 import { visOf, type GearVis } from '../shared/data/visuals';
 import { addItem } from '../shared/inventory';
-import { DODGE_TICKS, sanitizeInput, spawnState, stepMovement } from '../shared/movement';
+import { DODGE_TICKS, sanitizeInput, spawnState, stepMovement, surfaceHeight } from '../shared/movement';
 import { MAX_LEVEL, canFly, expToNext, realmForLevel } from '../shared/progression';
 import {
   FLAG_CASTING,
@@ -78,9 +78,25 @@ export interface WorldOptions {
 /** Thế giới do server nắm quyền: nhận input, mô phỏng di chuyển và chiến đấu, phát snapshot. */
 /** Không được về chọn nhân vật trong chừng này giây sau lần giao chiến cuối (tránh thoát trận). */
 const LEAVE_COMBAT_SEC = 6;
+/** Mất kết nối giữa trận: nhân vật ở lại tối đa chừng này giây dù vẫn bị đánh. */
+const MAX_LINGER_SEC = 30;
+/** Cùng một hệ thống lỗi liên tục thì chỉ ghi log mỗi chừng này giây. */
+const STEP_ERROR_LOG_SEC = 5;
+
+/** Phần chiến đấu của nhân vật vừa rời thế giới, trả lại khi vào lại (chỉ giữ trong bộ nhớ). */
+interface LeftCombat {
+  cooldowns: Map<string, number>;
+  lastCombatTick: number;
+  pk: boolean;
+}
 
 export class World implements CombatWorld, MonsterWorld, GameServices, SocialWorld, GuildWorld, LobbyWorld {
   readonly sessions = new Map<number, PlayerSession>();
+  /** Phiên đã mất kết nối giữa trận → tick muộn nhất phải rút khỏi thế giới. */
+  private lingering = new Map<number, number>();
+  /** Theo id nhân vật. */
+  private leftCombat = new Map<number, LeftCombat>();
+  private stepErrors = new Map<string, { loggedAt: number; skipped: number }>();
   tick = 0;
   readonly dev: boolean;
   readonly combat: CombatSystem;
@@ -374,7 +390,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       }
       // Về màn hình chọn nhân vật: lưu và rút khỏi thế giới, kết nối quay lại sảnh.
       if (session && msg.t === 'leave') {
-        if (this.tick - session.lastCombatTick < secToTicks(LEAVE_COMBAT_SEC)) {
+        if (this.inCombat(session)) {
           send(ws, { t: 'leave_denied', message: `Đang giao chiến, hãy đợi ${LEAVE_COMBAT_SEC} giây sau trận rồi thử lại.` });
           return;
         }
@@ -398,7 +414,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     });
 
     ws.on('close', () => {
-      if (session) this.removeSession(session);
+      if (session) this.disconnected(session);
       log.debug('Đóng kết nối');
     });
     ws.on('error', (e) => log.warn('Lỗi socket', e));
@@ -406,12 +422,24 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   /** Đưa nhân vật đã chọn ở sảnh vào thế giới. */
   private enterGame(ws: WebSocket, record: CharacterRecord, account: Account): PlayerSession {
+    // Vào lại khi nhân vật cũ còn đứng trong trận: lưu và thay phiên cũ.
+    for (const old of [...this.sessions.values()]) if (old.record.id === record.id) this.removeSession(old);
     const isNew = !record.lastLoginAt;
     record.journey ??= { stage:'alarm', paused:true };
     record.lastLoginAt = new Date().toISOString();
     this.store.put(record);
 
-    const session = new PlayerSession(this.nextId++, ws, record, spawnState(this.hf, record.x, record.z), this.hf);
+    const state = spawnState(this.hf, record.x, record.z);
+    // Thoát game trên nền công trình thì vào lại vẫn đứng trên nền, không lọt xuống dưới.
+    if (Number.isFinite(record.y)) state.y = surfaceHeight(this.hf, state.x, state.z, record.y);
+    const session = new PlayerSession(this.nextId++, ws, record, state, this.hf);
+    const left = this.leftCombat.get(record.id);
+    if (left) {
+      this.leftCombat.delete(record.id);
+      session.cooldowns = left.cooldowns;
+      session.lastCombatTick = left.lastCombatTick;
+      session.pk = left.pk && this.inCombat(session);
+    }
     this.skills.restore(session);
     this.combat.resources.restore(session, Date.now());
     session.accountId = account.id;
@@ -452,6 +480,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   /** Điểm ngẫu nhiên trên quảng trường, để người chơi không chồng lên nhau. */
   isOnline(charId: number): boolean {
     for (const s of this.sessions.values()) if (s.record.id === charId) return true;
+    return false;
+  }
+  canResume(charId: number): boolean {
+    for (const id of this.lingering.keys()) if (this.sessions.get(id)?.record.id === charId) return true;
     return false;
   }
   accountInGame(accountId: number): boolean {
@@ -784,10 +816,49 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     }
   }
 
+  private inCombat(s: PlayerSession): boolean {
+    return this.tick - s.lastCombatTick < secToTicks(LEAVE_COMBAT_SEC);
+  }
+
+  /** Mất kết nối. Đang giao chiến thì nhân vật đứng lại (vẫn bị đánh) tới khi hết trận, để không trốn trận bằng cách tắt game. */
+  private disconnected(s: PlayerSession): void {
+    if (!this.sessions.has(s.id)) return;
+    if (!s.alive || !this.inCombat(s)) return this.removeSession(s);
+    s.auto = null;
+    s.cast = null;
+    s.inputs.length = 0;
+    this.trade.onDisconnect(s);
+    this.lingering.set(s.id, this.tick + secToTicks(MAX_LINGER_SEC));
+    this.log.info(`${s.name} mất kết nối giữa trận, giữ nhân vật lại tới khi hết giao chiến`, { id: s.id });
+  }
+
+  private updateLingering(): void {
+    for (const [id, deadline] of [...this.lingering]) {
+      const s = this.sessions.get(id);
+      if (!s) this.lingering.delete(id);
+      else if (!s.alive || !this.inCombat(s) || this.tick >= deadline) this.removeSession(s);
+    }
+  }
+
+  /** Nhớ hồi chiêu và trạng thái giao chiến, để thoát ra vào lại không xóa được chúng. */
+  private rememberCombat(s: PlayerSession): void {
+    for (const [id, left] of this.leftCombat) {
+      if ([...left.cooldowns.values()].every((t) => t <= this.tick) && this.tick - left.lastCombatTick >= secToTicks(LEAVE_COMBAT_SEC)) {
+        this.leftCombat.delete(id);
+      }
+    }
+    const cooldowns = new Map([...s.cooldowns].filter(([, t]) => t > this.tick));
+    const fighting = s.alive && this.inCombat(s);
+    if (cooldowns.size === 0 && !fighting) return;
+    this.leftCombat.set(s.record.id, { cooldowns, lastCombatTick: fighting ? s.lastCombatTick : -100000, pk: s.pk });
+  }
+
   private removeSession(s: PlayerSession): void {
     this.combat.deployables.removeAllOf(s.id);
     this.summons.removeAllOf(s.id);
+    this.lingering.delete(s.id);
     if (!this.sessions.delete(s.id)) return;
+    this.rememberCombat(s);
     this.quests.journey.disconnect(s);
     // Quái quên người đã thoát, người khác ngừng đánh thường vào người này.
     for (const m of this.monsters.monsters.values()) m.threat.delete(s.id);
@@ -804,7 +875,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   private saveSession(s: PlayerSession): void {
     s.record.sectResAt = Date.now();
-    const saved = this.quests.journey.flyingLesson(s) ? spawnState(this.hf,0,-14) : s.state;
+    // Đã trọng thương thì lưu như đã hồi sinh ở quảng trường: vào lại không được sống dậy tại chỗ chết.
+    const saved = !s.alive ? this.plazaSpawn() : this.quests.journey.flyingLesson(s) ? spawnState(this.hf,0,-14) : s.state;
     s.record.x = saved.x;
     s.record.y = saved.y;
     s.record.z = saved.z;
@@ -815,34 +887,57 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   // ======================= Mô phỏng =======================
 
+  /**
+   * Chạy một phần của tick; lỗi ở phần này được ghi log và không chặn các phần còn lại.
+   * Lỗi lặp lại mỗi tick chỉ ghi log vài giây một lần kèm số lần đã bỏ qua.
+   */
+  private part(name: string, run: () => void): void {
+    try {
+      run();
+    } catch (e) {
+      const seen = this.stepErrors.get(name);
+      if (seen && this.tick - seen.loggedAt < secToTicks(STEP_ERROR_LOG_SEC)) {
+        seen.skipped++;
+        return;
+      }
+      this.log.error(`Lỗi trong tick ${this.tick}, phần "${name}"${seen?.skipped ? ` (lặp lại ${seen.skipped} lần)` : ''}`, e);
+      this.stepErrors.set(name, { loggedAt: this.tick, skipped: 0 });
+    }
+  }
+
   /** Một bước mô phỏng của toàn thế giới: di chuyển → chiến đấu → AI quái → snapshot. */
   step(): void {
     this.tick++;
     const now = Date.now();
     for (const s of this.sessions.values()) {
-      this.mounts.update(s);
-      this.stepPlayerMovement(s,now);
-      this.quests.journey.update(s);
+      this.part('di chuyển', () => {
+        this.mounts.update(s);
+        this.stepPlayerMovement(s,now);
+        this.quests.journey.update(s);
+      });
     }
-    this.bosses.update(now);
-    if (this.scheduleEnabled) this.clock.tick(now);
-    else if (now >= this.daily.resetAt) this.daily.onServerReset(now);
-    this.loot.update(this.tick);
-    this.summons.expire(this.tick);
-    this.combat.update(this.allUnits(), this.sessions.values());
-    this.summons.update(this.tick, id => this.getUnit(id));
-    this.expeditions.beforeCombat();
-    this.monsters.update();
-    this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick);
-    this.combat.updateZones();
-    for (const s of this.sessions.values()) this.pets.update(s,now);
+    this.part('boss', () => this.bosses.update(now));
+    this.part('lịch', () => {
+      if (this.scheduleEnabled) this.clock.tick(now);
+      else if (now >= this.daily.resetAt) this.daily.onServerReset(now);
+    });
+    this.part('đồ rơi', () => this.loot.update(this.tick));
+    this.part('triệu hồi hết hạn', () => this.summons.expire(this.tick));
+    this.part('chiến đấu', () => this.combat.update(this.allUnits(), this.sessions.values()));
+    this.part('triệu hồi', () => this.summons.update(this.tick, id => this.getUnit(id)));
+    this.part('du ký trước trận', () => this.expeditions.beforeCombat());
+    this.part('quái', () => this.monsters.update());
+    this.part('tài nguyên phái', () => this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick));
+    this.part('vùng kỹ năng', () => this.combat.updateZones());
+    for (const s of this.sessions.values()) this.part('linh thú', () => this.pets.update(s,now));
     if (this.tick % SIM_HZ === 0) {
-      this.environment.update(now);
-      this.expeditions.update();
-      this.trade.update();
-      this.guilds.wars.update();
+      this.part('môi trường', () => this.environment.update(now));
+      this.part('du ký', () => this.expeditions.update());
+      this.part('giao dịch', () => this.trade.update());
+      this.part('bang chiến', () => this.guilds.wars.update());
     }
-    if (this.tick % SNAPSHOT_EVERY_TICKS === 0) this.sendSnapshots();
+    this.part('mất kết nối', () => this.updateLingering());
+    if (this.tick % SNAPSHOT_EVERY_TICKS === 0) this.part('snapshot', () => this.sendSnapshots());
   }
 
   private *allUnits(): Iterable<Unit> {
