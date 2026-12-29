@@ -31,7 +31,7 @@ export const NPCS: readonly NpcDef[] = [
     x: 0,
     z: -14,
     robe: 0xe9e4d4,
-    trim: 0x6d8fb8,
+    trim: 0xd8aa56,
     greeting: 'Sơn môn mở cửa đón người có lòng cầu đạo. Con đường tu tiên dài lắm, cứ từng bước mà đi.',
   },
   {
@@ -73,8 +73,8 @@ export const NPCS: readonly NpcDef[] = [
     title: 'Thảo dược sư',
     x: -5,
     z: 17,
-    robe: 0x3f8a6a,
-    trim: 0xdff0e0,
+    robe: 0xe77e32,
+    trim: 0xffebcb,
     greeting: 'Cỏ cây trong núi đều có linh tính. Ngươi có ngửi thấy mùi gió từ rừng Mộc Linh không?',
   },
 ];

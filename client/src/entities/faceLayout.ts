@@ -18,7 +18,7 @@ export const exprIndex = (e: Expression): number => EXPRESSIONS.indexOf(e);
 /** Atlas 3 cột × 2 hàng, mỗi ô một Expression theo thứ tự `EXPRESSIONS`. */
 export const ATLAS = { cols: 3, rows: 2, cell: 256 } as const;
 /** Vùng UV của khối cầu sọ mà một ô atlas phủ; ngoài vùng này shader tô màu da phẳng. */
-export const FACE_UV = { u0: 0.15, u1: 0.35, v0: 0.3, v1: 0.7 } as const;
+export const FACE_UV = { u0: 0.116, u1: 0.384, v0: 0.245, v1: 0.735 } as const;
 
 export interface Box {
   x0: number;
@@ -49,7 +49,7 @@ export function vToPy(v: number): number {
 }
 
 /** Độ vuốt cằm theo `jaw` (0 thon .. 1 vuông); 0,5 cho đúng hình đầu cũ. */
-export const chinPinch = (jaw: number): number => 0.4 - 0.16 * jaw;
+export const chinPinch = (jaw: number): number => 0.48 - 0.19 * jaw;
 
 export type Vec3 = [number, number, number];
 
@@ -64,8 +64,18 @@ export function skullPoint(u: number, v: number, jaw = 0.5): Vec3 {
   if (y < 0) {
     const t = -y / (r * sy);
     x *= 1 - t * t * chinPinch(jaw);
-    y *= 1 + t * 0.12;
+    y *= 1 + t * 0.045;
     if (z > 0) z *= 1 + t * 0.08;
+  }
+  if (z > 0) {
+    // Sculpt the bridge, cheekbones and chin in the same surface used by the eye sockets.
+    const bump = (cx:number,cy:number,w:number,h:number) =>
+      Math.exp(-(((Math.abs(x)-cx)/w)**2 + ((y-cy)/h)**2));
+    const front = Math.min(1,z/.07);
+    z += front*(.013*bump(0,-.012,.015,.048) + .018*bump(0,-.034,.017,.013)
+      + .011*bump(.066,-.034,.039,.032) - .005*bump(.042,.002,.031,.018)
+      + .033*bump(0,-.106,.08,.056));
+    x *= 1-.21*front*bump(.088,-.069,.065,.063);
   }
   return [x, y, z];
 }
@@ -138,17 +148,17 @@ export interface FaceFeatures {
 }
 
 const EYE_Y = 128;
-const MOUTH_Y = 206;
+const MOUTH_Y = 212;
 
 /** Nét mặt của (khuôn mặt, giới tính, Expression) trong một ô atlas. Hàm thuần, tất định. */
 export function faceFeatures(face: FaceDef, gender: Gender, expr: Expression): FaceFeatures {
   const fem = gender === 'female';
   const es = face.eyeShape;
   const br = face.brow;
-  const eyeDx = fem ? 46 : 48;
-  const rx = (fem ? 23 : 22) + 6 * es;
-  const ry0 = (fem ? 17 : 15) - 5 * es;
-  const tilt = (es - 0.35) * 0.3;
+  const eyeDx = fem ? 56 : 57;
+  const rx = (fem ? 34 : 31) + 6 * es;
+  const ry0 = (fem ? 17 : 14) - 5 * es;
+  const tilt = 0.06 + (es - 0.35) * 0.3;
   const thick = fem ? 3 + 2 * br : 4.5 + 4.5 * br;
   const gap = (fem ? 30 : 28) - br * 3;
   const outerUp = (br - 0.4) * 7;
@@ -160,7 +170,7 @@ export function faceFeatures(face: FaceDef, gender: Gender, expr: Expression): F
   let innerUp = 0;
   let lift = 0;
   let pinchIn = 0;
-  const mw = fem ? 16 : 18 + 3 * face.jaw;
+  const mw = fem ? 27 : 27 + 3 * face.jaw;
   let mouth: MouthShape = { kind: 'line', cx: 128, cy: MOUTH_Y, w: mw, h: 0, curve: fem || face.soft ? 2 : 0.8 };
   switch (expr) {
     case 'neutral':
@@ -238,7 +248,7 @@ export function faceFeatures(face: FaceDef, gender: Gender, expr: Expression): F
     x1: mouth.cx + mouth.w + 4,
     y1: mouth.cy + mouth.h + Math.abs(mouth.curve) + 6,
   });
-  return { eyes, brows, mouth, iris: fem ? 13.5 : 12.5, boxes };
+  return { eyes, brows, mouth, iris: fem ? 18 : 15, boxes };
 }
 
 /** Vùng mở để con ngươi hiện (px, đã trừ độ dày nét mí): null khi mắt nhắm. */
@@ -273,7 +283,7 @@ export const FRINGES: Record<HairShape, FringeDef | null> = {
   hood: null,
   ponytail: { n: 4, spread: 0.085, rootV: 0.8, tipV: 0.595, r: 0.022 },
   elder: null,
-  bun: null,
+  bun: { n: 5, spread: 0.09, rootV: 0.8, tipV: 0.61, r: 0.016 },
   crew: null,
   wild: { n: 6, spread: 0.1, rootV: 0.8, tipV: 0.59, r: 0.022 },
   braid: { n: 3, spread: 0.065, rootV: 0.8, tipV: 0.61, r: 0.02 },

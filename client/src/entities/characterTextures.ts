@@ -216,7 +216,7 @@ function drawFaceCell(x: CanvasRenderingContext2D, face: FaceDef, gender: Gender
   x.lineJoin = 'round';
 
   // Má hồng (đậm hơn khi quát, nhạt khi trọng thương)
-  const blush = (o.soft ? 0.3 : 0.15) * (e === 'shout' ? 1.5 : e === 'down' ? 0.4 : 1);
+  const blush = (o.soft ? 0.43 : 0.21) * (e === 'shout' ? 1.5 : e === 'down' ? 0.4 : 1);
   for (const s of [-1, 1]) {
     const bx = cx + s * 72;
     const g = x.createRadialGradient(bx, 168, 0, bx, 168, 32);
@@ -278,7 +278,7 @@ function drawFaceCell(x: CanvasRenderingContext2D, face: FaceDef, gender: Gender
 
   for (const eye of f.eyes) drawEye(x, eye, fem, o.soft, e);
   for (const b of f.brows) drawBrow(x, b, o.brow);
-  drawMouth(x, f.mouth, skin, o.lips, fem);
+  drawMouth(x, f.mouth, skin, o.lips ?? (fem ? 0xb34b56 : 0xb57364), fem);
 
   if (o.beard !== undefined) {
     // Ria mép
@@ -336,7 +336,7 @@ function drawEye(x: CanvasRenderingContext2D, e: EyeShape, fem: boolean, soft: b
     }
     // Mí trên đậm, dày dần ra đuôi mắt
     x.strokeStyle = INK;
-    x.lineWidth = fem ? 4.4 : 3.6;
+    x.lineWidth = fem ? 5.8 : 4.2;
     x.beginPath();
     x.ellipse(e.cx, cy, e.rx, e.ry, rot, Math.PI + 0.12, Math.PI * 2 - 0.12);
     x.stroke();

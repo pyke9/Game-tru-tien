@@ -24,7 +24,7 @@ export class CharacterPreview {
   private camera = new THREE.PerspectiveCamera(28, 0.7, 0.1, 50);
   private turntable = new THREE.Group();
   private model: CharacterView | null = null;
-  private modelSect: string | null = null;
+  private outfitKey: string | null = null;
   private yaw = YAW_DEFAULT;
   private yawTarget = YAW_DEFAULT;
   private face = false;
@@ -139,7 +139,8 @@ export class CharacterPreview {
    */
   show(sect: SectDef, ap: Appearance): void {
     if (this.disposed) return;
-    if (this.model && this.modelSect === sect.id) {
+    const key = sect.id === 'lang_tieu' ? sect.id + '/' + ap.gender : sect.id;
+    if (this.model && this.outfitKey === key) {
       this.model.setAppearance(ap);
       return;
     }
@@ -147,7 +148,7 @@ export class CharacterPreview {
     const m = proceduralFactory.character(sect, ap);
     this.turntable.add(m.root);
     this.model = m;
-    this.modelSect = sect.id;
+    this.outfitKey = key;
   }
 
   /** Gỡ model (không còn nhân vật để xem). */
@@ -156,7 +157,7 @@ export class CharacterPreview {
     this.turntable.remove(this.model.root);
     this.model.dispose();
     this.model = null;
-    this.modelSect = null;
+    this.outfitKey = null;
   }
 
   /** Xoay một nấc (nút xoay trái/phải), có làm mượt. */

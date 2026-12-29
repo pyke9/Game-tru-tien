@@ -136,6 +136,8 @@ export class NpcDialog extends GameWindow {
     const buttons: { label: string; cls?: string; fn: () => void }[] = [];
 
     if (this.page.kind === 'main') {
+      const art = npc.id === 'van_hac' ? 'elder' : npc.id === 'thanh_y' ? 'alchemist' : null;
+      if (art) html += `<img src="/portraits/${art}.png" alt="${esc(npc.name)}" style="float:left;width:22%;margin:0 14px 8px 0;border:1px solid var(--gold);border-radius:6px">`;
       html += `<p class="npc-text">${esc(npc.greeting)}</p>`;
       const rows: string[] = [];
       const actions: (() => void)[] = [];

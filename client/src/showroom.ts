@@ -181,7 +181,18 @@ function group(parent: HTMLElement, title: string): HTMLFieldSetElement {
 function options<T extends string>(values: readonly T[]): readonly (readonly [T, string])[] { return values.map((v) => [v, v]); }
 
 function applyAppearance(): void {
-  focusPlayer.m.setAppearance(appearance);
+  const old = focusPlayer.m;
+  if (focusPlayer.sectId === 'lang_tieu' && old instanceof CharacterModel && old.look.gender !== appearance.gender) {
+    const sect = getSect(focusPlayer.sectId)!;
+    const model = factory.character(sect, appearance);
+    model.root.position.copy(old.root.position);
+    label(model.root, sect.name, sect.weapon, 2.5);
+    scene.remove(old.root);
+    chars[chars.indexOf(old)] = focusPlayer.m = model;
+    old.dispose();
+    scene.add(model.root);
+    applyGear();
+  } else old.setAppearance(appearance);
   appearanceCode.value = encodeAppearance(appearance);
 }
 function rebuildAppearanceChoices(): void {

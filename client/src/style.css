@@ -692,3 +692,8 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .mount-window section { white-space: pre-line; border-bottom: 1px solid #685535; padding: 11px 0; line-height: 1.6; }
 .mount-window section:first-child { color: var(--gold); }
 .mount-window button { float: right; padding: 4px 10px; cursor: pointer; }
+.character-art { padding: 8px; background: #10232b; color: #f3dbac; border: 1px solid #bc9657; border-radius: 10px; }
+.character-art::backdrop { background: #050e18db; }
+.character-art img { display:block; width:min(84vw,52dvh); aspect-ratio:2/3; object-fit:contain; }
+.character-art nav { display:flex; gap:6px; align-items:center; margin-top:8px; }
+.character-art span { flex:1; text-align:center; }

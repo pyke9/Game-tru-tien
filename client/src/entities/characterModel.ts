@@ -1,4 +1,5 @@
 import { Regalia } from './regalia';
+import { adorn, brocade, lapel, mantle, type Style } from './xianxia';
 import { relief } from './ornament';
 import * as THREE from "three";
 import { defaultAppearance, type Appearance } from "../../../shared/appearance";
@@ -9,7 +10,7 @@ import { AssetLease } from "./assetCache";
 import { buildQueue } from "./buildQueue";
 import {
   add,
-  buildHair,
+  buildHair, lockGeometry,
   buildWeapon,
   geometryCache,
   markSwing,
@@ -55,7 +56,7 @@ import {
   EYE_SOCKET,
   FACE_UV,
   SKULL,
-  chinPinch,
+  chinPinch, skullPoint,
   exprIndex,
   faceFeatures,
   irisWindow,
@@ -75,7 +76,7 @@ import { AnimBlender, ZERO_POSE, type AnimState, type Pose } from "./animBlender
 import { KNOCK_DUR, knockOffset } from "../fx/hitFeedback";
 import { slopeLean, stanceOffset, strideLen } from "./gait";
 import { getHeightfield } from "../../../shared/terrain";
-import { NPC_IDLE, SECT_IDLE, nextFidget } from "./motion/idle";
+import { SECT_IDLE, nextFidget } from "./motion/idle";
 import { floorAt } from "../../../shared/structures";
 import { pickTransition, transitionProgress, flyWeaponBezier, FLY_ON, FLY_OFF } from "./motion/transitions";
 import { stanceAt, weaponHold } from "./motion/stance";
@@ -174,7 +175,7 @@ interface Eye {
 /** Vật liệu đĩa con ngươi: cắt (discard) phần nằm ngoài khe mắt đang mở, đo trong mặt phẳng hốc mắt. */
 function makeIrisMat(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
-    roughness: 0.25,
+    roughness: 0.86,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
@@ -454,6 +455,8 @@ export class CharacterModel implements CharacterView {
   private ribbons: Ribbon[] = [];
   private orbs: THREE.Group | null = null;
   private floaters: THREE.Object3D[] = [];
+  private updateStyle?: ReturnType<typeof adorn>;
+  private style?: Style;
   private backWeapon!: THREE.Group;
   private handWeapons: THREE.Group[] = [];
   /** Vũ khí đang cầm trên tay (lần gọi `setDrawn` gần nhất), để bộ vũ khí mới thay vào giữ đúng trạng thái. */
@@ -573,8 +576,22 @@ export class CharacterModel implements CharacterView {
     private npcStyle?: NpcStyle,
     ap?: Appearance,
   ) {
-    this.sect = sect;
     if (!ap && !npcStyle) ap = defaultAppearance(sect.id);
+    if (!npcStyle && sect.id === "lang_tieu") {
+      const palette = ap?.gender === "female"
+        ? { color: 0xdceafa, accent: 0x89bce8 }
+        : { color: 0x194747, accent: 0xd6b57b };
+      sect = { ...sect, ...palette };
+    }
+    if (npcStyle === 'elder') this.style = 'elder';
+    else if (npcStyle === 'healer') this.style = 'alchemist';
+    else if (npcStyle) this.style = npcStyle;
+    else if (sect.id === 'lang_tieu') this.style = ap?.gender === 'female' ? 'ice' : 'hero';
+    else if (!npcStyle && sect.id === 'huyet_anh') {
+      this.style = 'demon';
+      sect = { ...sect, color: 0x201922, accent: 0xb51432 };
+    }
+    this.sect = sect;
     this.ap = ap ? { ...ap } : null;
     this._look = ap ? resolveLook(sect, ap, npcStyle) : npcLook(npcStyle!);
     const L = this._look;
@@ -586,7 +603,7 @@ export class CharacterModel implements CharacterView {
     const lease = this.assets;
     const silk = relief(lease,"silk",0.29);
     const hide = relief(lease,"hide",0.30);
-    const fabric = fabricTexture(sect.color, sect.accent, L.motif, 0.14, lease);
+    const fabric = this.style ? brocade(this.style, sect.color, lease) : fabricTexture(sect.color, sect.accent, L.motif, 0.14, lease);
     const innerCol =
       L.inner ??
       new THREE.Color(sect.accent)
@@ -675,6 +692,20 @@ export class CharacterModel implements CharacterView {
     this.applyBody();
     this.rebuildHead();
     this.buildExtras(sect);
+    if (this.style) {
+      const geo = mantle(this.style, this.skirtLen);
+      const coat = new THREE.Mesh(geo, [M.robe, M.trim]);
+      coat.position.y = .06;
+      this.hips.add(coat);
+      this.skirts.push({ mesh: coat, base: geo.attributes.position.array.slice() as Float32Array });
+      if (this.style !== 'smith' && this.style !== 'granny' && this.style !== 'guard')
+        this.updateStyle = adorn(this.style, this.body, this.head, this.armR.end, this.hips);
+      if (this.style === 'ice' || this.style === 'hero') {
+        const ice = this.style === 'ice';
+        M.steel.color.setHex(ice ? 0xc5efff : 0xbc8949);
+        M.steel.emissive.setHex(ice ? 0x439ae7 : 0x193f30);
+      }
+    }
 
     // Vũ khí: một bản đeo sau lưng, một (hoặc hai) bản cầm tay khi ra chiêu.
     this.installWeapons(() => buildWeapon(L.weapon, M, sect.accent, lease));
@@ -922,7 +953,17 @@ export class CharacterModel implements CharacterView {
         new THREE.Vector2(rTop + (rHem - rTop) * Math.pow(t, 0.85), -t * len),
       );
     }
-    const geo = new THREE.LatheGeometry(pts, 32).scale(1, 1, 0.82);
+    const geo = new THREE.LatheGeometry(pts, 48).scale(1, 1, 0.82);
+    if (this.style) {
+      const {position:p, uv} = geo.attributes;
+      for(let i=0;i<p.count;i++){
+        const t=uv.getY(i), a=uv.getX(i)*Math.PI*2;
+        const fold=1+.068*t*Math.sin(14*a+2*t);
+        p.setXYZ(i,p.getX(i)*fold,p.getY(i)+.027*t*Math.sin(6*a),p.getZ(i)*fold);
+        uv.setXY(i,uv.getX(i)*6+.5,1-t);
+      }
+      geo.computeVertexNormals();
+    }
     this.skirts.push({
       mesh: add(this.hips, geo, this.M.robe, 0, 0.06, 0),
       base: (geo.attributes.position.array as Float32Array).slice(),
@@ -949,7 +990,7 @@ export class CharacterModel implements CharacterView {
       const p = add(
         this.hips,
         g,
-        this.M.trim,
+        this.style ? this.M.robe : this.M.trim,
         0,
         0.02,
         side * (rTop * 0.82 + 0.012),
@@ -979,25 +1020,15 @@ export class CharacterModel implements CharacterView {
       M.robe,
     );
     // Cổ áo giao lĩnh (vạt chéo) + áo trong
-    add(
-      this.chest,
-      new THREE.BoxGeometry(0.07, 0.16, 0.01),
-      M.inner,
-      0,
-      0.47,
-      0.128,
-    ).rotation.x = -0.35;
-    for (const s of [-1, 1]) {
-      const strip = add(
-        this.chest,
-        new THREE.BoxGeometry(0.038, 0.32, 0.016),
-        M.trim,
-        s * 0.045,
-        0.4,
-        0.13,
-      );
-      strip.rotation.z = s * 0.42;
-      strip.rotation.x = -0.12;
+    if (this.style) {
+      const uv=this.torso.geometry.attributes.uv;
+      for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*8,.63+.36*uv.getY(i));
+    }
+    for (const side of [-1,1]) {
+      const layer = side > 0 ? .012 : 0;
+      add(this.chest,lapel(side,.074,layer),M.trim);
+      add(this.chest,lapel(side,.059,layer+.003),M.inner);
+      add(this.chest,lapel(side,.033,layer+.006),M.robeDark);
     }
     // Đai lưng + khóa ngọc
     add(
@@ -1059,6 +1090,21 @@ export class CharacterModel implements CharacterView {
       new THREE.CylinderGeometry(0.062, 0.056, 0.28, 12).translate(0, -0.14, 0),
       M.robe,
     );
+    if (this.style) for (const part of upper.children) {
+      if (!(part instanceof THREE.Mesh)) continue;
+      const uv=part.geometry.attributes.uv;
+      for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*5,.63+.36*uv.getY(i));
+    }
+    if (this.style) {
+      // Overlapping silk shoulder flaps with a filigree edge.
+      for (const i of [0,1]) {
+        const flap = new THREE.SphereGeometry(.098-i*.006,24,12,0,Math.PI*2,0,1.75);
+        flap.scale(1.04, .85, .98);
+        const uv=flap.attributes.uv;
+        for(let k=0;k<uv.count;k++) uv.setX(k,uv.getX(k)*4);
+        add(upper,flap,i ? M.robe : M.trim,side*.013,.001+i*.012,0).rotation.z=-side*.24;
+      }
+    }
     const lower = new THREE.Group();
     lower.position.y = -0.28;
     upper.add(lower);
@@ -1083,7 +1129,12 @@ export class CharacterModel implements CharacterView {
       return g;
     };
     const slenLong = slen + (L.sleeve - 0.075) * 1.4;
-    add(lower, sleeveGeo(0.058, L.sleeve, slenLong, 20), M.robe);
+    const sleeve = sleeveGeo(.062, L.sleeve * (this.style ? 1.22 : 1), slenLong, 32);
+    if(this.style) {
+      const uv = sleeve.attributes.uv;
+      for(let i=0;i<uv.count;i++) uv.setX(i,uv.getX(i)*4);
+    }
+    add(lower, sleeve, M.robe);
     add(lower, sleeveGeo(0.05, L.sleeve * 0.9, slenLong * 0.97, 14), M.inner);
     add(
       lower,
@@ -1203,39 +1254,16 @@ export class CharacterModel implements CharacterView {
     // Đầu: nửa dưới vuốt thon về cằm theo `jaw` của khuôn mặt, má đầy hơn ở mặt trước
     const pinch = chinPinch(face.jaw);
     const skull = geo(`skull-${pinch.toFixed(3)}`, () => {
-      const g = new THREE.SphereGeometry(SKULL.r, 32, 24).scale(
-        SKULL.sx,
-        SKULL.sy,
-        SKULL.sz,
-      );
-      const SP = g.attributes.position;
-      for (let i = 0; i < SP.count; i++) {
-        const y = SP.getY(i);
-        const z = SP.getZ(i);
-        if (y < 0) {
-          const t = -y / (SKULL.r * SKULL.sy);
-          SP.setX(i, SP.getX(i) * (1 - t * t * pinch));
-          SP.setY(i, y * (1 + t * 0.12));
-          if (z > 0) SP.setZ(i, z * (1 + t * 0.08));
-        }
-      }
+      const g = new THREE.SphereGeometry(SKULL.r, 80, 64);
+      const {position, uv} = g.attributes;
+      for(let i=0;i<position.count;i++)
+        position.setXYZ(i,...skullPoint(uv.getX(i),uv.getY(i),face.jaw));
       g.computeVertexNormals();
       return g;
     });
     add(holder, skull, M.face);
     // Mũi, tai (nữ nhỏ hơn)
-    add(
-      head,
-      geo(`nose-${L.gender}`, () =>
-        new THREE.ConeGeometry(fem ? 0.013 : 0.016, fem ? 0.034 : 0.04, 8).rotateX(
-          Math.PI / 2 + 0.25,
-        ),
-      ),
-      M.skin,
-      0,
-      0.085,
-      0.142,
-    );
+
     for (const s of [-1, 1])
       add(
         head,
@@ -1279,29 +1307,20 @@ export class CharacterModel implements CharacterView {
       socket.visible = !hood;
       this.eyes.push({ side: e.side, socket, pivot, disc, mat, mx, my, cx: e.cx, cy: e.cy });
     });
-    buildHair(holder, this.hairBack, L, M, lease, this.hairMode());
+    const hair = L.hair === 'topknot' && this.sect.id === 'lang_tieu' && !this.npcStyle
+      ? (fem ? 'long' : 'ponytail') : L.hair;
+    buildHair(holder, this.hairBack, { ...L, hair }, M, lease, this.hairMode());
     // Tóc sau gáy lay theo gió và quán tính (2.11).
     if (this.hairBack.parent && this.hairBack.children.length > 0)
-      markSwing(this.hairBack, { kind: "hair", ...(HAIR_SWING[L.hair] ?? { len: 0.3, back: 0.06 }) });
+      markSwing(this.hairBack, { kind: "hair", ...(HAIR_SWING[hair] ?? { len: 0.3, back: 0.06 }) });
     if (L.extras.includes("beard")) {
-      const beard = add(
-        head,
-        new THREE.ConeGeometry(0.06, 0.26, 10).rotateX(Math.PI),
-        M.hair,
-        0,
-        -0.06,
-        0.1,
-      );
-      beard.rotation.x = -0.25;
-      for (const s of [-1, 1])
-        add(
-          head,
-          new THREE.ConeGeometry(0.012, 0.12, 6).rotateX(Math.PI),
-          M.hair,
-          s * 0.035,
-          0.0,
-          0.135,
-        ).rotation.z = s * 0.4;
+      for(let j=-4;j<=4;j++){
+        const f=j/4;
+        add(head,lockGeometry([[.059*f,.026+.024*f*f,.132-.027*f*f],
+          [.061*f,-.019,.141-.02*f*f],[.045*f,-.11,.167],[.031*f+.012,-.29+.11*f*f,.192]],.024,.82),M.hair);
+      }
+      for(const d of [-1,1]) add(head,lockGeometry([[0,.058,.153],[d*.031,.053,.149],
+        [d*.044,.022,.141],[d*.055,-.115,.17]],.011),M.hair);
     }
     if (this.maskMat) {
       const mat = this.maskMat;
@@ -1387,6 +1406,11 @@ export class CharacterModel implements CharacterView {
     const L = this.look;
     switch (L.weapon) {
       case "sword":
+        if (this.style === 'ice') {
+          w.position.set(-.46, .77, -.28);
+          w.rotation.z = 2.96;
+          break;
+        }
         w.position.set(0.12, 0.62, -0.17);
         w.rotation.set(0, 0, 2.55);
         break;
@@ -2391,14 +2415,14 @@ export class CharacterModel implements CharacterView {
     T.legRZ = 0.05;
     T.headY = Math.sin(time * 0.37) * 0.25 * (1 - run);
     T.headX = Math.sin(time * 0.53) * 0.05;
-    this.npcIdle(T, time);
+    if (this.npcStyle) this.npcIdle(T, time);
     // Tư thế chờ của phái / NPC (4.14) và fidget (4.15): chỉ áp khi đứng yên, không đang đánh / vận công,
     // tắt ở LOD 'reduced'.
     const idling = run <= 0.02 && !a.flying && !air && !a.casting && !a.combat && !a.dead && this.attackE < 0;
     if (idling && MOTION_TIERS[this.lod].basePose) {
       this.idleClock += dt;
       // Áp base của phái (nếu người chơi) hoặc của NPC.
-      const base = this.npcStyle ? NPC_IDLE[this.npcStyle](time) : SECT_IDLE[this.sect.id]?.base(time);
+      const base = this.npcStyle ? undefined : SECT_IDLE[this.sect.id]?.base(time);
       if (base) {
         for (const k of Object.keys(base) as (keyof Pose)[]) T[k] += (base[k] as number) ?? 0;
       }
@@ -2857,8 +2881,8 @@ export class CharacterModel implements CharacterView {
         T.elbR = -0.9;
         if (this.npcStyle === "elder") {
           const brush=Math.pow(Math.max(0,Math.sin(time*.73)),4);
-          T.shRX-=brush*1.25;
-          T.elbR-=brush*1.05;
+          T.shRX -= .4 + brush*.35;
+          T.elbR += .35 - brush*.3;
           T.shRZ+=brush*.23;
           T.headX+=brush*.13;
         }
@@ -2910,9 +2934,9 @@ export class CharacterModel implements CharacterView {
       case "banner":
       case "hammer":
         T.shRX = -0.2;
-        T.elbR = -1.35;
+        T.elbR = this.npcStyle === 'smith' ? -.85 : -1.35;
         T.wristR = 0;
-        T.shRZ = 0.15;
+        T.shRZ = this.npcStyle === 'smith' ? .43 : .15;
         break;
       case "fan":
         T.shRX = -0.55;
@@ -3358,6 +3382,9 @@ export class CharacterModel implements CharacterView {
   }
 
   private updateFloaters(time: number, dt: number): void {
+    this.updateStyle?.(time, this.lod === 'full', this.drawnOn);
+    if (this.style === 'ice' && this.backWeapon.parent === this.chest)
+      this.backWeapon.position.y = .77 + .035 * Math.sin(time * 1.8);
     if (this.orbs) this.orbs.rotation.y += dt * 1.6;
     for (const o of this.floaters) {
       if (o.parent === this.sword) continue;

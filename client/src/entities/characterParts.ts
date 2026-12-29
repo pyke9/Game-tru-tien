@@ -63,6 +63,22 @@ export function markSwing(o: THREE.Object3D, tag: SwingTag): void {
 }
 
 /** Lọn tóc: nón dài thon, uốn cong ra sau theo `bend`. */
+// Elliptical tapered locks that follow a curved centreline.
+export function lockGeometry(points: number[][], radius: number, depth=.55) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x,y,z])=>new THREE.Vector3(x,y,z)));
+  const g = new THREE.TubeGeometry(curve,20,1,9,false);
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const t=Math.floor(i/10)/20;
+    const center=curve.getPointAt(t);
+    const r=radius*Math.pow(1-t,.64)*(.68+.73*Math.sin(Math.PI*t));
+    p.setXYZ(i,center.x+(p.getX(i)-center.x)*r,center.y+(p.getY(i)-center.y)*r,
+      center.z+(p.getZ(i)-center.z)*r*depth);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function strand(len: number, r: number, bend: number): THREE.BufferGeometry {
   const g = new THREE.ConeGeometry(r, len, 6, 6, false).rotateX(Math.PI).translate(0, -len / 2, 0);
   const P = g.attributes.position;
@@ -149,6 +165,17 @@ export function buildHair(
   /** Hàng mái theo `FRINGES` (ngọn luôn trên FACE_RECT). */
   const shellFringe = () => {
     if (!fringeDef) return;
+    if (['ponytail','bun','long'].includes(look.hair)) {
+      for(const d of [-1,1]) for(let i=0;i<5;i++) {
+        const k=i/4;
+        const x=-.032+d*.017*k;
+        add(head,G(()=>lockGeometry([[x,.148,.048],[x+d*.046,.119+k*.015,.115-k*.023],
+          [d*(.065+.052*k),.066+.03*k,.141-.05*k],
+          [d*(.105+.031*k),.011-.025*k,.094-.04*k],
+          [d*(.087+.076*k),-.129-.085*k,.107-.04*k]],.023+.005*k)),M.hair);
+      }
+      return;
+    }
     for (let i = 0; i < fringeDef.n; i++) {
       const s = fringeStrand(fringeDef, i);
       add(head, G(() => shellStrand(s.u, fringeDef.rootV, s.tipV, s.fan, fringeDef.r)), M.hair);
@@ -176,12 +203,12 @@ export function buildHair(
     }
   };
   const backStrands = (n: number, len: number, spread: number) => {
-    back.position.set(0, 0.06, -0.08);
+    back.position.set(0, 0.052, -0.09);
     head.add(back);
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1) - 0.5;
-      const s = add(back, G(() => strand(len * (0.85 + Math.abs(Math.sin(i * 7.1)) * 0.25), 0.05, 0.08)), M.hair, t * spread, 0, -Math.abs(t) * 0.04);
-      s.rotation.z = -t * 0.25;
+      const s = add(back, G(() => strand(len * (0.85 + Math.abs(Math.sin(i * 7.1)) * 0.25), 0.05, 0.08)), M.hair, t * spread * .59, 0, -Math.abs(t) * 0.04);
+      s.rotation.z = t * 0.46;
     }
   };
   switch (look.hair) {
@@ -199,7 +226,11 @@ export function buildHair(
     case 'long':
       cap();
       shellFringe();
-      backStrands(7, 0.72, 0.26);
+      backStrands(9, 0.82, 0.31);
+      for (const side of [-1,1]) {
+        const lock = add(head, G(() => strand(.39,.023,-.094)), M.hair, side*.12,.04,.032);
+        lock.rotation.z = side*.16;
+      }
       // Búi nhỏ + trâm hoa
       add(head, G(() => new THREE.TorusGeometry(0.06, 0.022, 8, 16)), M.hair, 0, 0.13, -0.11);
       for (let i = 0; i < 5; i++) {
@@ -232,7 +263,12 @@ export function buildHair(
       cap();
       shellFringe();
       add(head, G(() => new THREE.TorusGeometry(0.038, 0.016, 6, 12).rotateX(Math.PI / 2)), M.trim, 0, 0.16, -0.07);
-      back.position.set(0, 0.17, -0.09);
+      add(head, G(() => new THREE.SphereGeometry(.047,12,10)), M.hair, 0,.168,-.086);
+      back.position.set(0, 0.19, -0.09);
+      for (const side of [-1,1]) {
+        const lock = add(back, G(() => strand(.66,.048,.21)), M.hair, side*.012,-.024,0);
+        lock.rotation.z = side*.36;
+      }
       head.add(back);
       for (let i = 0; i < 3; i++) add(back, G(() => strand(0.5, 0.045 - i * 0.008, 0.18)), M.hair, (i - 1) * 0.02, 0, -i * 0.01);
       // Dải buộc tóc bay
@@ -246,9 +282,10 @@ export function buildHair(
       break;
     case 'bun':
       cap();
-      add(head, G(() => new THREE.SphereGeometry(0.078, 12, 10)), M.hair, 0, 0.08, -0.14);
-      add(head, G(() => new THREE.CylinderGeometry(0.004, 0.004, 0.22, 4).rotateZ(Math.PI / 2 - 0.3)), M.gold, 0, 0.09, -0.14);
-      add(head, G(() => new THREE.SphereGeometry(0.016, 6, 5)), M.jade, 0.1, 0.12, -0.13);
+      shellFringe();
+      add(head, G(() => new THREE.SphereGeometry(0.078, 12, 10)), M.hair, 0, 0.165, -0.085);
+      add(head, G(() => new THREE.CylinderGeometry(0.004, 0.004, 0.22, 4).rotateZ(Math.PI / 2 - 0.3)), M.gold, 0, 0.175, -0.085);
+      add(head, G(() => new THREE.SphereGeometry(0.016, 6, 5)), M.jade, 0.1, 0.205, -0.085);
       break;
     case 'crew': {
       // Tóc ngắn cắt sát: lớp ôm sọ thấp + gai tóc ngắn trên đỉnh + tóc mai ngắn

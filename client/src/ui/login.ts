@@ -224,6 +224,7 @@ export class Lobby {
         <label class="remember"><input type="checkbox" id="auth-remember" checked /> Ghi nhớ đăng nhập trên máy này</label>
         <p class="error" id="auth-error">${esc(error)}</p>
         <button class="primary" id="auth-go">Đăng nhập</button>
+        <button type="button" id="open-art">Xem tranh nhân vật</button>
         <p class="hint">Mật khẩu được băm (scrypt) trên server; trình duyệt chỉ giữ mã phiên nếu chọn "Ghi nhớ".</p>
       </div>`;
     const $ = <T extends HTMLElement>(s: string) => this.el.querySelector<T>(s)!;
@@ -232,6 +233,33 @@ export class Lobby {
     const pass2In = $<HTMLInputElement>('#auth-pass2');
     const errEl = $('#auth-error');
     const go = $<HTMLButtonElement>('#auth-go');
+    $('#open-art').onclick = () => {
+      const art = [['ice', 'Nữ kiếm tu'], ['hero', 'Nam chính'], ['elder', 'Trưởng lão'],
+        ['alchemist', 'Luyện đan sư'], ['demon', 'Ma tu']];
+      const dialog = document.createElement('dialog');
+      dialog.className = 'character-art';
+      dialog.setAttribute('aria-label', 'Tranh nhân vật');
+      dialog.innerHTML = `<img alt=""><nav><button aria-label="Tranh trước">‹</button>
+        <span aria-live="polite"></span><button aria-label="Tranh sau">›</button>
+        <button>Đóng</button></nav>`;
+      const img = dialog.querySelector('img')!;
+      const [prev, next, close] = dialog.querySelectorAll('button');
+      let index = 0;
+      const show = (delta: number) => {
+        index = (index + delta + art.length) % art.length;
+        const [file, label] = art[index];
+        img.src = `/portraits/${file}.png`;
+        img.alt = label;
+        dialog.querySelector('span')!.textContent = label;
+      };
+      prev.onclick = () => show(-1);
+      next.onclick = () => show(1);
+      close.onclick = () => dialog.close();
+      dialog.onclose = () => dialog.remove();
+      this.el.append(dialog);
+      show(0);
+      dialog.showModal();
+    };
     userIn.value = localStorage.getItem(USER_KEY) ?? '';
     (userIn.value ? passIn : userIn).focus();
 

@@ -78,7 +78,7 @@ export const SECT_LOOKS: Record<string, BaseLook> = {
     hairColor: 0x0f0f12, skin: 0xcdb8a6, eye: 0x9be36a, soft: false, motif: 'vine',
   },
   huyet_anh: {
-    hair: 'ponytail', weapon: 'daggers', extras: ['scarf', 'mask', 'shoulderPads'], sleeve: 0.079, skirt: 0.62, build: 0.95,
+    hair: 'ponytail', weapon: 'daggers', extras: ['scarf', 'sash', 'shoulderPads'], sleeve: 0.112, skirt: 0.94, build: 0.95,
     hairColor: 0x120c0c, skin: 0xeccaa8, eye: 0x6a1a1a, soft: false, motif: 'flame',
   },
 };
@@ -101,7 +101,7 @@ export const NPC_LOOKS: Record<NpcStyle, BaseLook> = {
     hairColor: 0x15110f, skin: 0xe2b48a, eye: 0x2a1a10, soft: false, motif: 'lattice',
   },
   healer: {
-    hair: 'long', weapon: 'none', extras: ['sash', 'gourd'], sleeve: 0.128, skirt: 1, build: 0.88,
+    hair: 'bun', weapon: 'none', extras: ['sash', 'gourd'], sleeve: 0.128, skirt: 1, build: 0.88,
     hairColor: 0x1b1210, skin: 0xf6dac0, eye: 0x2a5a3a, soft: true, motif: 'vine', lips: 0xc8706a,
   },
 };
