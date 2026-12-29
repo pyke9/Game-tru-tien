@@ -109,7 +109,7 @@ dummy.position.set(0, 0, 6);
 dummy.castShadow = true;
 scene.add(dummy);
 
-type Mode = 'idle' | 'run' | 'jump' | 'fall' | 'fly' | 'cast' | 'dead';
+type Mode = 'walk' | 'talk' | 'idle' | 'run' | 'jump' | 'fall' | 'fly' | 'cast' | 'dead';
 let mode: Mode = 'idle';
 let playback = 1;
 let windStrength = 0.16;
@@ -276,16 +276,40 @@ function applySlotGear(): void {
 }
 function syncSlotGear(): void {
   const tier = (id: string | null, named: string): string => !id ? '' : id === named ? 'named' : /_t([123])$/.exec(id)?.[1] ?? '';
-  weaponSlot.value = tier(slotGear.w, `w_${focusPlayer.sectId}_t3`);
+  weaponSlot.value = tier(slotGear.w, '');
   headSlot.value = tier(slotGear.h, 'h_moc_linh'); bodySlot.value = tier(slotGear.b, 'b_thach_tam'); feetSlot.value = tier(slotGear.f, 'f_phong_lang'); ringSlot.value = String(slotGear.ring);
 }
 
 const motionPanel = addPanel('motion', 'Motion');
 const motionGroup = group(motionPanel, 'Animation & Feedback');
-const ALL_ANIM_STATES: readonly AnimState[] = ['idle', 'run', 'jump', 'fall', 'fly', 'ride', 'cast', 'attack', 'hit', 'dead', 'npcWork', 'npcSit', 'npcSleep'];
+const wolfIndex = MONSTERS.findIndex(m => m.id === 'tich_lang');
+const focusActions = el('div','actions');
+function frameActor(actor: CharacterView | MonsterView, wolf=false) {
+  const p=actor.root.position;
+  controls.target.set(p.x,wolf ? .78 : 1.05,p.z);
+  camera.position.copy(controls.target).add(wolf ? new THREE.Vector3(3.6,.55,.24) : new THREE.Vector3(.8,.3,3.7));
+  controls.update();
+}
+focusActions.append(button('Nh?n v?t',()=>frameActor(focusPlayer.m)),
+  button('NPC',()=>frameActor(chars[SECTS.length])),
+  button('T?ch Lang',()=>frameActor(monsters[wolfIndex],true)));
+motionGroup.append(focusActions);
+const ALL_ANIM_STATES: readonly (AnimState | 'walk' | 'talk' | 'attack_1' | 'attack_2' | 'bite' | 'death')[] = ['idle','walk','talk','attack_1','attack_2','bite','death', 'run', 'jump', 'fall', 'fly', 'ride', 'cast', 'attack', 'hit', 'dead', 'npcWork', 'npcSit', 'npcSleep'];
 let visualLevel=1;
 field(motionGroup, 'Cảnh giới', select([['1','Luyện Khí'],['16','Trúc Cơ'],['31','Kim Đan'],['46','Nguyên Anh']] as const,'1',v=>{visualLevel=Number(v);}));
 field(motionGroup, 'AnimState', select(options(ALL_ANIM_STATES), 'idle', (state) => {
+  if (state === 'death') { mode = 'dead'; return; }
+  if (state === 'attack_1' || state === 'attack_2') {
+    mode='idle';
+    players.forEach(p=>p.m.playAttack(state === 'attack_1' ? 1 : 2));
+    return;
+  }
+  if (state === 'bite') {
+    mode='idle';
+    monsters.forEach((m,i)=>{if(MONSTERS[i].shape==='wolf') m.playAttack()});
+    return;
+  }
+  if (state === 'attack' || state === 'hit') mode='idle';
   if (state === 'attack') { chars.forEach((c) => c.playAttack()); monsters.forEach((m) => m.playAttack()); return; }
   if (state === 'hit') { chars.forEach((c) => c.flashHit()); monsters.forEach((m) => m.flashHit()); return; }
   // Các state NPC/ride dùng tư thế idle/fly gần nhất mà model runtime hiện hỗ trợ.
@@ -536,7 +560,7 @@ if (focus !== null && chars[Number(focus)]) {
 const clock = new THREE.Clock();
 let time = 0;
 function animInput(): AnimInput {
-  return { level:visualLevel, speed: mode === 'run' ? 6 : mode === 'fly' ? 14 : 0, flying: mode === 'fly', grounded: mode !== 'jump' && mode !== 'fall' && mode !== 'fly', vy: mode === 'jump' ? 6 : mode === 'fall' ? -6 : 0, casting: mode === 'cast', combat: combatStance, dead: mode === 'dead' };
+  return { level:visualLevel, talking: mode === 'talk', speed: mode === 'walk' ? 1.8 : mode === 'run' ? 6 : mode === 'fly' ? 14 : 0, flying: mode === 'fly', grounded: mode !== 'jump' && mode !== 'fall' && mode !== 'fly', vy: mode === 'jump' ? 6 : mode === 'fall' ? -6 : 0, casting: mode === 'cast', combat: combatStance, dead: mode === 'dead' };
 }
 function loop(): void {
   const rawDt = clock.getDelta();
@@ -548,7 +572,7 @@ function loop(): void {
     c.update(dt, a, time);
   }
   for (const c of benchmarkModels) c.update(dt, a, time);
-  for (const m of monsters) m.update(dt, mode === 'run' ? 5 : 0, mode === 'dead', time);
+  for (const m of monsters) m.update(dt, mode === 'walk' ? 1.6 : mode === 'run' ? 5 : 0, mode === 'dead', time);
   previewDecal?.update(performance.now());
   fx.update(dt); buildQueue.run(); controls.update(); renderer.info.reset(); renderer.render(scene, camera);
   particleStatus.textContent = `fx.particles: ${fx.particles}`;

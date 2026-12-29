@@ -55,7 +55,7 @@ import { Avatar, MonsterView, type UnitView } from './entities/avatar';
 import type { GearVis } from './entities/modelApi';
 import { gearFallbackItems } from './entities/gear';
 import { NpcView } from './entities/npcView';
-import { LOD_INTERVAL, assignLod } from './entities/lod';
+import { LOD_INTERVAL, assignLod, assignMonsterLod } from './entities/lod';
 import type { Lod } from './entities/lod';
 import { buildQueue } from './entities/buildQueue';
 import { updateSceneWind } from './entities/windState';
@@ -1673,6 +1673,15 @@ export class Game {
     for (const lod of lv) this.lodCounts[lod]++;
     for (let i = 0; i < avatars.length; i++) avatars[i].setLod(lv[i]);
     this.selfAvatar.setLod('full');
+    const beasts: MonsterView[] = [];
+    for (const e of this.entities.values()) if (e.view instanceof MonsterView && e.view.root.visible) beasts.push(e.view);
+    const full = assignMonsterLod(
+      beasts.map((b) => b.root.position.distanceTo(this.camera.position)),
+      beasts.map((b) => b.fullDetail),
+      beasts.map((b) => !!b.def.boss || b.id === this.targetId),
+      this.quality,
+    );
+    beasts.forEach((b, i) => b.setFullDetail(full[i]));
   }
 
   private updateNearShadows(): void {

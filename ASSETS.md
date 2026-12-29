@@ -55,52 +55,207 @@ Năm file này nặng khoảng 2 MB mỗi file. Khi có dịp nên xuất lại 
 
 Thay file thì giữ nguyên số dải và thứ tự. Mỗi dải là vải trải phẳng, chiếu sáng đều, hoa văn dồn về gấu áo ở phía dưới.
 
-## 3. Model quái (GLB)
+## 3. Model sinh vật (GLB): bảng kiểm kê
 
-Game đọc được ngay khi khai báo. Yêu cầu chung:
+Trạng thái: bảng kiểm kê và ba mẫu đã duyệt. **Đã chạy trong game**: nam Lăng Tiêu (`nam_lang_tieu.glb`, kèm `kiem.glb`), Vân Hạc (`van_hac.glb`), Tịch Lang (`tich_lang.glb`); động tác người dùng chung `dong_tac_nguoi.glb`. Ảnh chụp trong game: `docs/mau-*.png`. Các mục còn lại vẫn là hình dựng bằng code. Mọi model lấy từ nguồn miễn phí có giấy phép cho dùng trong game, chi phí 0 đồng. Mỗi file khi đưa vào game phải có một dòng trong `CREDITS.md` (tên, tác giả, link, giấy phép, ngày tải, đã sửa gì).
 
-- GLB 2.0, mọi texture đóng gói bên trong. Nén Meshopt được, không dùng Draco hoặc KTX2.
-- Đơn vị mét, trục Y hướng lên, nhìn về +Z. File nhìn hướng khác thì khai báo thêm `yaw`.
-- Game tự co về `height` và đặt chân chạm đất. Boss dùng chung cách khai báo, game nhân thêm hệ số cỡ của boss.
-- Tối đa khoảng 8.000 tam giác cho quái thường, 25.000 cho boss. Một đến hai vật liệu, texture 1024 (boss 2048). Có tối đa vài chục con cùng lúc trên màn hình.
-- Vật liệu PBR chuẩn. Mép lông, lá dùng alpha cắt (mask), không dùng trong suốt pha trộn.
+### Nguồn và quy tắc giấy phép
 
-Tên clip (đúng chữ hoa, chữ thường), clip chạy tại chỗ:
-
-| Clip | Bắt buộc | Ghi chú |
-|---|---|---|
-| `Idle` | Có | Lặp, thở nhẹ |
-| `Attack` | Có | Không lặp. Khoảnh khắc chạm đòn phải nằm đúng giữa clip (50%) |
-| `Walk`, `Run` | Không | Lặp. Thiếu thì dùng clip gần nhất |
-| `Charge` | Không | Tụ lực trước đại chiêu, game kéo dãn theo thời gian cảnh báo. Boss nên có |
-| `Death` | Không | Gục xuống và giữ tư thế cuối. Thiếu thì game ngả cả thân |
-
-### Bốn loài gốc, nên làm trước
-
-| File | Id | `height` | Mô tả |
+| Mã | Nguồn | Giấy phép | Ghi chú |
 |---|---|---|---|
-| `models/da_tru.glb` | `da_tru` | 1.44 | Dã Trư: lợn rừng vai u, lông nâu `#6b4a32` dựng dọc sống lưng, nanh cong ngà vàng |
-| `models/thanh_lang.glb` | `thanh_lang` | 1.42 | Thanh Lang: sói xám xanh `#5d7f8a`, thân gọn, đuôi xù, mắt sáng nhạt |
-| `models/moc_linh.glb` | `moc_linh` | 2.35 | Mộc Linh: tinh linh thân gỗ lơ lửng, tán lá xanh `#7ed36b`, rễ buông thay chân, lõi sáng giữa ngực |
-| `models/thach_khoi.glb` | `thach_khoi` | 2.55 | Thạch Khôi: người đá ghép từ tảng xám `#8b8a84`, tay to chạm gối, khe nứt phát sáng |
+| V | [vinish.dev/free-3d-models](https://vinish.dev/free-3d-models) | CC BY 4.0 (theo trang nguồn) | Tải không cần tài khoản. Dùng thương mại và sửa được, bắt buộc ghi nguồn |
+| S | [sketchfab.com](https://sketchfab.com) | Xem từng model, chỉ nhận CC0 và CC BY | Cần tài khoản để tải |
 
-### Biến thể và boss
+- Không nhận NC (cấm thương mại), ND (cấm sửa), "Free Standard" chưa rõ quyền phát file qua web, và Mixamo (điều khoản không cho phát file rời, game web thì ai cũng tải được file).
+- Không nhận model trích từ game khác dù người đăng gắn nhãn CC. Đã loại: Black Myth Wukong, The Elder Scrolls Blades, Dark and Light, Warcraft, Skyrim.
 
-Làm bằng cách đổi màu, đổi texture hoặc thêm chi tiết trên bốn loài gốc. `height` giữ như loài gốc.
+### Quy cách đưa vào game
 
-| Loài | Quái thường (id) | Boss (id) |
+- GLB 2.0, texture nằm trong file, mét, trục Y hướng lên, nhìn về +Z. File gốc 40.000 đến 125.000 tam giác nên phải giảm lưới.
+- Mục tiêu sau khi giảm: quái thường 8.000 đến 15.000 tam giác, boss 25.000, người 20.000. Texture 1024, boss và người chơi 2048. Mỗi con thêm một bản nhẹ cho lúc ở xa.
+- Quái cần các clip `Idle`, `Walk`, `Run`, `Attack` (chạm đòn ở giữa clip), `Death`; boss thêm `Charge`. Tên clip gốc khác thì đổi khi xử lý.
+- Hai chân (H2) và bốn chân (H4) dùng xương. Loài khác ghi riêng ở cột Xương.
+
+### 3.1 Người chơi (12 mục: 6 phái × nam, nữ)
+
+Clip: đứng, đi, chạy, thế thủ, hai đòn đánh, thi triển, thiền, bay, nhảy, trúng đòn, gục. Thư viện động tác của V có 143 clip chung một bộ xương 65 khớp. Bay và thiền phải chỉnh thêm từ tư thế có sẵn.
+
+| Phái | Hệ màu | Ngoại hình | Vũ khí riêng |
+|---|---|---|---|
+| Lăng Tiêu Kiếm Tông | Xanh `#4f7fd6`, trắng bạc | Kiếm tu, tóc búi đuôi dài, áo giao lĩnh thêu mây | Kiếm |
+| Huyền Nham Tự | Vàng đất `#c98f2f`, nâu đỏ | Võ tăng vai rộng, đầu cạo, cà sa, tràng hạt | Trượng |
+| Thiên Cơ Các | Tím `#7d5bd0`, vàng nhạt | Trận sư, mũ học sĩ, tay áo rất rộng, dải phù | La bàn, phù |
+| Bích Thủy Cung | Ngọc `#35b3a8`, trắng | Nhạc tu, tóc dài, áo lụa nhiều lớp thêu sóng | Quạt |
+| U Minh Điện | Lục sẫm `#3f5a3a`, lục sáng | Quỷ tu trùm mũ, áo choàng rách gấu | Phiên |
+| Huyết Ảnh Môn | Đỏ `#9e1f33`, đen | Thích khách, khăn che cổ, áo gọn, giáp vai | Song nhận |
+
+**Nguồn: chưa tìm được model miễn phí đạt chuẩn.** Không có người tiên hiệp nào vừa đẹp, vừa có xương, vừa rõ giấy phép. Cách đề xuất: ghép từ các model người của V dùng chung xương 65 khớp, gồm thân áo dài của Old Wizard, đầu trẻ, tóc dài, rồi vẽ lại màu và hoa văn thêu theo phái. Phải mở file ra mới biết có tách được từng phần hay không, nên làm ở bước mẫu.
+
+Tùy chọn ngoại hình trong save giữ nguyên dữ liệu. Màu da, tóc, mắt, chiều cao, vóc dáng áp được lên model mới. Kiểu mặt và kiểu tóc sẽ ít lựa chọn hơn, vài số cũ trỏ chung một kiểu.
+
+### 3.2 NPC (5 mục)
+
+Clip: đứng, chào, nói chuyện, cử chỉ theo nghề. Xương H2.
+
+| Tên | Vai trò | Ngoại hình | Model gốc dự kiến | Độ hợp |
+|---|---|---|---|---|
+| Vân Hạc | Trưởng lão tiếp dẫn | Lão ông tóc râu trắng, áo dài thêu gấm | V: Old Wizard | Tốt |
+| Lý Tuần Sơn | Đội trưởng tuần sơn | Khoảng 30 tuổi, giáp vai da, áo rêu | V: Forest Ranger. Dự phòng S: Ancient Chinese generals | Khá |
+| Hàn Thiết | Thợ rèn | Trung niên vai rộng, đầu cạo, tạp dề da | V: thân Heavy Man, ghép tạp dề. Dự phòng S: BlackSmith Free | Trung bình |
+| Bà Tô | Chủ dược điếm | Bà lão búi tóc bạc, áo tím trầm | V: thân nữ và áo dài, đổi tóc, thêm nếp nhăn | Yếu |
+| Thanh Y | Thảo dược sư | Nữ trẻ, áo lụa hồng nhạt viền vàng | Dùng chung cách ghép với nữ Bích Thủy | Yếu |
+
+Nhân vật trong kỳ ngộ và nhiệm vụ mượn 5 NPC này và người chơi, không cần model riêng.
+
+### 3.3 Quái (31 mục)
+
+Cột "Cách làm": **gốc** là dùng thẳng, **biến thể** là chung lưới với con gốc nhưng khác texture và chi tiết. Mọi boss có lưới riêng.
+
+| Tên (`id`) | Hệ | Vai trò | Xương | Model gốc | Cách làm và nét riêng |
+|---|---|---|---|---|---|
+| Thanh Lang (`thanh_lang`) | Mộc | Thường | H4 | V: Gray Wolf | Gốc, lông xám xanh |
+| Hắc Lang (`hac_lang`) | Thủy | Thường | H4 | V: Black Wolf | Gốc, đen ánh lam |
+| Sương Lang (`suong_lang`) | Thủy | Thường | H4 | V: Arctic Wolf | Gốc, trắng phớt lam |
+| Viêm Lang (`viem_lang`) | Hỏa | Thường | H4 | V: Maned Wolf | Gốc, chân cao, bờm đen, lông đỏ cam |
+| Nguyệt Lang (`nguyet_lang`) | Thủy | Thường | H4 | V: Arctic Wolf | Biến thể, tím bạc, vệt trăng trên lưng |
+| Vân Lang (`van_lang`) | Mộc | Thường | H4 | V: Gray Wolf | Biến thể, lông sáng, bờm dày |
+| Tịch Lang (`tich_lang`) | Kim | Thường | H4 | V: Black Wolf | Biến thể, xanh đen, bụng bạc, mắt hổ phách, sẹo, giáp bạc ở trán, vai, hông |
+| Hắc Phong Lang Vương (`hac_phong_vuong`) | Thủy | Boss | H4 | V: Three-Headed Hound | Lưới riêng, ba đầu, đen |
+| Huyết Lang Vương (`huyet_vuong`) | Hỏa | Boss | H2 | V: Werewolf (Game Enemies) | Lưới riêng, lang nhân đỏ máu |
+| Bạch Nha Lang Hoàng (`bach_nha`) | Kim | Boss thế giới | H2 | V: Werewolf (Monsters) | Lưới riêng, lang nhân bờm trắng bạc |
+| Dã Trư (`da_tru`) | Thổ | Thường | H4 | V: Wild Boar | Gốc |
+| Hồng Sa Trư (`hong_tru`) | Hỏa | Thường | H4 | V: Wild Boar | Biến thể, lông đỏ cát |
+| Kim Mao Trư (`kim_tru`) | Kim | Thường | H4 | V: Wild Boar | Biến thể, bờm vàng |
+| Cổ Mộc Trư (`co_tru`) | Mộc | Thường | H4 | V: Wild Boar | Biến thể, rêu và vỏ cây trên lưng |
+| Xích Giáp Vương (`xich_vuong`) | Hỏa | Boss | H4 | V: White Rhino | Lưới riêng, da giáp đỏ, hai sừng |
+| Liệt Diệm Thú (`liet_diem`) | Hỏa | Boss thế giới | H2 | V: Minotaur | Lưới riêng, đầu thú có sừng, thân nung đỏ |
+| Mộc Linh (`moc_linh`) | Mộc | Thường | H2 | V: Treant | Gốc |
+| Điệp Linh (`diep_linh`) | Mộc | Thường | H2 | V: Mushroom King | Gốc, thu nhỏ, sắc hồng |
+| Âm Linh (`am_linh`) | Thủy | Thường | H2 | V: Antler Wraith | Gốc, tím tro |
+| Tàn Tinh Linh (`tan_linh`) | Thủy | Thường | H2 | V: Deep Lurker | Gốc, xanh lam |
+| Ngân Linh (`ngan_linh`) | Kim | Thường | Lơ lửng | V: Ghost Knight (Game Enemies) | Gốc, giáp rỗng ánh bạc |
+| Thiên Tinh Quân (`tinh_quan`) | Kim | Boss | H2 + cánh | V: Gargoyle | Lưới riêng, có cánh, đá xanh sao |
+| Quy Khư Chủ (`quy_khu_chu`) | Thủy | Boss | Xúc tu | V: Kraken | Lưới riêng, thủy quái mười tay |
+| Ngân Hà Tinh Chủ (`ngan_ha`) | Thủy | Boss thế giới | Rồng dài | V: Eastern Dragon | Lưới riêng, rồng phương Đông xanh tím |
+| Thạch Khôi (`thach_khoi`) | Thổ | Thường | H2 | V: Stone Golem (Monsters) | Gốc |
+| Lôi Khôi (`loi_khoi`) | Mộc | Thường | H2 | V: Stone Golem (Monsters) | Biến thể, đá tím, vân sét |
+| Ngọc Khôi (`ngoc_khoi`) | Thổ | Thường | H2 | V: Stone Golem (Monsters) | Biến thể, ngọc lục |
+| Băng Khôi (`bang_khoi`) | Thủy | Thường | H2 | V: Frost Troll | Gốc, gai băng trên lưng |
+| Thực Nhật Khôi (`thuc_khoi`) | Hỏa | Thường | H2 | V: Lava Brute | Gốc |
+| Vô Cực Thạch Vương (`vo_cuc_vuong`) | Thổ | Boss | H2 | V: Stone Golem (Boss Monsters) | Lưới riêng, cự nhân phủ rêu |
+| Trấn Thiên Cự Linh (`tran_thien`) | Thổ | Boss thế giới | H2 | V: Lava Giant | Lưới riêng, đá nâu, vân vàng |
+
+Sói của V chỉ có Idle, Walk, Trot, Run, Sit, Bark: phải làm thêm `Attack` và `Death` trên xương có sẵn. Game vẫn giữ nguyên cỡ, tầm đánh và chỉ số của từng con.
+
+### 3.4 Triệu hồi và hình bóng (4 mục, không cần model mới)
+
+| Tên | Cách làm |
+|---|---|
+| Hồn Ma | Model Ngân Linh, chất liệu xanh ngọc trong suốt |
+| Phân Thân | Model của chính người chơi, phủ đỏ |
+| Tâm ma khi độ kiếp | Model người chơi, chất liệu bóng tối |
+| Pháp tướng | Model người chơi phóng lớn, chất liệu phát sáng mờ |
+
+### 3.5 Thú cưỡi và linh thú (6 mục)
+
+| Tên | Xương | Model gốc | Độ hợp |
+|---|---|---|---|
+| Vân Mã | H4 | V: Arabian Horse | Tốt |
+| Ngọc Lộc | H4 | V: Red Deer Stag, khoảng 11.000 tam giác | Trung bình: chân xoay theo khối, không có da co giãn |
+| Tử Lân | H4 | **Chưa có kỳ lân nào hợp.** Tạm đề xuất ngựa Friesian của V, thêm sừng và vảy | Yếu |
+| Tuyết Thố | H4 | V: Wild Rabbit, lông trắng | Tốt |
+| Linh Hồ | H4 | V: Red Fox | Tốt |
+| Thanh Điểu | Chim: thân, hai cánh, đuôi | V: Macaw, đổi lông xanh ngọc. Bay dùng clip riêng của chim | Khá |
+
+### 3.6 Vũ khí (7 mục, gắn vào xương bàn tay)
+
+| Vũ khí | Model gốc dự kiến |
+|---|---|
+| Kiếm | S: Chinese Sword - Han Jian, khoảng 1.000 tam giác. Dự phòng V: Knight Longsword |
+| Song nhận | V: Gladius rút ngắn, dùng hai cây |
+| Quạt | S: Chinese Hand Fan |
+| Trượng | S: khakkhara |
+| La bàn và phù, phiên, búa rèn | Chưa tìm |
+
+### Đợt 1 của Bước 3 (đã chạy trong game: `docs/dot-1-*.png`)
+
+| Tên | File gốc, dung lượng | Thiết kế |
 |---|---|---|
-| Sói | Hắc Lang (`hac_lang`), Sương Lang (`suong_lang`), Viêm Lang (`viem_lang`), Nguyệt Lang (`nguyet_lang`), Vân Lang (`van_lang`) | Hắc Phong Lang Vương (`hac_phong_vuong`): sừng, gai lưng, mắt đỏ. Huyết Lang Vương (`huyet_vuong`). Bạch Nha Lang Hoàng (`bach_nha`) |
-| Lợn rừng | Hồng Sa Trư (`hong_tru`), Kim Mao Trư (`kim_tru`) | Xích Giáp Vương (`xich_vuong`): giáp vảy đỏ. Liệt Diệm Thú (`liet_diem`): bờm lửa |
-| Tinh linh | Ngân Linh (`ngan_linh`), Điệp Linh (`diep_linh`), Âm Linh (`am_linh`) | Thiên Tinh Quân (`tinh_quan`): vòng sao quanh thân. Ngân Hà Tinh Chủ (`ngan_ha`) |
-| Người đá | Lôi Khôi (`loi_khoi`), Ngọc Khôi (`ngoc_khoi`), Băng Khôi (`bang_khoi`) | Vô Cực Thạch Vương (`vo_cuc_vuong`). Trấn Thiên Cự Linh (`tran_thien`) |
+| Thanh Lang | Gray Wolf, 4,2 MB | Sói rừng gầy, lông xám xanh pha rêu, bờm rối dính lá, mắt lục nhạt |
+| Hắc Lang | Black Wolf, đã có | Vai dày, lông đen ánh lam, bờm dựng, tai rách, mắt lam lạnh. Không giáp, không sẹo đỏ để khác Tịch Lang |
+| Sương Lang | Arctic Wolf, 4,2 MB | Lông trắng phớt lam, bờm dài, sương đóng ở chân và chóp đuôi, mắt xanh băng |
+| Viêm Lang | Maned Wolf, 4,2 MB | Chân cao, thân đỏ cam, bờm và chân đen than, vân than hồng sáng dọc lưng |
+| Hắc Phong Lang Vương (boss) | Three-Headed Hound, 9,0 MB | Ba đầu, tím đen, thêm bờm lông gió quanh ba cổ, vòng gai thành vòng ấn cổ, mắt tím sáng |
 
-Màu chủ đạo từng con: trường `color` trong `shared/data/monsters.ts`.
+### Đợt 2 của Bước 3 (đã chạy trong game: `docs/dot-2-*.png`)
 
-## 4. Model nhân vật và NPC (GLB)
+| Tên | File gốc, dung lượng | Thiết kế |
+|---|---|---|
+| Nguyệt Lang | Arctic Wolf, đã có | Thân thon, tím bạc, bờm mượt rủ một bên, vệt trăng khuyết sáng trên lưng, mắt tím nhạt |
+| Vân Lang | Gray Wolf, đã có | Lông trắng ngà ánh ngọc, bờm và đuôi xù như mây, chân ngắn lông dày, mắt ngọc |
+| Huyết Lang Vương (boss) | Werewolf (Game Enemies), 8,9 MB | Lang nhân đứng hai chân, lưng gù, lông đỏ máu, vuốt dài, vết sẹo sáng ở ngực |
+| Bạch Nha Lang Hoàng (boss thế giới) | Werewolf (Monsters), 6,3 MB | Lang nhân cao lớn, bờm trắng bạc phủ vai, nanh dài, vòng ấn vàng ở cổ và tay |
+| Dã Trư | Wild Boar, 4,1 MB | Lợn rừng nâu đất, gù vai, bờm cứng dọc lưng, nanh cong, bùn khô ở chân |
 
-Chưa nạp được vào game. Nhân vật cần thay trang phục, vũ khí, khuôn mặt và phối chuyển động nên phải có một mẫu đạt chuẩn trước rồi mới viết phần ghép vào. Quy cách bàn giao và cách duyệt mẫu: [docs/realistic-hero.md](docs/realistic-hero.md). Mở `/hero.html` để xem thử file.
+### Đợt 3 của Bước 3 (đã chạy trong game: `docs/dot-3-*.png`)
 
-## 5. Không cần file
+| Tên | File gốc | Thiết kế |
+|---|---|---|
+| Hồng Sa Trư | Wild Boar, đã có | Lông đỏ cát ngắn, thân thấp dài, sống lưng đóng mảng cát kết, nanh ngắn cong ngược, mắt cam |
+| Kim Mao Trư | Wild Boar, đã có | Bờm vàng dài phủ hai vai, thân nâu sẫm, nanh ánh kim, ấn vàng trên trán |
+| Cổ Mộc Trư | Wild Boar, đã có | Lớp vỏ cây nứt trên lưng, rêu phủ vai, bờm lẫn lá, nanh như gỗ già, mắt lục |
+| Xích Giáp Vương (boss) | White Rhino | Tê giác giáp đỏ, da xếp phiến như giáp trận, hai sừng cháy than, vân nung ở khe giáp |
+| Liệt Diệm Thú (boss thế giới) | Minotaur | Thân người đầu thú, sừng rộng, da đen nứt vân lửa, bờm lửa sau gáy, rìu đôi nung đỏ |
+
+### Đợt 4 của Bước 3 (đã chạy trong game: `docs/dot-4-*.png`)
+
+| Tên | File gốc, dung lượng | Thiết kế |
+|---|---|---|
+| Mộc Linh | Treant, 3,8 MB | Cây cổ thụ biết đi, vỏ nứt lộ nhựa ngọc sáng, tán lá xanh pha vàng, râu rêu |
+| Điệp Linh | Mushroom King, 6,0 MB | Nấm tinh thấp nhỏ, mũ hồng cánh bướm, đốm phấn sáng, thân trắng ngà |
+| Âm Linh | Antler Wraith, 3,9 MB | Hồn ma gầy, sọ hươu sừng cao, áo rách tím tro, hốc mắt lửa lam |
+| Tàn Tinh Linh | Deep Lurker, 2,6 MB | Thủy quái vảy lam sẫm, đốm sao dọc thân, đèn mồi như mảnh sao vỡ |
+| Ngân Linh | Ghost Knight (Game Enemies), 7,5 MB | Bộ giáp bạc rỗng lơ lửng, vân mây khắc trên giáp, ruột là khói sáng trắng |
+
+### Đợt 5 của Bước 3 (đã chạy trong game: `docs/dot-5-*.png`)
+
+| Tên | File gốc, dung lượng | Thiết kế |
+|---|---|---|
+| Thạch Khôi | Stone Golem (Monsters), 3,5 MB | Đá xám xếp tảng, rêu ở khe, ấn cổ màu hổ phách trên ngực |
+| Lôi Khôi | Stone Golem (Monsters), dùng chung | Đá tím sẫm, vai và lưng mọc tinh thể nhọn, vân sét sáng, dáng gầy |
+| Ngọc Khôi | Stone Golem (Monsters), dùng chung | Ngọc lục bóng, phiến ngọc nhẵn viền vàng, dáng đậm |
+| Băng Khôi | Frost Troll, 9,4 MB | Thân lam nhạt, gai băng trên lưng, râu băng, tay lớn |
+| Thực Nhật Khôi | Lava Brute, 2,7 MB | Đá đen, vân dung nham, vành nhật thực sáng quanh ngực |
+
+### Đợt 6 của Bước 3 (đã chạy trong game: `docs/dot-6-*.png`)
+
+| Tên | File gốc, dung lượng | Thiết kế |
+|---|---|---|
+| Thiên Tinh Quân | Gargoyle, 2,9 MB | Tượng đá xanh đen có cánh, chòm sao vàng trên thân, viền cánh sáng bạc |
+| Quy Khư Chủ | Kraken, 9,5 MB | Thủy quái nhiều xúc tu, da xanh vực sâu, giác hút phát sáng, mắt xoáy nước |
+| Ngân Hà Tinh Chủ | Eastern Dragon, 4,5 MB | Rồng dài phương Đông, vảy lam tím, dải ngân hà chạy dọc lưng, sừng và râu bạc |
+| Vô Cực Thạch Vương | Stone Golem (Boss Monsters), 9,2 MB | Cự nhân phủ rêu, vai mang trụ đá cổ, lõi vô cực sáng ở ngực |
+| Trấn Thiên Cự Linh | Lava Giant, 10,7 MB | Đá nâu nguyên khối, vân vàng, giáp vai như mái điện, ấn trấn thiên trên trán |
+
+### Đợt 7 của Bước 3 (năm thú cưỡi và linh thú, chờ duyệt thiết kế)
+
+| Tên | File gốc, dung lượng | Thiết kế |
+|---|---|---|
+| Vân Mã | Arabian Horse, 4,6 MB | Ngựa trắng ngà, bờm và đuôi dài như mây, yên gấm xanh viền bạc, móng ánh mây |
+| Ngọc Lộc | Red Deer Stag, 0,6 MB | Hươu xanh ngọc, sừng ngọc trong nhiều nhánh, đốm sáng dọc lưng, vòng cổ bạc |
+| Tuyết Thố | Wild Rabbit, 1,6 MB | Thỏ trắng hồng, tai dài, lông cổ xù, mắt hồng ngọc, trăng khuyết trên trán |
+| Linh Hồ | Red Fox, 4,4 MB | Cáo cam vàng ba đuôi, đầu đuôi và chân như lửa, ấn đỏ trên trán |
+| Thanh Điểu | Macaw, 9,6 MB | Chim xanh ngọc, mào và đuôi dài nhiều lông, viền cánh vàng |
+
+Tử Lân để đợt sau vì chưa có model kỳ lân hợp, cần ghép.
+
+### 3.7 Tổng kết
+
+- 58 mục sinh vật: 12 người chơi, 5 NPC, 31 quái, 4 hình bóng, 6 thú. Thêm 7 vũ khí.
+- Quái dùng 23 model gốc, trong đó 10 boss mỗi con một model.
+- Chi phí 0 credit. Dung lượng tải về ước khoảng 200 MB, sau khi giảm lưới và nén mục tiêu dưới 40 MB cho cả game.
+- Thiếu nguồn: người chơi, Bà Tô, Thanh Y, Tử Lân, ba vũ khí.
+
+## 4. Không cần file
 
 Biểu tượng kỹ năng, vật phẩm, nút menu là hình SVG vẽ trong `client/src/ui/icons.ts`. Âm thanh tổng hợp trực tiếp trong trình duyệt. Cảnh vật, cây, công trình dựng bằng code.

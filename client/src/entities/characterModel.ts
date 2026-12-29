@@ -11,13 +11,13 @@ import { buildQueue } from "./buildQueue";
 import {
   add,
   buildHair, lockGeometry,
-  buildWeapon,
   geometryCache,
   markSwing,
   type HairMode,
   type Mats,
   type SwingTag,
 } from "./characterParts";
+import { buildWeapon } from "./weaponModel";
 import type { HairShape } from "../../../shared/data/appearance";
 import { SHELTER_WIND, type Wind } from "../../../shared/wind";
 import {
@@ -1377,6 +1377,8 @@ export class CharacterModel implements CharacterView {
     const grip = (limb: Limb, w: THREE.Group) => {
       w.rotation.x = Math.PI / 2;
       w.position.set(0, -0.07, 0.015);
+      limb.end.name = limb === this.armR ? 'hand.R' : 'hand.L';
+      w.name = 'weapon';
       limb.end.add(w);
       w.visible = false;
       this.handWeapons.push(w);
@@ -1793,11 +1795,11 @@ export class CharacterModel implements CharacterView {
    * Vung vũ khí (đánh thường / ra chiêu): lấy đà → ra đòn → thu đòn theo `ATTACK_PHASES` của loại vũ khí (4.3).
    * Enhance_Glow bùng sáng khi vào pha ra đòn (3.10).
    */
-  playAttack(): void {
+  playAttack(variant?: 1 | 2): void {
     this.attackPh = phasesFor(this.look.weapon);
     this.attackE = 0;
     this.attackScale = 1;
-    this.attackN++;
+    this.attackN = variant ?? (this.attackN % 2 + 1);
     this.drawnT = DRAWN_TIME;
   }
 
@@ -2357,7 +2359,7 @@ export class CharacterModel implements CharacterView {
     }
 
     // NPC thỉnh thoảng làm động tác riêng (thợ rèn quai búa).
-    if (this.npcStyle === "smith") {
+    if (this.npcStyle === "smith" && !a.talking && !a.dead) {
       this.npcTimer -= dt;
       if (this.npcTimer <= 0) {
         this.npcTimer = 2.2 + Math.random() * 2;
@@ -2979,7 +2981,21 @@ export class CharacterModel implements CharacterView {
     const mix = (key: keyof Pose, w: number, s: number) => {
       T[key] = T[key] * (1 - wind - hit) + w * wind + s * hit;
     };
-    const alt = this.attackN % 2 === 0;
+    const alt = this.attackN === 2;
+    if (alt && !this.npcStyle && this.look.weapon !== 'sword') {
+      // Reverse sweep with a forward step. Keep the equipped weapon's impact timing.
+      mix("shRX",-2.15,-1.32);
+      mix("shRZ",-.65,1.06);
+      mix("elbR",-1.28,-.14);
+      mix("wristR",-.72,.45);
+      mix("shLX",-.48,-1.04);
+      mix("shLZ",.24,-.72);
+      mix("twist",-.64,.73);
+      mix("lean",-.08,.24);
+      mix("legRX",-.18,-.5);
+      mix("kneeR",.15,.46);
+      return;
+    }
     switch (this.look.weapon) {
       case "sword":
         if (alt) {
@@ -3352,6 +3368,11 @@ export class CharacterModel implements CharacterView {
     if (_v2.lengthSq() < 1e-8) _v2.copy(s.restDir);
     _v2.normalize();
     _q2.setFromUnitVectors(s.restDir, _v2);
+    // Keep the ponytail behind the skull during knockdown and recovery.
+    if (o === this.hairBack) {
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(_q2.w)));
+      if (angle > .48) _q2.slerp(_q1.identity(), 1 - .48 / angle);
+    }
     o.quaternion.copy(s.restQ).multiply(_q2);
   }
 

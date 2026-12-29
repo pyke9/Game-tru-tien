@@ -86,7 +86,7 @@ export class Regalia {
   private burst=0;
   private pulse=0;
 
-  constructor(private chest:THREE.Group, root:THREE.Group,private sect:SectDef,private npc?:NpcStyle) {
+  constructor(private chest:THREE.Group, root:THREE.Group,private sect:SectDef,private npc?:NpcStyle,private aura=false) {
     this.light=new THREE.MeshBasicMaterial({color:new THREE.Color(sect.accent).lerp(new THREE.Color(0xffffff),.34),
       transparent:true,vertexColors:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
     const arms=sect.role==='tank'?8:sect.role==='healer'?12:10;
@@ -110,13 +110,14 @@ export class Regalia {
       if(this.stage>=0 && stage>this.stage) this.burst=1;
       this.stage=stage;
       this.crest?.removeFromParent();
-      this.crest=Inlay.mesh(this.lease,'vest/'+(this.npc??this.sect.id)+'/'+stage,this.metal,
+      // `aura`: model GLB có áo giáp riêng, chỉ lấy vòng sáng cảnh giới.
+      if (!this.aura) this.crest=Inlay.mesh(this.lease,'vest/'+(this.npc??this.sect.id)+'/'+stage,this.metal,
         b=>vest(b,this.sect,stage,this.npc));
-      this.chest.add(this.crest);
+      if (this.crest) this.chest.add(this.crest);
     }
     this.burst=Math.max(0,this.burst-dt*.58);
     this.pulse=THREE.MathUtils.damp(this.pulse,channel?1:0,6,dt);
-    this.crest!.visible=show;
+    if (this.crest) this.crest.visible=show;
     this.halo.visible=show && (stage>=3 || this.burst>0);
     this.outer.visible=show && stage>=5;
     this.outer.rotation.z=-time*.09;

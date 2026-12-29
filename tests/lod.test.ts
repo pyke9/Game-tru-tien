@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { nearShadowSet } from '../client/src/world/nearShadow';
 import { describe, expect, it } from 'vitest';
-import { LOD_LIMITS, assignLod } from '../client/src/entities/lod';
+import { LOD_LIMITS, assignLod, assignMonsterLod } from '../client/src/entities/lod';
 import { BuildQueue } from '../client/src/entities/buildQueue';
 
 describe('assignLod', () => {
@@ -59,5 +59,22 @@ describe('Near shadows', () => {
       expect(ds.filter((_,i)=>selected[i]).sort((a,b)=>a-b))
         .toEqual(ds.filter(d=>d<=15).sort((a,b)=>a-b).slice(0,budget));
     }));
+  });
+});
+
+describe('Mức chi tiết của quái', () => {
+  const none = (n: number) => new Array<boolean>(n).fill(false);
+  it('chỉ vài con gần nhất trong tầm dùng lưới đầy đủ', () => {
+    const d = [30, 5, 6, 7, 8, 9, 13];
+    expect(assignMonsterLod(d, none(7), none(7), 'high')).toEqual([false, true, true, true, true, false, false]);
+    expect(assignMonsterLod(d, none(7), none(7), 'low')).toEqual([false, true, true, false, false, false, false]);
+  });
+  it('boss và mục tiêu giữ lưới đầy đủ xa hơn, không chiếm suất của con khác', () => {
+    expect(assignMonsterLod([20, 5, 6, 7, 8], none(5), [true, false, false, false, false], 'high')).toEqual([true, true, true, true, true]);
+    expect(assignMonsterLod([40], none(1), [true], 'high')).toEqual([false]);
+  });
+  it('đứng ở ranh giới không đổi qua đổi lại', () => {
+    expect(assignMonsterLod([15], [true], [false], 'high')).toEqual([true]);
+    expect(assignMonsterLod([15], [false], [false], 'high')).toEqual([false]);
   });
 });

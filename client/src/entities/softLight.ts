@@ -1,0 +1,59 @@
+import * as THREE from 'three';
+
+/** Mức nhân ánh sáng môi trường cho người và quái, để không chìm vào bóng tối của cảnh. */
+const FILL = 2.1;
+
+/** Nhuộm vải: phần nền sang `base`, phần thêu và viền vàng sang `trim`; `amount` 0 là giữ màu gốc. */
+export interface Dye {
+  base: THREE.Color;
+  trim: THREE.Color;
+  amount: { value: number };
+  /** Độ sáng trung bình của nền vải trong ảnh gốc, để giữ nếp đậm nhạt. */
+  level: number;
+}
+
+export interface SoftOptions {
+  /** Viền sáng nhẹ quanh mép. */
+  rim?: THREE.Color;
+  dye?: Dye;
+  /** Màu tròng mắt (ảnh mắt có tròng ở giữa). */
+  iris?: THREE.Color;
+}
+
+/** Tăng ánh sáng môi trường (không đụng nắng trực tiếp, nên đêm vẫn tối), kèm viền sáng, nhuộm vải, màu mắt nếu có. */
+export function softLight(m: THREE.MeshStandardMaterial, { rim, dye, iris }: SoftOptions = {}): void {
+  // Cảnh không có bản đồ phản chiếu: kim loại thật sẽ ra đen, nên giữ phần lớn màu ở ánh sáng khuếch tán.
+  m.metalness = Math.min(m.metalness, 0.3);
+  m.onBeforeCompile = (sh) => {
+    let head = '';
+    let paint = '';
+    let glow = '';
+    if (rim) {
+      sh.uniforms.uRim = { value: rim };
+      head += 'uniform vec3 uRim;\n';
+      glow = '{ float f = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0); totalEmissiveRadiance += uRim * f * f * f; }';
+    }
+    if (dye) {
+      Object.assign(sh.uniforms, { uDyeBase: { value: dye.base }, uDyeTrim: { value: dye.trim }, uDyeAmount: dye.amount });
+      head += 'uniform vec3 uDyeBase;\nuniform vec3 uDyeTrim;\nuniform float uDyeAmount;\n';
+      // Vàng thêu: đỏ trội hơn lam. Vải lót trắng giữ nguyên.
+      paint += `{ vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11));
+    float gold = smoothstep(0.25, 0.6, (c.r - c.b) / max(max(c.r, c.b), 0.004)) * smoothstep(0.02, 0.07, l);
+    vec3 cloth = uDyeBase * clamp(l / ${dye.level.toFixed(4)}, 0.35, 2.2);
+    vec3 to = mix(cloth, uDyeTrim * clamp(l / 0.3, 0.3, 1.5), gold);
+    diffuseColor.rgb = mix(c, to, uDyeAmount * (1.0 - smoothstep(0.5, 0.65, l) * (1.0 - gold))); }\n`;
+    }
+    if (iris) {
+      sh.uniforms.uIris = { value: iris };
+      head += 'uniform vec3 uIris;\n';
+      paint += `{ float r = distance(vMapUv, vec2(0.5)); float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(uIris * clamp(l / 0.045, 0.0, 2.4), diffuseColor.rgb, smoothstep(0.215, 0.235, r)); }\n`;
+    }
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${head}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${paint}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${glow}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= ${FILL.toFixed(2)};`);
+  };
+  m.customProgramCacheKey = () => `soft-light${rim ? '-rim' : ''}${dye ? `-dye${dye.level}` : ''}${iris ? '-iris' : ''}`;
+}

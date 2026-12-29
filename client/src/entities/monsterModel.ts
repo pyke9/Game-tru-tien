@@ -250,7 +250,8 @@ export class MonsterModel implements MonsterModelApi {
 
   /** Chân hai khớp; trả về độ cao hông để bàn chân chạm đất ở tư thế gốc. */
   private quadLeg(x: number, z: number, up: number, low: number, r: number, m: THREE.Material, paw: THREE.Material, hind: boolean, offset: number): number {
-    const baseHip = hind ? -0.35 : 0.08;
+    const stagger = this.def.id === 'tich_lang' ? Math.sign(x) * .13 : 0;
+    const baseHip = (hind ? -0.35 : 0.08) + stagger;
     const baseKnee = hind ? 0.62 : -0.12;
     const hip = new THREE.Group();
     this.add(hip, new THREE.SphereGeometry(r * 1.25, 10, 8), m);
@@ -261,8 +262,11 @@ export class MonsterModel implements MonsterModelApi {
     this.add(knee, new THREE.SphereGeometry(r * 0.78, 8, 6), m);
     this.add(knee, new THREE.CylinderGeometry(r * 0.7, r * 0.5, low, 8).translate(0, -low / 2, 0), m);
     this.add(knee, new THREE.SphereGeometry(r * 0.85, 10, 6).scale(1, 0.55, 1.45), paw, 0, -low, r * 0.4);
+    if(this.def.id==='tich_lang') for(const toe of [-1,0,1]){
+      this.add(knee,new THREE.ConeGeometry(.014,.062,7).rotateX(1.78),paw,toe*.031,-low-.012,r*1.75);
+    }
     this.torso.add(hip);
-    hip.position.set(x, 0, z);
+    hip.position.set(x, 0, z - stagger * .23);
     this.legs.push({ hip, knee, baseHip, baseKnee, offset });
     return up * Math.cos(baseHip) + low * Math.cos(baseHip + baseKnee) + r * 0.45;
   }
@@ -272,8 +276,8 @@ export class MonsterModel implements MonsterModelApi {
     for (let i = 0; i < n; i++) {
       const seg = new THREE.Group();
       seg.position.y = i === 0 ? 0 : -len;
-      const k = bushy ? 1 + Math.sin(((i + 0.5) / n) * Math.PI) * 0.8 : 1 - i / (n + 1);
-      this.add(seg, lumpy(new THREE.SphereGeometry(r * k, 8, 6).scale(1, len / r / 1.6, 1), 0.12, i).translate(0, -len / 2, 0), m);
+      const k = this.def.id==='tich_lang' ? 1.35 : bushy ? 1 + Math.sin(((i + 0.5) / n) * Math.PI) * 0.8 : 1 - i / (n + 1);
+      this.add(seg, lumpy(new THREE.SphereGeometry(r * k, 12, 9).scale(1, len / r / 1.6, 1), 0.12, i).translate(0, -len / 2, 0), m);
       p.add(seg);
       this.tail.push(seg);
       p = seg;
@@ -282,15 +286,64 @@ export class MonsterModel implements MonsterModelApi {
 
   private buildWolf(): number {
     const boss = this.boss;
-    const col = new THREE.Color(this.def.color);
-    const fur = this.mat({ map: surfaceTexture('fur', this.def.color), roughness: 0.95 });
+    const tich = this.def.id === 'tich_lang';
+    const col = new THREE.Color(tich ? 0x34435c : this.def.color);
+    const fur = this.mat({ map: surfaceTexture('fur', col.getHex()), roughness: 0.95 });
     const dark = this.mat({ color: col.clone().multiplyScalar(0.5), roughness: 0.9 });
     const light = this.mat({ map: surfaceTexture('fur', col.clone().lerp(new THREE.Color(0xe8e2d4), 0.55).getHex()), roughness: 0.95 });
-    const eyeCol = boss ? 0xff2a1a : 0xffc93a;
-    const eye = this.mat({ color: eyeCol, emissive: eyeCol, emissiveIntensity: 3 });
+    const eyeCol = tich ? 0xe69a33 : boss ? 0xff2a1a : 0xffc93a;
+    const eye = this.mat({ color: eyeCol, emissive: eyeCol, emissiveIntensity: tich ? .22 : 3 });
     const bone = this.mat({ color: 0xece2cc, roughness: 0.5 });
     const nose = this.mat({ color: 0x141012, roughness: 0.3 });
-    this.glows.push(eye);
+    if (!tich) this.glows.push(eye);
+    const detail = tich ? this.mat({vertexColors:true,roughness:.65}) : null;
+    if (detail) {
+      const silver = this.mat({color:0xc2cbd8,metalness:.48,roughness:.36});
+      this.head.add(Inlay.mesh(this.lease,'tich-crest',detail,b=>{
+        b.gem([0,.147,.134],[.04,.087,.026],0xd3dce7,0,-.84);
+        for(const side of [-1,1]){
+          b.line([[0,.09,.183],[side*.062,.155,.127],[side*.095,.198,.056]],.018,0x9caac0,.08);
+          b.line([[side*.13,.078,.145],[side*.124,.019,.161],[side*.102,-.028,.171]],.005,0x985e58,.1);
+        }
+      }));
+      this.torso.add(Inlay.mesh(this.lease,'tich-mane',detail,b=>{
+        for(let i=0;i<11;i++){
+          const z=.61-i*.099, y=.38-.16*i/10+.028*Math.sin(i*2.4);
+          for(const side of [-1,1]){
+            b.line([[side*.06,y-.14,z],[side*.07,y+.02,z-.08],[side*.091,y+.06,z-.29]],.091,i%2?0x35435a:0x27354b,.025);
+            for(let j=0;j<2;j++){
+              const x=side*(.085+j*.044);
+              b.line([[x,y-.158,z],[x*1.28,y-.04-j*.054,z-.12],[x*1.34,y-.02-j*.084,z-.32]],.063,j?0x35435a:0x475671,.01);
+            }
+          }
+        }
+        for(const side of [-1,1]) for(let i=0;i<3;i++){
+          const z=.06-i*.055;
+          b.line([[side*.16,.135,z],[side*.178,.065,z-.075],[side*.146,-.023,z-.125]],.008,0x985e58,.08);
+        }
+      }));
+      this.neck.add(Inlay.mesh(this.lease,'tich-ruff',detail,b=>{
+        for(const side of [-1,1]) for(let i=0;i<6;i++){
+          const y=.27-i*.05;
+          b.line([[side*.117,y,.058],[side*.21,y-.052,-.06],[side*.272,y-.11,-.29]],.086,i%2?0x414e66:0x303b51,.015);
+          b.line([[side*.087,y,.125],[side*.111,y-.12,.17],[side*.09,y-.31,.18]],.074,i%2?0x8a94a6:0x737f91,.02);
+        }
+      }));
+      for(const side of [-1,1]){
+        for(let j=0;j<2;j++){
+          const plate = new THREE.SphereGeometry(.18,24,12,0,Math.PI*2,0,1.42).scale(1,.47,1.22);
+          const shell=this.add(this.torso,plate,silver,side*(.217+j*.022),.207-j*.067,.365-j*.035);
+          shell.rotation.z=-side*.91;
+          shell.add(Inlay.mesh(this.lease,'wolf-filigree',detail,b=>{
+            for(const radius of [.125,.166]){
+              const y=.18*.47*Math.sqrt(1-(radius/.18)**2)+.004;
+              b.line(Array.from({length:25},(_,k)=>[radius*Math.cos(k*Math.PI/12),y,radius*1.22*Math.sin(k*Math.PI/12)]),.005,0x35435a);
+            }
+            b.gem([0,.085,0],[.041,.022,.131],0x637087);
+          }));
+        }
+      }
+    }
 
     // Thân thon dài: ngực sâu, eo thắt, hông nhỏ, bụng sáng màu
     this.add(this.torso, lumpy(new THREE.SphereGeometry(0.29, 18, 14).scale(0.82, 1.02, 1.25), 0.05, 1), fur, 0, 0.03, 0.28);
@@ -299,7 +352,7 @@ export class MonsterModel implements MonsterModelApi {
     this.add(this.torso, new THREE.SphereGeometry(0.2, 12, 10).scale(0.7, 0.55, 1.7), light, 0, -0.1, 0.08);
     // Bờm: khối lông quanh cổ + chùm lông nhọn hướng ra sau
     this.add(this.torso, lumpy(new THREE.SphereGeometry(0.27, 14, 12).scale(0.95, 1.05, 0.85), 0.1, 3), fur, 0, 0.13, 0.48);
-    const maneN = boss ? 18 : 11;
+    const maneN = tich ? 0 : boss ? 18 : 11;
     for (let i = 0; i < maneN; i++) {
       const a = -1.2 + (i / (maneN - 1)) * 2.4;
       const tuft = this.add(this.torso, new THREE.ConeGeometry(0.06, 0.3 + (i % 3) * 0.07, 5).translate(0, 0.15, 0), i % 2 ? fur : dark, Math.sin(a) * 0.22, 0.16 + Math.cos(a) * 0.22, 0.42);
@@ -315,7 +368,7 @@ export class MonsterModel implements MonsterModelApi {
     }
 
     // Cổ + đầu: sọ, mõm dài, hàm dưới bản lề, răng nanh, tai, mắt phát sáng
-    this.neck.position.set(0, 0.16, 0.6);
+    this.neck.position.set(0, tich ? .095 : .16, tich ? .51 : .6);
     this.neck.rotation.x = -0.45;
     this.torso.add(this.neck);
     this.add(this.neck, new THREE.CylinderGeometry(0.17, 0.23, 0.36, 12).translate(0, 0.14, 0), fur);
@@ -329,7 +382,7 @@ export class MonsterModel implements MonsterModelApi {
       this.add(this.head, new THREE.SphereGeometry(0.03, 8, 6).scale(1.2, 0.7, 1), eye, sx * 0.085, 0.07, 0.15).castShadow = false;
       // Gờ lông mày đè lên mắt cho dữ
       this.add(this.head, new THREE.BoxGeometry(0.08, 0.025, 0.06), dark, sx * 0.08, 0.105, 0.15).rotation.z = sx * -0.35;
-      const ear = this.add(this.head, new THREE.ConeGeometry(0.065, 0.2, 4).scale(1, 1, 0.5), dark, sx * 0.11, 0.2, -0.04);
+      const ear = this.add(this.head, new THREE.ConeGeometry(tich ? .084 : .065, tich ? .235 : .2, 6).scale(1, 1, tich ? .86 : .5), dark, sx * 0.11, 0.2, -0.04);
       ear.rotation.set(-0.2, 0, sx * -0.25);
       this.add(this.head, new THREE.ConeGeometry(0.012, 0.06, 4).rotateX(Math.PI), bone, sx * 0.05, -0.08, 0.36);
       // Lông má
@@ -348,10 +401,19 @@ export class MonsterModel implements MonsterModelApi {
     // Đuôi xù nhiều đốt
     const tailRoot = new THREE.Group();
     tailRoot.position.set(0, 0.16, -0.62);
-    tailRoot.rotation.x = 0.95;
+    tailRoot.rotation.x = tich ? .72 : .95;
     this.torso.add(tailRoot);
     this.buildTail(tailRoot, 4, 0.17, 0.08, fur, true);
 
+    if(detail) this.tail.forEach((seg,i)=>{
+      seg.add(Inlay.mesh(this.lease,'tich-tail-'+i,detail,b=>{
+        for(let j=0;j<8;j++){
+          const x=Math.cos(j*.7854),z=Math.sin(j*.7854);
+          const r=i === 3 ? .082 : .121;
+          b.line([[x*.045,.04,z*.045],[x*r,-.112,z*r],[x*r*.93,-.286,z*r*.93]],.061,j%2?0x414d63:0x2c374e,.018);
+        }
+      }));
+    });
     const hipY = Math.max(
       this.quadLeg(-0.15, 0.36, 0.32, 0.36, 0.08, fur, dark, false, 0),
       this.quadLeg(0.15, 0.36, 0.32, 0.36, 0.08, fur, dark, false, Math.PI),
@@ -709,8 +771,11 @@ export class MonsterModel implements MonsterModelApi {
     if (shape === 'wolf' || shape === 'boar') {
       // Dáng đi chéo (trot), khớp gối co lên khi nhấc chân
       for (const L of this.legs) {
-        const s = Math.sin(ph + L.offset);
-        const c = Math.cos(ph + L.offset);
+        // Four separate footfalls at a walk, diagonal pairs at a trot.
+        const delay = shape === 'wolf' && L.baseHip < 0
+          ? Math.PI*.5*(1-THREE.MathUtils.smoothstep(speed,1.8,4)) : 0;
+        const s = Math.sin(ph + L.offset + delay);
+        const c = Math.cos(ph + L.offset + delay);
         L.hip.rotation.x = L.baseHip + s * 0.55 * run - (L.baseHip < 0 ? strike * 0.3 : -strike * 0.25);
         L.knee.rotation.x = L.baseKnee + (L.baseHip < 0 ? 1 : -1) * Math.max(0, c) * 0.7 * run;
       }
@@ -719,10 +784,12 @@ export class MonsterModel implements MonsterModelApi {
       this.torso.rotation.x = Math.sin(ph * 2) * 0.03 * run;
       const sniff = (1 - run) * (Math.sin(time * 0.6) > 0.6 ? 0.35 : 0);
       if (shape === 'wolf') {
-        this.neck.rotation.x = -0.45 + sniff - wind * 0.3 + strike * 0.5;
-        this.head.rotation.x = 0.45 - wind * 0.4 + strike * -0.2;
+        this.neck.rotation.x = (this.def.id === 'tich_lang' ? .48 : -.45) + sniff - wind * 0.3 + strike * 0.5;
+        this.head.rotation.x = (this.def.id === 'tich_lang' ? -.30 : .45) - wind * 0.4 + strike * -0.2;
         this.head.rotation.y = Math.sin(time * 0.5) * 0.3 * (1 - run);
-        this.jaw.rotation.x = 0.06 + wind * 0.3 + strike * 0.7 + (1 - run) * Math.max(0, breathe) * 0.08;
+        this.jaw.rotation.x = this.def.id === 'tich_lang'
+          ? -.045 + wind*.83
+          : 0.06 + wind * 0.3 + strike * 0.7 + (1 - run) * Math.max(0, breathe) * 0.08;
         this.body.position.z = strike * 0.6 - wind * 0.15;
         this.torso.rotation.x += -wind * 0.15 + strike * 0.1;
       } else {

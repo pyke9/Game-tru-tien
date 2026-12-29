@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { MONSTER_MODELS, PORTRAITS } from '../client/src/assets';
 import { ATTACK_PHASES, attackDuration } from '../client/src/entities/attackTiming';
 import { GltfMonster, modelProblems, type LoadedModel } from '../client/src/entities/gltfMonster';
@@ -65,6 +65,39 @@ describe('Model quái từ file GLB', () => {
     expect(monsterFromFile(def)).toBeNull();
     expect(registerMonsterModel(def.id, asset, fake())).toBe(true);
     expect(monsterFromFile(def)).toBeInstanceOf(GltfMonster);
+  });
+  it('mỗi file quái có đủ động tác, bản nhẹ dưới nửa số tam giác, và ghi nguồn', () => {
+    const credits = readFileSync('CREDITS.md', 'utf8');
+    for (const [id, a] of Object.entries(MONSTER_MODELS)) {
+      const file = readFileSync(`client/public${a.url}`);
+      const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString('utf8'));
+      const clips = json.animations.map((x: { name: string }) => x.name);
+      for (const c of ['Idle', 'Walk', 'Run', 'Attack', 'Charge', 'Death']) expect(clips, `${id} ${c}`).toContain(c);
+      const tris = (suffix: string) => {
+        const node = json.nodes.find((n: { name?: string }) => n.name === id + suffix);
+        return json.meshes[node.mesh].primitives.reduce((n: number, p: { indices: number }) => n + json.accessors[p.indices].count / 3, 0);
+      };
+      expect(tris('_LOD0'), id).toBeLessThan(40000);
+      expect(tris('_LOD1'), id).toBeLessThan(tris('_LOD0') * 0.5);
+      expect(json.asset.copyright, id).toContain('CC BY 4.0');
+      expect(credits, id).toContain(`\`${a.url.split('/').pop()}\``);
+    }
+  });
+  it('đổi mức chi tiết chỉ hiện một lưới; file không có bản nhẹ thì giữ nguyên', () => {
+    const src = fake();
+    const near = new THREE.Group();
+    near.name = 'x_LOD0';
+    const far = new THREE.Group();
+    far.name = 'x_LOD1';
+    src.scene.add(near, far);
+    const m = new GltfMonster(def, asset, src);
+    const shown = () => ['x_LOD0', 'x_LOD1'].map((n) => m.root.getObjectByName(n)!.visible);
+    expect(shown()).toEqual([true, false]);
+    m.setLod('reduced');
+    expect(shown()).toEqual([false, true]);
+    m.setLod('full');
+    expect(shown()).toEqual([true, false]);
+    expect(() => new GltfMonster(def, asset, fake()).setLod('proxy')).not.toThrow();
   });
   it('mọi file đã khai báo đều có thật và trỏ tới id đúng', () => {
     for (const [id, url] of Object.entries(PORTRAITS)) {

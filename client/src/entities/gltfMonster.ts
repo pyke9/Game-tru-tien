@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MonsterDef } from '../../../shared/data/monsters';
+import { ELEMENTS, monsterElement } from '../../../shared/elements';
 import type { MonsterModelAsset } from '../assets';
 import { KNOCK_DUR, knockOffset } from '../fx/hitFeedback';
 import { ATTACK_PHASES, advanceAttack, attackDuration, impactAt, type AttackPhases } from './attackTiming';
-import type { MonsterView } from './modelApi';
+import type { Lod, MonsterView } from './modelApi';
+import { softLight } from './softLight';
 
 /** Phần của file GLB mà game dùng. */
 export interface LoadedModel {
@@ -26,6 +28,11 @@ export function modelProblems(m: LoadedModel): string[] {
   return out;
 }
 
+/** Độ sáng viền yêu khí. */
+const RIM = 0.1;
+/** Vật liệu của các mảnh nhỏ, không đổ bóng. */
+const SMALL = new Set(['Nose', 'Claw', 'Teeth', 'Tongue', 'Eye', 'Tooth_Old', 'Tooth_Glass', 'Eye_Wood', 'Eye_Deep', 'Glow_White', 'Glow_Lure', 'Star', 'Sap', 'Soulfire', 'Seal', 'Bolt', 'Seam', 'Corona', 'Ring', 'Disc', 'Gold', 'Glow_Core', 'Glow_Lava', 'Eye_Glow', 'Eye_Gold', 'Tooth', 'Glyph', 'Whirl', 'Spots', 'Eye_Amber', 'Pad', 'Leaf', 'Vein', 'Scar']);
+
 /** Quái dựng từ file GLB: tự co về đúng chiều cao, chân chạm đất, pha đòn khớp với `attackTiming.ts`. */
 export class GltfMonster implements MonsterView {
   readonly root = new THREE.Group();
@@ -35,6 +42,8 @@ export class GltfMonster implements MonsterView {
   private actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
   private materials: { m: THREE.MeshStandardMaterial; base: THREE.Color; intensity: number }[] = [];
+  /** Lưới đầy đủ và lưới nhẹ (nút tên `..._LOD1`) trong cùng file; file không có bản nhẹ thì luôn dùng bản đầy đủ. */
+  private meshes = { full: [] as THREE.Object3D[], far: [] as THREE.Object3D[] };
   private skeletons = new Set<THREE.Skeleton>();
   private attackE = -1;
   private attackScale = 1;
@@ -46,27 +55,44 @@ export class GltfMonster implements MonsterView {
   private knockX = 0;
   private knockZ = 0;
   private deadT = 0;
+  /** Tốc độ đất của clip sau khi co file về cỡ thật. */
+  private gait: { Walk: number; Run: number } | null = null;
+
+  private hover = 0;
 
   constructor(def: MonsterDef, asset: MonsterModelAsset, source: LoadedModel) {
+    this.hover = (asset.hover ?? 0) * def.scale;
     const model = cloneRig(source.scene);
-    this.height = asset.height * def.scale;
+    model.traverse((o) => {
+      if (o.name.endsWith('_LOD0')) this.meshes.full.push(o);
+      if (o.name.endsWith('_LOD1')) this.meshes.far.push(o);
+    });
+    this.setLod('full');
+    const size = asset.height * def.scale;
+    this.height = size + this.hover;
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
-    const k = this.height / Math.max(1e-3, box.max.y - box.min.y);
+    const k = size / Math.max(1e-3, box.max.y - box.min.y);
+    if (asset.gait) this.gait = { Walk: asset.gait.Walk * k, Run: asset.gait.Run * k };
     model.scale.multiplyScalar(k);
     model.position.y += model.position.y * (k - 1) - box.min.y * k;
     model.rotation.y += asset.yaw ?? 0;
     // Vật liệu tách riêng từng con để chớp đỏ không lan sang con khác; hình khối và texture dùng chung.
+    // Viền yêu khí theo ngũ hành: lông sẫm vẫn tách khỏi nền tối ban đêm.
+    const el = def.noElement ? null : monsterElement(def.id);
+    const rim = new THREE.Color(el ? ELEMENTS[el].css : 0xb8c4d6).multiplyScalar(RIM);
     const own = new Map<THREE.Material, THREE.Material>();
     model.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
-      o.castShadow = true;
+      // Răng, mắt, lưỡi... quá nhỏ để bóng của chúng thấy được, bỏ cho nhẹ.
+      o.castShadow = ![o.material].flat().every((m) => SMALL.has(m.name));
       o.receiveShadow = true;
       if (o instanceof THREE.SkinnedMesh) this.skeletons.add(o.skeleton);
       const copy = (m: THREE.Material) => {
         let c = own.get(m);
         if (!c) {
           own.set(m, (c = m.clone()));
+          if (c instanceof THREE.MeshStandardMaterial) softLight(c, { rim });
           if (c instanceof THREE.MeshStandardMaterial) this.materials.push({ m: c, base: c.emissive.clone(), intensity: c.emissiveIntensity });
         }
         return c;
@@ -108,6 +134,12 @@ export class GltfMonster implements MonsterView {
     if (!a) return;
     a.setEffectiveTimeScale(0);
     a.time = Math.min(0.999, Math.max(0, t)) * a.getClip().duration;
+  }
+
+  setLod(l: Lod): void {
+    const far = l !== 'full' && this.meshes.far.length > 0;
+    for (const o of this.meshes.full) o.visible = !far;
+    for (const o of this.meshes.far) o.visible = far;
   }
 
   playAttack(): void {
@@ -152,12 +184,12 @@ export class GltfMonster implements MonsterView {
       for (const { m, base, intensity } of this.materials) {
         if (flashing) m.emissive.setRGB(0.8, 0.1, 0.1);
         else m.emissive.copy(base);
-        m.emissiveIntensity = flashing ? 1 : intensity;
+        m.emissiveIntensity = flashing ? 0.13 : intensity; // vẫn thấy lông, giáp khi chớp đỏ
       }
     }
     if (this.knockT < KNOCK_DUR) this.knockT = Math.min(KNOCK_DUR, this.knockT + dt);
     const off = this.knockT < KNOCK_DUR ? knockOffset(this.knockT) : 0;
-    this.body.position.set(this.knockX * off, 0, this.knockZ * off);
+    this.body.position.set(this.knockX * off, this.hover * (1 - this.deadT), this.knockZ * off);
 
     if (dead) {
       this.attackE = -1;
@@ -172,20 +204,30 @@ export class GltfMonster implements MonsterView {
         this.chargeLeft = Math.max(0, this.chargeLeft - dt);
         const t = 1 - this.chargeLeft / this.chargeDuration;
         // Có clip tụ lực riêng thì chạy hết clip; không thì giữ dần tư thế lấy đà của đòn đánh.
-        if (this.actions.has('Charge')) this.pose('Charge', t);
+        if (speed > 1) this.stride(speed); // còn đang dời chỗ thì chân vẫn bước, không lướt trong tư thế đứng
+        else if (this.actions.has('Charge')) this.pose('Charge', t);
         else this.pose('Attack', t * 0.25);
       } else if (this.attackE >= 0) {
         const ph = ATTACK_PHASES.monster;
         this.attackE = advanceAttack(this.attackE, dt, ph, this.attackScale);
-        if (this.attackE >= attackDuration(ph)) this.attackE = -1;
+        // Ra đòn xong mà đã đuổi tiếp thì bỏ phần thu đòn, tránh trượt chân.
+        if (this.attackE >= attackDuration(ph) || (speed > 1 && this.attackE > impactAt(ph) + 0.12)) this.attackE = -1;
         // Khung trúng đòn của clip nằm ở giữa (50%), khớp với cuối pha ra đòn của game.
         else {
           const hit = impactAt(ph);
           this.pose('Attack', this.attackE < hit ? (this.attackE / hit) * 0.5 : 0.5 + ((this.attackE - hit) / (attackDuration(ph) - hit)) * 0.5);
         }
-      } else this.play(speed > 4 ? 'Run' : speed > 0.3 ? 'Walk' : 'Idle');
+      } else this.stride(speed);
     }
     this.mixer.update(dt);
+  }
+
+  /** Đứng, đi hay chạy theo tốc độ; nhịp clip khớp tốc độ thật để chân không trượt. */
+  private stride(speed: number): void {
+    // Có số đo bước chân thì đổi sang chạy sớm hơn, vì đi bộ tua nhanh trông như giật.
+    const name = speed > (this.gait ? this.gait.Walk * 2.6 : 4) ? 'Run' : speed > 0.3 ? 'Walk' : 'Idle';
+    const a = this.play(name);
+    if (a && this.gait && name !== 'Idle') a.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / this.gait[name], 0.45, 2.6));
   }
 
   dispose(): void {

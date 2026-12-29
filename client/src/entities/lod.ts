@@ -21,6 +21,24 @@ export const LOD_LIMITS = {
 /** Game gán lại LOD mỗi 0,25 giây (đổi Gfx_Quality áp ở lần gán kế tiếp). */
 export const LOD_INTERVAL = 0.25;
 
+/** Quái: chỉ vài con gần nhất dùng lưới đầy đủ, cả đàn dùng lưới nhẹ. `keep` là phần nới để không nhấp nháy ở ranh giới. */
+export const MONSTER_LOD = { high: { full: 4, dist: 14 }, low: { full: 2, dist: 9 }, keep: 1.2 } as const;
+
+/** `true` là dùng lưới đầy đủ. `was` là mức hiện tại của từng con; `always` là con luôn đầy đủ khi trong tầm (boss, mục tiêu). */
+export function assignMonsterLod(dists: readonly number[], was: readonly boolean[], always: readonly boolean[], q: GfxQuality): boolean[] {
+  const lim = MONSTER_LOD[q === 'high' ? 'high' : 'low'];
+  const score = dists.map((d, i) => (was[i] ? d / MONSTER_LOD.keep : d));
+  const out = dists.map((_, i) => always[i] && score[i] <= lim.dist * 2);
+  let left = lim.full;
+  for (const i of score.map((_, k) => k).sort((a, b) => score[a] - score[b] || a - b)) {
+    if (out[i]) continue;
+    if (left <= 0 || !(score[i] <= lim.dist)) break;
+    out[i] = true;
+    left--;
+  }
+  return out;
+}
+
 /**
  * Gán mức chi tiết cho từng nhân vật theo khoảng cách tới camera (m), cùng thứ tự với `dists`.
  * Gần trước: tối đa `full` nhân vật trong `fullDist` được mức đầy đủ, còn lại trong `reducedDist` là giản lược,

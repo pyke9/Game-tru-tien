@@ -6,7 +6,10 @@ import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import type { NpcStyle } from './characterLooks';
 import { MonsterModel } from './monsterModel';
-import { monsterFromFile } from './modelLibrary';
+import { humanSource, monsterFromFile } from './modelLibrary';
+import { humanModelId } from './humanModels';
+import { GltfCharacter } from './gltfCharacter';
+import { LazyCharacter } from './lazyCharacter';
 import type { ModelLod } from './lod';
 import type { Expression } from './motion/expression';
 import type { Wind } from '../../../shared/wind';
@@ -44,7 +47,7 @@ export interface CharacterView extends HitReceiver {
   readonly root: THREE.Object3D;
   update(dt: number, a: AnimInput, time: number): void;
   /** Bắt đầu đòn: lấy đà → ra đòn → thu đòn (4.3). */
-  playAttack(): void;
+  playAttack(variant?: 1 | 2): void;
   attackTiming(): AttackState;
   /** Server dịch chuyển tức thời (trên 4 m): Anim_Blender bỏ trộn ở khung kế tiếp (ngoại lệ của 4.2). */
   snapPose(): void;
@@ -84,6 +87,8 @@ export interface MonsterView extends HitReceiver {
   playAttack(): void;
   /** Telegraph: phát tư thế tụ lực trong số giây còn lại; 0 để hủy. */
   charge(duration: number): void;
+  /** Đổi giữa lưới đầy đủ và lưới nhẹ; model không có bản nhẹ thì bỏ qua. */
+  setLod?(l: Lod): void;
   attackTiming(): AttackState;
   dispose(): void;
 }
@@ -94,10 +99,18 @@ export interface ModelFactory {
   monster(def: MonsterDef): MonsterView;
 }
 
-/** Model dựng bằng code; quái nào có file GLB (khai báo trong `assets.ts`) thì dùng file. */
+/** Người và quái đã có file GLB (`humanModels.ts`, `assets.ts`) thì dùng file; còn lại dựng bằng code. */
 export const proceduralFactory: ModelFactory = {
   character(sect, ap, npc) {
-    return new CharacterModel(sect, npc, ap);
+    const old = () => new CharacterModel(sect, npc, ap);
+    const id = humanModelId(sect, ap, npc);
+    const src = id && humanSource(id);
+    if (!id || !src) return old();
+    if (src !== 'loading') return new GltfCharacter(sect, id, src, ap);
+    return new LazyCharacter(() => {
+      const now = humanSource(id);
+      return now && now !== 'loading' ? new GltfCharacter(sect, id, now, ap) : old();
+    });
   },
   monster(def) {
     return monsterFromFile(def) ?? new MonsterModel(def);

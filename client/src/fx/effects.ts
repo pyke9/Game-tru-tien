@@ -29,7 +29,7 @@ export interface EffectHandle {
 }
 
 const additive = (color: THREE.ColorRepresentation, opacity = 0.9, map?: THREE.Texture) =>
-  new THREE.MeshBasicMaterial({ color, map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  new THREE.MeshBasicMaterial({ color, map: map ?? null, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 
 // ======================= Texture canvas (cache) =======================
 

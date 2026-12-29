@@ -15,7 +15,43 @@ export interface MonsterModelAsset {
   height: number;
   /** Xoay thêm (radian) nếu file không nhìn về +Z. */
   yaw?: number;
+  /** Độ cao lơ lửng (mét) cho loài không chạm đất; khi chết thì hạ xuống. */
+  hover?: number;
+  /** Tốc độ đất (m/s) của clip Walk, Run trong file gốc; có thì nhịp chân chạy theo tốc độ thật, không trượt. */
+  gait?: Readonly<{ Walk: number; Run: number }>;
 }
 
 /** Model quái theo id (`shared/data/monsters.ts`), ví dụ `thanh_lang: { url: '/models/thanh_lang.glb', height: 1.2 }`. */
-export const MONSTER_MODELS: Readonly<Record<string, MonsterModelAsset>> = {};
+export const MONSTER_MODELS: Readonly<Record<string, MonsterModelAsset>> = {
+  thanh_lang: { url: '/models/thanh_lang.glb', height: 1.3, gait: { Walk: 0.55, Run: 3.9 } },
+  hac_lang: { url: '/models/hac_lang.glb', height: 1.36, gait: { Walk: 0.55, Run: 3.94 } },
+  suong_lang: { url: '/models/suong_lang.glb', height: 1.34, gait: { Walk: 0.51, Run: 3.59 } },
+  viem_lang: { url: '/models/viem_lang.glb', height: 1.6, gait: { Walk: 0.61, Run: 4.39 } },
+  tich_lang: { url: '/models/tich_lang.glb', height: 1.42, gait: { Walk: 0.55, Run: 3.98 } },
+  nguyet_lang: { url: '/models/nguyet_lang.glb', height: 1.34, gait: { Walk: 0.51, Run: 3.61 } },
+  van_lang: { url: '/models/van_lang.glb', height: 1.42, gait: { Walk: 0.55, Run: 3.9 } },
+  huyet_vuong: { url: '/models/huyet_vuong.glb', height: 1.75, gait: { Walk: 0.7, Run: 3.5 } },
+  bach_nha: { url: '/models/bach_nha.glb', height: 1.6, gait: { Walk: 0.9, Run: 3.56 } },
+  da_tru: { url: '/models/da_tru.glb', height: 1.12, gait: { Walk: 0.5, Run: 3.7 } },
+  hong_tru: { url: '/models/hong_tru.glb', height: 0.98, gait: { Walk: 0.56, Run: 4.1 } },
+  kim_tru: { url: '/models/kim_tru.glb', height: 1.2, gait: { Walk: 0.5, Run: 3.7 } },
+  co_tru: { url: '/models/co_tru.glb', height: 1.2, gait: { Walk: 0.51, Run: 3.8 } },
+  xich_vuong: { url: '/models/xich_vuong.glb', height: 1.35, gait: { Walk: 0.98, Run: 6.9 } },
+  liet_diem: { url: '/models/liet_diem.glb', height: 1.6, gait: { Walk: 0.77, Run: 3.45 } },
+  moc_linh: { url: '/models/moc_linh.glb', height: 2.5, gait: { Walk: 0.43, Run: 2.45 } },
+  diep_linh: { url: '/models/diep_linh.glb', height: 1.75, gait: { Walk: 0.55, Run: 3.1 } },
+  am_linh: { url: '/models/am_linh.glb', height: 2.35, gait: { Walk: 0.81, Run: 3.55 } },
+  tan_linh: { url: '/models/tan_linh.glb', height: 1.85, gait: { Walk: 0.76, Run: 2.97 } },
+  ngan_linh: { url: '/models/ngan_linh.glb', height: 1.5, hover: 0.38 },
+  thach_khoi: { url: '/models/thach_khoi.glb', height: 1.8, gait: { Walk: 0.43, Run: 2.26 } },
+  loi_khoi: { url: '/models/loi_khoi.glb', height: 2.1, gait: { Walk: 0.43, Run: 2.26 } },
+  ngoc_khoi: { url: '/models/ngoc_khoi.glb', height: 1.95, gait: { Walk: 0.43, Run: 2.26 } },
+  bang_khoi: { url: '/models/bang_khoi.glb', height: 2.25, gait: { Walk: 0.65, Run: 2.52 } },
+  thuc_khoi: { url: '/models/thuc_khoi.glb', height: 1.95, gait: { Walk: 0.70, Run: 2.97 } },
+  tinh_quan: { url: '/models/tinh_quan.glb', height: 2.1, gait: { Walk: 0.72, Run: 2.84 } },
+  quy_khu_chu: { url: '/models/quy_khu_chu.glb', height: 1.9, gait: { Walk: 0.64, Run: 3 } },
+  ngan_ha: { url: '/models/ngan_ha.glb', height: 1.25, gait: { Walk: 0.55, Run: 4 } },
+  vo_cuc_vuong: { url: '/models/vo_cuc_vuong.glb', height: 2.15, gait: { Walk: 0.58, Run: 2.6 } },
+  tran_thien: { url: '/models/tran_thien.glb', height: 1.9, gait: { Walk: 0.87, Run: 3.31 } },
+  hac_phong_vuong: { url: '/models/hac_phong_vuong.glb', height: 1.42, gait: { Walk: 0.75, Run: 5.26 } },
+};

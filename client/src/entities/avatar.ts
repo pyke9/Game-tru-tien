@@ -336,6 +336,14 @@ export class MonsterView implements UnitView {
     this.model.setTimeScale(s);
   }
 
+  /** Đang dùng lưới đầy đủ hay lưới nhẹ. */
+  fullDetail = true;
+  setFullDetail(full: boolean): void {
+    if (full === this.fullDetail) return;
+    this.fullDetail = full;
+    this.model.setLod?.(full ? 'full' : 'reduced');
+  }
+
   flashHit(): void {
     this.model.flashHit();
   }

@@ -13,6 +13,9 @@ await page.route('**/check.html',r=>r.fulfill({contentType:'text/html',body:'<bo
 await page.goto('http://127.0.0.1:5193/check.html');
 await page.evaluate(async(root)=>{
 const T=await import('/@fs/'+root+'/node_modules/three/build/three.module.js');
+const {MonsterModel}=await import('/src/entities/monsterModel.ts');
+const {getMonster}=await import('/@fs/'+root+'/shared/data/monsters.ts');
+const {buildQueue}=await import('/src/entities/buildQueue.ts');
 const {CharacterModel}=await import('/src/entities/characterModel.ts');
 const {getSect}=await import('/@fs/'+root+'/shared/data/sects.ts');
 const {defaultAppearance}=await import('/@fs/'+root+'/shared/appearance.ts');
@@ -41,6 +44,53 @@ window.village=()=>{
   r.render(scene,cam);
 };
 window.restore=()=>{npcs.forEach(m=>{scene.remove(m.root);m.dispose()});ms.forEach(m=>scene.add(m.root))};
+window.exercise=()=>{
+  const human=new CharacterModel(s), npc=npcs[0];
+  let time=0;
+  const step=(m,extra={})=>{
+    for(let i=0;i<30;i++)m.update(1/60,{speed:0,grounded:true,flying:false,vy:0,...extra},time+=1/60);
+  };
+  step(npc);step(npc,{talking:true});
+  step(human);step(human,{speed:1.8});step(human,{speed:6});
+  const hand=human.root.getObjectByName('hand.R');
+  let old=hand.getObjectByName('weapon');
+  for(const tier of [1,2,3]){
+    const w='w_lang_tieu_t'+tier;
+    human.setGear({w,h:null,b:null,f:null,ring:0,e:0,dao:null});
+    while(buildQueue.run()){}
+    const next=hand.getObjectByName('weapon');
+    if(!next || next===old || old.parent || human.gearShown('weapon')!==w)throw Error('swap '+w);
+    old=next;
+  }
+  for(const variant of [1,2]){
+    human.playAttack(variant);
+    step(human,{combat:true});
+    if(!old.visible)throw Error('weapon not drawn');
+  }
+  step(human,{casting:true});human.flashHit();step(human);step(human,{dead:true});
+  human.setGear({w:null,h:null,b:null,f:null,ring:0,e:0,dao:null});
+  while(buildQueue.run()){}
+  step(human);
+  human.dispose();
+};
+window.wolf=()=>{
+  ms.forEach(m=>scene.remove(m.root));
+  const wolf=new MonsterModel(getMonster('tich_lang'));
+  scene.add(wolf.root);
+  cam.position.set(4,.99,1.6);cam.lookAt(0,.76,0);
+  Object.assign(cam,{left:-1.6,right:1.6,top:.9,bottom:-.9});
+  cam.updateProjectionMatrix();
+  r.setSize(912,513);
+  window.wolfStep=(name)=>{
+    if(name==='bite')wolf.playAttack();
+    if(name==='hit')wolf.flashHit();
+    for(let i=0;i<(name==='death'?48:6);i++)wolf.update(1/60,name==='walk'?1.6:name==='run'?5:0,name==='death',i/60);
+    r.render(scene,cam);
+    wolf.root.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error(name)});
+  };
+  window.finishWolf=()=>wolf.dispose();
+  wolfStep('idle');
+};
 window.faces=()=>{
   ms.forEach((m,i)=>{m.root.position.x=(i-2)*.54; m.root.rotation.y=-.09});
   Object.assign(cam,{left:-1.35,right:1.35,top:2.045,bottom:1.077});
@@ -54,9 +104,11 @@ await page.evaluate(()=>draw(0));
 await page.screenshot({path:'docs/xianxia-3d.png'});
 await page.evaluate(()=>village());
 await page.screenshot({path:'docs/xianxia-npcs.png'});
-await page.evaluate(()=>{restore();faces()});
+await page.evaluate(()=>{exercise();restore();faces()});
 await page.screenshot({path:'docs/xianxia-faces.png'});
-await page.evaluate(()=>{draw(5);attack();draw(0);draw(2,'reduced');draw(2,'proxy');draw(0);clean()});
+await page.evaluate(()=>{draw(5);attack();draw(0);draw(2,'reduced');draw(2,'proxy');draw(0);clean();wolf()});
+await page.screenshot({path:'docs/tich-lang-3d.png',clip:{x:0,y:0,width:912,height:513}});
+await page.evaluate(()=>{for(const name of ['walk','run','bite','hit','death'])wolfStep(name);finishWolf()});
 await page.goto('http://127.0.0.1:5193/showroom.html');
 await page.waitForSelector('select',{state:'attached',timeout:15000});
 await page.evaluate(()=>{const gender=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='female'));gender.value='female';gender.dispatchEvent(new Event('change'));});
