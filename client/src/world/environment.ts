@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../../../shared/terrain';
+import { buildAltar } from './altar';
 import { Ambient } from './ambient';
 import { buildSanctuary, setNightLights } from './architecture';
 import { GrassField } from './grass';
+import { GFX, type GfxPreset } from './gfx';
+import { mergeStatic } from './mergeStatic';
 import { globalUniforms } from './shared';
-import { SKY, SUN_DIR, applySkyState, createDistantMountains, createSkyDome } from './sky';
+import { SKY, SUN_DIR, applySkyState, setMountainStorm, createDistantMountains, createSkyDome } from './sky';
 import type { SkyState } from './skyState';
 import { createTerrain, setTerrainQuality, terrainWeatherUniforms } from './terrain';
 import { createWater, type WaterRenderer } from './water';
@@ -66,7 +69,7 @@ export class Environment {
     scene.add(this.sun, this.sun.target);
 
     this.terrain = createTerrain(hf);
-    scene.add(this.terrain);
+    scene.add(this.terrain, buildAltar(hf));
     this.water = createWater(hf);
     scene.add(this.water.mesh);
     this.waterfalls = new WaterfallRenderer();
@@ -79,6 +82,7 @@ export class Environment {
     this.vegetation = new Vegetation(hf);
     scene.add(this.vegetation.group);
     const sanctuary = buildSanctuary(hf);
+    mergeStatic(sanctuary.group);
     scene.add(sanctuary.group);
     this.ambient = new Ambient(sanctuary.incense);
     scene.add(this.ambient.group);
@@ -109,6 +113,7 @@ export class Environment {
       this.hemi.intensity = sky.ambient * 2.18;
       this.fill.intensity=sky.ambient*.46;
       applySkyState(this.sky, sky);
+      setMountainStorm(sky.storm ?? 0);
       this.scene.background = new THREE.Color(sky.fog);
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.setHex(sky.fog);
@@ -118,17 +123,19 @@ export class Environment {
       // Mặt nước phản chiếu màu trời / mặt trăng theo SkyState (7.3); mưa làm tăng độ nhám.
       this.water.setSky(sky, terrainWetness());
     }
-    this.vegetation.updateVisible(camPos);
+    this.vegetation.updateVisible(camPos, playerPos);
     this.waterfalls.update(time);
     this.ambient.update(playerPos, time);
     void camPos;
   }
 
-  setQuality(q: GfxQuality): void {
+  setQuality(preset: GfxPreset): void {
+    const g = GFX[preset];
+    const q = g.base;
     const high = q === 'high';
-    this.grass.setDensity(high ? 1 : 0.35);
-    this.flowers.setDensity(high ? 1 : 0.4);
-    this.vegetation.setShadows(high);
+    this.grass.setDensity(g.grass);
+    this.flowers.setDensity(g.grass);
+    this.vegetation.setRange(g.trees, g.treeShadows);
     this.ambient.setParticles(high);
     setTerrainQuality(this.terrain, q);
     this.water.setQuality(q);
@@ -137,8 +144,8 @@ export class Environment {
     this.rocks.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.castShadow = high && o.userData.tallRock === true;
     });
-    const size = high ? 2048 : 1024;
-    if (this.sun.shadow.mapSize.x !== size) {
+    const size = g.shadowSize;
+    if (size && this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;

@@ -1,6 +1,8 @@
 import { MountView, PetView } from './petView';
 import { transitionProgress, MOUNT_ON, MOUNT_OFF, MOUNT_OFF_FAST } from './motion/transitions';
 import * as THREE from 'three';
+import { FORMS } from '../../../shared/path';
+import { DharmaView } from './dharmaView';
 import { getMonster, type MonsterDef } from '../../../shared/data/monsters';
 import { FACTION_NAMES, getSect, type SectDef } from '../../../shared/data/sects';
 import type { CharacterInfo } from '../../../shared/protocol';
@@ -16,6 +18,7 @@ import {
 } from './modelApi';
 import type { LookCandidates } from './motion/lookAt';
 import type { Lod as LodLevel } from './lod';
+import { ELEMENTS, monsterElement, type ElementId } from '../../../shared/elements';
 import { HpBar, createNameTag } from './nameTag';
 import { seedFromId } from './motion/expression';
 
@@ -73,6 +76,7 @@ export class Avatar implements UnitView {
   pk = false;
   private ride?: MountView;
   private follower?: PetView;
+  private dharma?: DharmaView;
   private seated = 0;
   private leaving = false;
   private fast = false;
@@ -92,12 +96,22 @@ export class Avatar implements UnitView {
     }
   }
 
+  /** Thứ tự pháp tướng đang hiện trong FORMS (từ 1), 0 = không có. */
+  setForm(n: number): void {
+    const def = FORMS[n - 1];
+    if (this.dharma && this.dharma.form !== def) this.dharma.leave();
+    if (!def || this.dharma?.form === def) return;
+    this.dharma?.dispose();
+    this.dharma = new DharmaView(def, this.factory.character(this.sect, this.appearance), this.gear);
+    this.root.add(this.dharma.root);
+  }
+
   private tag: THREE.Sprite;
   private hpBar = new HpBar('#d9443a');
 
   constructor(
     public info: CharacterInfo,
-    factory: ModelFactory = proceduralFactory,
+    private factory: ModelFactory = proceduralFactory,
   ) {
     this.sect = getSect(info.sectId) ?? getSect('lang_tieu')!;
     this.model = factory.character(this.sect, avatarAppearance(info, this.sect.id));
@@ -157,15 +171,21 @@ export class Avatar implements UnitView {
     this.setInfo(this.info);
   }
 
+  get appearance(): Appearance {
+    return avatarAppearance(this.info, this.sect.id);
+  }
+
   /** Hình trang bị nhận qua `pvis` gần nhất (null = chưa nhận). */
   gear: GearVis | null = null;
   setGear(v: GearVis): void {
     this.gear = v;
     this.model.setGear(v);
+    this.dharma?.setGear(v);
   }
 
   playAttack(): void {
     this.model.playAttack();
+    this.dharma?.playAttack();
   }
 
   attackTiming(): AttackState {
@@ -207,6 +227,10 @@ export class Avatar implements UnitView {
     const lift = (0.49+(this.ride?.update(dt,a.speed) ?? 0))*this.seated;
     if (this.ride) this.ride.root.scale.setScalar(Math.max(0.001,this.seated));
     this.model.update(dt, { ...a, level:this.level, speed:a.speed*(1-this.seated), seated:this.seated, seatHeight:lift, dead:this.dead }, time);
+    if (this.dharma && !this.dharma.update(dt, { ...a, level: this.level }, time)) {
+      this.dharma.dispose();
+      this.dharma = undefined;
+    }
     this.tag.position.y = 2.75+lift;
     this.hpBar.sprite.position.y = 2.3+lift;
   }
@@ -243,6 +267,7 @@ export class Avatar implements UnitView {
     // Model tự trả texture / hình học dùng chung về RefCache, không dispose thẳng ở đây.
     this.ride?.dispose();
     this.follower?.dispose();
+    this.dharma?.dispose();
     this.model.dispose();
     this.hitProxy.geometry.dispose();
   }
@@ -256,6 +281,7 @@ export class MonsterView implements UnitView {
   readonly hitProxy: THREE.Mesh;
   readonly height: number;
   readonly def: MonsterDef;
+  readonly element: ElementId | null;
   hpPct = 100;
   dead = false;
   private tag: THREE.Sprite;
@@ -272,7 +298,9 @@ export class MonsterView implements UnitView {
     this.height = this.model.height;
     this.root.add(this.model.root);
     const nameColor = this.def.boss ? '#ffb347' : this.def.aggressive ? '#ff7b6b' : '#f5e27a';
-    this.tag = createNameTag(this.def.name, `${this.def.boss ? 'Thủ lĩnh · ' : ''}Cấp ${level}`, nameColor);
+    this.element = this.def.noElement ? null : monsterElement(this.def.id);
+    const el = this.element && ELEMENTS[this.element];
+    this.tag = createNameTag(this.def.name, `${this.def.boss ? 'Thủ lĩnh · ' : ''}Cấp ${level}`, nameColor, null, false, undefined, el ? { text: el.name, color: el.css } : undefined);
     this.tag.position.y = this.height + 0.55;
     this.hpBar = new HpBar(this.def.boss ? '#ff8c1a' : '#d9443a');
     this.hpBar.sprite.position.y = this.height + 0.1;

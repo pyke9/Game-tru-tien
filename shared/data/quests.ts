@@ -1,5 +1,5 @@
 import { HUNTING_GROUNDS } from './monsters';
-import { expToNext } from '../progression';
+import { MAX_LEVEL, expToNext } from '../progression';
 
 /**
  * Nhiệm vụ. Chuỗi chính dẫn người chơi từ quảng trường qua lần lượt các vùng quái.
@@ -28,6 +28,8 @@ export interface QuestDef {
   level: number;
   /** Nhiệm vụ phải xong trước. */
   requires?: string;
+  /** Bậc hảo cảm cần có với người giao (nhiệm vụ riêng, xem shared/kin.ts). */
+  bond?: number;
   objectives: Objective[];
   rewards: QuestReward;
   /** Lời NPC khi giao nhiệm vụ. */
@@ -58,6 +60,11 @@ const FIELD_NOTES: Record<string, [string, string]> = {
   huyet_ai: ['Dấu ấn đỏ đã hiện trên cổng ải. Lang Vương đang gọi bầy về.', 'xóa ấn triệu hồi trên cổng'],
   van_phong: ['Trên đèo có tiếng gió rít cả lúc trời lặng. Đội tiền vệ vừa phát tín hiệu cầu cứu.', 'làm còi hiệu xuyên qua gió đèo'],
   vo_cuc: ['Thạch Vương đã thức tỉnh. Hạ nó trước khi trận nhãn dưới đài vỡ tan.', 'khép trận nhãn và trả bình yên cho sơn môn'],
+  tich_van: ['Mây đáp xuống đất rồi không bay lên nữa. Người đi vào đó không nghe thấy cả tiếng bước chân mình.', 'gọi mây tan khỏi lối lên núi'],
+  tan_tinh: ['Đêm qua một ngôi sao vỡ rơi xuống gò. Sáng nay các mảnh vỡ biết đi.', 'ghép lại bản đồ sao đã mất một góc'],
+  co_moc: ['Cây trong rừng già đi trăm năm chỉ sau một đêm, và lũ thú ăn rễ thì lớn gấp đôi.', 'giữ cho gốc cây cổ nhất còn nảy chồi'],
+  nhat_thuc: ['Trên đồng ấy mặt trời lặn giữa trưa. Đá hút nắng, và đang đứng dậy.', 'trả nắng lại cho mùa màng của thôn'],
+  quy_khu: ['Nước từ mọi khe suối đổ về vực mà vực không đầy. Kẻ canh vực đã mở mắt.', 'đóng miệng vực trước khi nó nuốt tới sơn môn'],
 };
 
 function expeditionQuests(): QuestDef[] {
@@ -69,7 +76,7 @@ function expeditionQuests(): QuestDef[] {
     // Two-objective zones have no report quest. Pay a larger share per objective.
     const share = i % 2 === 0 ? 0.65 : 0.95;
     const reward = (level: number) => ({
-      exp: Math.round(expToNext(Math.min(level, 59)) * share), gold: level * 12,
+      exp: Math.round(expToNext(Math.min(level, MAX_LEVEL - 1)) * share), gold: level * 12,
     });
     const huntId = g.id + '_hunt';
     const count = monster.boss ? 1 : 5;
@@ -233,6 +240,52 @@ export const QUESTS: readonly QuestDef[] = [
     hint: 'Hạ Hắc Phong Lang Vương ở giữa Hắc Phong Cốc.',
   },
   ...expeditionQuests(),
+  // ---------- Nhiệm vụ riêng, mở khi đã thân thiết ----------
+  {
+    id: 'kin_van_hac', name: 'Chén trà thứ hai', giver: 'van_hac', turnIn: 'van_hac', level: 7, bond: 2,
+    objectives: [{ type: 'talk', npc: 'ba_to' }, { type: 'kill', monster: 'thach_khoi', count: 6 }],
+    rewards: { exp: 4000, gold: 200, items: [{ id: 'tay_tuy_dan', n: 1 }] },
+    offer: 'Sư đệ ta từng hay ngồi ở thạch cốc phía tây. Nay nơi ấy đầy Thạch Khôi. Xin giúp ta ít trà ở chỗ Bà Tô, dọn chỗ đó, rồi rót một chén để lại.',
+    progress: 'Trà thì ở dược điếm, còn chỗ ngồi cũ của đệ ấy ở thạch cốc phía tây xa.',
+    complete: 'Chén trà cạn rồi? ...Gió ở đó khô lắm. Chắc là gió thôi.',
+    hint: 'Xin trà của Bà Tô, dọn Thạch Khôi ở thạch cốc.',
+  },
+  {
+    id: 'kin_han_thiet', name: 'Lửa mười năm', giver: 'han_thiet', turnIn: 'han_thiet', level: 7, bond: 2,
+    objectives: [{ type: 'talk', npc: 'ly_tuan_son' }, { type: 'kill', monster: 'thach_khoi', count: 8 }],
+    rewards: { exp: 4000, gold: 100, items: [{ id: 'mat_luyen_thach', n: 12 }] },
+    offer: 'Muốn rèn lại đao thì phải biết nó gãy thế nào. Người duy nhất thấy là lão Lý. Ta không đi hỏi đâu. Ngươi đi. Tiện đập tám con Thạch Khôi cho ta lấy đá tôi.',
+    progress: 'Hỏi lão Lý chưa? Hỏi rồi thì đập đá đi.',
+    complete: 'Lão nói đao chặn ba nhát mới gãy à. Ba nhát... Thằng bé đứng lại chặn hậu. Lửa của ta không non.',
+    hint: 'Hỏi Lý Tuần Sơn về thanh đao, hạ Thạch Khôi ở thạch cốc.',
+  },
+  {
+    id: 'kin_ba_to', name: 'Thuốc trao tận tay', giver: 'ba_to', turnIn: 'ba_to', level: 7, bond: 2,
+    objectives: [{ type: 'talk', npc: 'van_hac' }, { type: 'talk', npc: 'ly_tuan_son' }, { type: 'kill', monster: 'thanh_lang', count: 6 }],
+    rewards: { exp: 4000, gold: 100, items: [{ id: 'pot_hp_2', n: 12 }, { id: 'pot_mp_2', n: 12 }] },
+    offer: 'Ông già ngoài cổng ho mấy đêm nay, còn cậu Lý thì vai cũ lại đau. Đem thuốc cho hai người đó giúp lão thân, cứ bảo là hàng sắp hỏng. Mà đường tây có sói, dọn luôn cho xe chở thảo.',
+    progress: 'Đưa thuốc rồi chứ? Nhớ nói là hàng sắp hỏng đấy nhé.',
+    complete: 'Hai người đó tin thật à? Ha! ...Cái gì, cả hai đều gửi lời cảm ơn? Đồ lắm chuyện.',
+    hint: 'Đưa thuốc cho Vân Hạc và Lý Tuần Sơn, hạ Thanh Lang ở thảo nguyên.',
+  },
+  {
+    id: 'kin_ly_tuan_son', name: 'Đường tuần cũ', giver: 'ly_tuan_son', turnIn: 'ly_tuan_son', level: 9, bond: 2,
+    objectives: [{ type: 'kill', monster: 'thanh_lang', count: 6 }, { type: 'kill', monster: 'hac_lang', count: 8 }],
+    rewards: { exp: 5000, gold: 400, items: [{ id: 'mat_ho_phu', n: 3 }] },
+    offer: 'Đường tuần đêm bỏ hoang mười năm. Ta muốn đi lại nó một lần. Dọn thảo nguyên và Hắc Phong Cốc, phần còn lại ta tự đi. Đây không phải quân lệnh, là ta nhờ.',
+    progress: 'Từ thảo nguyên tới Hắc Phong Cốc. Đúng con đường em ta đã đi.',
+    complete: 'Ta đi hết rồi. Cuối đường có một cành trúc, ai đó cắm từ lâu. Hóa ra không phải chỉ mình ta nhớ.',
+    hint: 'Hạ Thanh Lang ở thảo nguyên và Hắc Lang ở Hắc Phong Cốc.',
+  },
+  {
+    id: 'kin_thanh_y', name: 'Đất cháy', giver: 'thanh_y', turnIn: 'thanh_y', level: 7, bond: 2,
+    objectives: [{ type: 'talk', npc: 'han_thiet' }, { type: 'kill', monster: 'moc_linh', count: 8 }],
+    rewards: { exp: 4000, gold: 100, items: [{ id: 'pot_mp_3', n: 4 }, { id: 'pot_hp_3', n: 4 }] },
+    offer: 'Ta muốn trồng lại vườn! Nhưng cuốc gãy rồi, ngươi hỏi Hàn Thiết giúp ta một cái được không? Với lại Mộc Linh nhiễm tà vẫn quanh quẩn ở đó. Đánh chúng tỉnh lại thôi, đừng giận chúng nhé.',
+    progress: 'Hàn Thiết trông dữ vậy thôi, xin cuốc là cho đấy. Mộc Linh thì ở rừng tây bắc.',
+    complete: 'Hàn Thiết rèn cho ta cuốc mới à? Có khắc cả một chiếc lá này. Ông ấy bảo là... vết búa lỡ tay? Ừ, tất nhiên rồi.',
+    hint: 'Xin cuốc của Hàn Thiết, hạ Mộc Linh ở rừng Mộc Linh.',
+  },
 ];
 
 const byId = new Map(QUESTS.map((q) => [q.id, q]));
@@ -263,10 +316,11 @@ export function emptyQuestLog(): QuestLog {
 }
 
 /** Lý do chưa nhận được nhiệm vụ, hoặc null nếu nhận được. */
-export function questAvailability(q: QuestDef, log: QuestLog, level: number): string | null {
+export function questAvailability(q: QuestDef, log: QuestLog, level: number, bondLevelOf?: (npc: string) => number): string | null {
   if (log.done.includes(q.id)) return 'Đã hoàn thành.';
   if (log.active[q.id]) return 'Đang làm.';
   if (q.requires && !log.done.includes(q.requires)) return `Cần hoàn thành "${getQuest(q.requires)?.name}" trước.`;
+  if (q.bond && (bondLevelOf?.(q.giver) ?? 0) < q.bond) return 'Cần thân thiết hơn.';
   if (level < q.level) return `Cần đạt cấp ${q.level}.`;
   return null;
 }

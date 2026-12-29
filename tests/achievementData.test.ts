@@ -4,11 +4,11 @@ import { getItem } from '../shared/data/items';
 import { DAILY_QUESTS } from '../shared/data/dailyQuests';
 import { REALMS } from '../shared/progression';
 
-it('at least 30 distinct achievements in eight groups with valid titles and rewards', () => {
+it('at least 30 distinct achievements in nine groups with valid titles and rewards', () => {
   expect(new Set(ACHIEVEMENTS.map(d => d.id)).size).toBe(ACHIEVEMENTS.length);
   expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(30);
   expect(new Set(ACHIEVEMENTS.map(d => d.group))).toEqual(new Set(Object.keys(GROUP_NAMES)));
-  expect(Object.keys(GROUP_NAMES)).toHaveLength(8);
+  expect(Object.keys(GROUP_NAMES)).toHaveLength(9);
   for (const d of ACHIEVEMENTS) {
     expect(TITLES.get(d.titleId)).toBeTruthy();
     for (const i of d.reward.items ?? []) expect(getItem(i.id)).toBeDefined();

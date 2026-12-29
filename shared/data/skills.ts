@@ -33,6 +33,9 @@ export interface SkillDef {
   fx: SkillFx;
   /** Cộng thêm % bạo kích khi đánh từ sau lưng hoặc từ trạng thái tàng hình. */
   backstabCrit?: number;
+  /** Do linh căn thêm vào khi ra chiêu (`harmonize`), không khai trong dữ liệu gốc. */
+  crit?: number;
+  hpCost?: number;
   description: string;
   note?: string;
 }

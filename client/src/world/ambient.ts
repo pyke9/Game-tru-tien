@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/rng';
 import { pavilion } from './architecture';
+import { mergeStatic } from './mergeStatic';
 import { GLSL_NOISE, displace, globalUniforms, mergeColored } from './shared';
 
 /**
@@ -89,7 +90,7 @@ export class Ambient {
       const top = displace(new THREE.CylinderGeometry(14.5, 14, 2.5, 18, 1), 0.8, seed + 1, 0.2);
       const geo = mergeColored([
         { geo: rock, color: 0x7a6e60, jitter: 0.3 },
-        { geo: top, color: 0x5f9a3e, jitter: 0.2 },
+        { geo: top, color: 0x68926a, jitter: 0.2 },
       ]);
       // Rễ / đá con treo bên dưới
       const bits = [];
@@ -108,7 +109,7 @@ export class Ambient {
       for (let i = 0; i < 4; i++) {
         const tree = new THREE.Mesh(
           displace(new THREE.IcosahedronGeometry(2.2, 1), 0.4, seed + 9 + i),
-          new THREE.MeshStandardMaterial({ color: rand() < 0.4 ? 0xf0a8c0 : 0x3f7a36, roughness: 0.8, flatShading: true }),
+          new THREE.MeshStandardMaterial({ color: rand() < 0.4 ? 0xe9aebf : 0x446f55, roughness: 0.8, flatShading: true }),
         );
         const a = rand() * Math.PI * 2;
         tree.position.set(Math.cos(a) * 10, 4, Math.sin(a) * 10);
@@ -121,6 +122,7 @@ export class Ambient {
       g.position.set(Math.cos(sp.a) * sp.r, y, Math.sin(sp.a) * sp.r);
       g.rotation.y = rand() * Math.PI * 2;
       // Đảo xa: không đổ bóng (ngoài khung bóng), không cần
+      mergeStatic(g);
       this.islands.push({ root: g, baseY: y, phase: rand() * 10 });
       this.group.add(g);
     }

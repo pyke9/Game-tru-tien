@@ -2,7 +2,7 @@ import type { AttributeSet, SectDef } from './data/sects';
 
 /** Cảnh giới, cấp, kinh nghiệm và chỉ số. Số liệu là bản khởi điểm, sẽ chỉnh khi cân bằng. */
 
-export const MAX_LEVEL = 60;
+export const MAX_LEVEL = 75;
 /** Cấp mở khóa ngự kiếm (giữa cảnh giới Trúc Cơ). */
 export const FLIGHT_MIN_LEVEL = 20;
 export const BASE_ATTRIBUTE = 5;
@@ -19,6 +19,7 @@ export const REALMS: readonly Realm[] = [
   { id: 'truc_co', name: 'Trúc Cơ', minLevel: 16, maxLevel: 30 },
   { id: 'kim_dan', name: 'Kim Đan', minLevel: 31, maxLevel: 45 },
   { id: 'nguyen_anh', name: 'Nguyên Anh', minLevel: 46, maxLevel: 60 },
+  { id: 'hoa_than', name: 'Hóa Thần', minLevel: 61, maxLevel: 75 },
 ];
 
 export function realmForLevel(level: number): Realm {

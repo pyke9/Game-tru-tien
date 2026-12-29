@@ -1,8 +1,10 @@
 import { sectSkills } from '../../../shared/data/skills';
 import { countItem } from '../../../shared/inventory';
+import { ELEMENTS, harmonyOf, skillElement } from '../../../shared/elements';
 import { maxSkillLevel, skillResetCost, skillUpgradeCost } from '../../../shared/skillScaling';
 import { skillText } from '../../../shared/skillText';
 import type { UiActions, UiState } from './inventoryUi';
+import { skillIcon } from './icons';
 import { confirmBox, GameWindow } from './window';
 
 export class SkillWindow extends GameWindow {
@@ -68,9 +70,12 @@ export class SkillWindow extends GameWindow {
       const price = skillUpgradeCost(lv + 1, level);
       const row = line(this.body);
       row.className = 'skill-entry';
+      row.insertAdjacentHTML('beforeend', skillIcon(sk, this.st.root));
       const status = level < sk.unlockLevel ? 'Cần cấp ' + sk.unlockLevel : !lv ? 'Chưa chọn Đạo' : lv >= cap ? 'Đạt trần' : '+1 · ' + price + ' vàng';
       button(row, status, !lv || lv >= cap || !points || gold < price, () => this.act.send({ t: 'skillup', id: sk.id }));
       line(row, sk.name + (lv ? ' · Bậc ' + lv : '') + ' · Mở cấp ' + sk.unlockLevel).className = 'skill-heading';
+      const e = skillElement(sk, this.st.root), h = harmonyOf(sk, this.st.root);
+      if (e) line(row, (e === 'all' ? 'Đủ ngũ hành' : 'Hệ ' + ELEMENTS[e].name) + (h ? ' · ' + h.name + ': ' + h.text : '')).style.color = e === 'all' ? '#f0d78c' : ELEMENTS[e].css;
       line(row, sk.mpCost + ' linh lực · ' + skillText(sk, lv || 1));
     }
     this.body.scrollTop = scroll;

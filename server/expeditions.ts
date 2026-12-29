@@ -49,10 +49,11 @@ export class Expeditions {
       run:run && {mode:run.mode,floor:run.floor,enemy:run.mob.id,ward:run.ward,
         seconds:Math.ceil((run.end-this.w.tick)/SIM_HZ),tasks:[...run.tasks],points:run.players.get(p.record.id)!}};
   }
+  busy(p:Player) { return this.active.has(p.record.id); }
   action(p:Player,a:unknown) {
     const id=p.record.id, t=data(p), run=this.active.get(id);
     const fail=(s:string)=>this.w.notice(p,s);
-    if(typeof a!=='string'||!p.alive||p.state.flying||this.w.quests.journey.view(p)?.trial) return fail('Cần đứng trên đất ngoài thử thách.');
+    if(typeof a!=='string'||!p.alive||p.state.flying||this.w.quests.journey.view(p)?.trial||this.w.cultivation.active(p)||this.w.kin.fighting(p)) return fail('Cần đứng trên đất ngoài thử thách.');
     if(run) {
       if(a==='leave') return this.finish(run,'Đã rút lui');
       const role=a as Role;
@@ -100,7 +101,7 @@ export class Expeditions {
     const group=[p,...pool.filter(q=>{
       const ready=this.ready.get(q);
       return q!==p&&ready?.mode===k&&ready.until>this.w.tick&&q.alive&&near(q,center(k),7)
-        && !this.active.has(q.record.id)&&!this.w.quests.journey.view(q)?.trial;
+        && !this.active.has(q.record.id)&&!this.w.quests.journey.view(q)?.trial&&!this.w.cultivation.active(q)&&!this.w.kin.fighting(q);
     })].slice(0,k==='pair'?2:k==='tower'||k==='mist'?1:5);
     const waiting=this.ready.get(p);
     const confirmed=waiting?.mode===k&&waiting.until>this.w.tick;

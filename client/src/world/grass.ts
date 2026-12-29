@@ -82,7 +82,7 @@ export class GrassField {
             vec3 petals[4] = vec3[4](vec3(1.0, 0.88, 0.35), vec3(0.95, 0.55, 0.75), vec3(0.75, 0.7, 1.0), vec3(1.0, 1.0, 0.95));
             vColor = petals[int(hueN * 3.99)];
           #else
-            vec3 base = mix(vec3(0.17, 0.33, 0.1), vec3(0.3, 0.45, 0.14), meadow);
+            vec3 base = mix(vec3(0.15, 0.29, 0.17), vec3(0.31, 0.42, 0.22), meadow);
             vColor = mix(base, base * vec3(1.15, 1.05, 0.7), hueN * 0.5);
             vColor = mix(vColor, vec3(0.5, 0.55, 0.3), smoothstep(45.0, 85.0, ground));
           #endif

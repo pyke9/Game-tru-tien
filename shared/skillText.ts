@@ -29,7 +29,8 @@ function describe(e: EffectDef, name: string): string {
     case 'lifesteal': return `Hút máu ${e.pct}%.`;
     case 'taunt': return 'Khiêu khích quái.';
     case 'cleanse': return 'Giải hiệu ứng bất lợi.';
-    case 'dash': return e.mode === 'behind_target' ? 'Lướt ra sau mục tiêu.' : 'Lướt ' + (e.distance ?? 0) + ' m.';
+    case 'dash': return e.mode === 'behind_target' ? 'Lướt ra sau mục tiêu.' :
+      e.mode === 'to_target' ? 'Lướt tới trước mục tiêu.' : 'Lướt ' + (e.distance ?? 0) + ' m.';
   }
 }
 

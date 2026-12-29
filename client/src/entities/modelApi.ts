@@ -6,6 +6,7 @@ import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import type { NpcStyle } from './characterLooks';
 import { MonsterModel } from './monsterModel';
+import { monsterFromFile } from './modelLibrary';
 import type { ModelLod } from './lod';
 import type { Expression } from './motion/expression';
 import type { Wind } from '../../../shared/wind';
@@ -93,12 +94,12 @@ export interface ModelFactory {
   monster(def: MonsterDef): MonsterView;
 }
 
-/** Model dựng hoàn toàn bằng code (CharacterModel, MonsterModel). */
+/** Model dựng bằng code; quái nào có file GLB (khai báo trong `assets.ts`) thì dùng file. */
 export const proceduralFactory: ModelFactory = {
   character(sect, ap, npc) {
     return new CharacterModel(sect, npc, ap);
   },
   monster(def) {
-    return new MonsterModel(def);
+    return monsterFromFile(def) ?? new MonsterModel(def);
   },
 };

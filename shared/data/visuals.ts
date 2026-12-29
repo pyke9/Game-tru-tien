@@ -7,14 +7,14 @@ import type { EnhanceMap, Equipment } from '../inventory';
  * (`characterParts.ts`, task 5.11). File này không import client và không ảnh hưởng chỉ số (2.10).
  *
  * Bậc 1 mộc mạc (gỗ, vải, cỏ), bậc 2 có viền và kim loại thường, bậc 3 tinh xảo (khắc, ngọc, tua).
- * Bậc 4–6 dùng bộ màu và phụ kiện theo cảnh giới.
+ * Bậc 4–7 dùng bộ màu và phụ kiện theo cảnh giới.
  */
 
 export type VisualSlot = 'weapon' | 'head' | 'body' | 'feet';
 export const VISUAL_SLOTS: readonly VisualSlot[] = ['weapon', 'head', 'body', 'feet'];
 export type Material = 'cloth' | 'leather' | 'metal' | 'jade' | 'bone' | 'wood' | 'stone';
 export type WeaponKind = 'sword' | 'staff' | 'talisman' | 'fan' | 'banner' | 'daggers';
-export type VisualTier = 1 | 2 | 3 | 4 | 5 | 6;
+export type VisualTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Chi tiết phụ gắn thêm lên hình gốc; bậc cao có nhiều chi tiết hơn. */
 export type VisualDetail =
@@ -179,6 +179,7 @@ const ADVANCED_COLORS: readonly VisualDef['palette'][] = [
   [0x19404b, 0x75e3d8, 0xe0fff7],
   [0x282854, 0xc2afff, 0xffdc82],
   [0x481935, 0xf1b655, 0xfff0cb],
+  [0xdfe9f2, 0x3f9fc4, 0xffe9a8],
 ];
 
 function advancedVariant(base: VisualDef, tier: VisualTier): VisualDef {

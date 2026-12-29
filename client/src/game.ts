@@ -18,7 +18,7 @@ import { NPCS, NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import { FACTION_NAMES, getSect } from '../../shared/data/sects';
 import { sectSkills, type SkillDef } from '../../shared/data/skills';
 import { stepMovement, staminaAt, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
-import { FLIGHT_MIN_LEVEL, canFly } from '../../shared/progression';
+import { FLIGHT_MIN_LEVEL, REALMS, canFly, realmForLevel } from '../../shared/progression';
 import {
   FLAG_CASTING,
   FLAG_COMBAT,
@@ -26,6 +26,8 @@ import {
   FLAG_FLYING,
   FLAG_GROUNDED,
   FLAG_PK,
+  FLAG_MEDITATE,
+  FORM_SHIFT,
   FLAG_STEALTH,
   type CharacterInfo,
   type CombatEvent,
@@ -36,8 +38,18 @@ import { lerp, lerpAngle } from '../../shared/rng';
 import { getHeightfield, type Heightfield } from '../../shared/terrain';
 import { AutoPilot } from './autoPilot';
 import { JourneyUi } from './ui/journeyUi';
+import { FateUi, KinWindow } from './ui/kinUi';
+import { FORM_GLYPHS, PathWindow } from './ui/pathUi';
+import { FORMS, getForm } from '../../shared/path';
+import { ELEMENTS, type ElementId } from '../../shared/elements';
+import { ElementFx } from './fx/elementFx';
+import { CultivationWindow } from './ui/cultivationUi';
+import { TribulationScene } from './entities/tribulationScene';
+import { createDemonView } from './entities/demonView';
+import { countItem } from '../../shared/inventory';
+import { breakthroughAt, type TribView } from '../../shared/breakthrough';
 import { TravelUi } from './ui/travel';
-import { relics } from '../../shared/journey';
+import { ALTAR, relics } from '../../shared/journey';
 import { OrbitCamera } from './cameraController';
 import { Avatar, MonsterView, type UnitView } from './entities/avatar';
 import type { GearVis } from './entities/modelApi';
@@ -72,14 +84,15 @@ import { SettingsWindow, getOthersFx, isShakeOn } from './ui/settingsUi';
 import { HitFeedback, planHitFeedback } from './fx/hitFeedback';
 import { TelegraphRenderer } from './fx/telegraphRenderer';
 import { GameWindow, hideTooltip } from './ui/window';
-import type { Hud } from './ui/hud';
+import type { Hud, MenuId } from './ui/hud';
 import { Environment, type GfxQuality } from './world/environment';
 import { WeatherRenderer } from './world/weather';
 import { NearShadow, nearShadowSet } from './world/nearShadow';
+import { GFX, GFX_ORDER, type GfxPreset } from './world/gfx';
 import { PostFx, loadQuality, saveQuality } from './world/postfx';
 import { gameHours, DEFAULT_DAY_MINUTES, DEFAULT_TZ } from '../../shared/gameClock';
 import type { WeatherState } from '../../shared/gameClock';
-import { skyState } from './world/skyState';
+import { skyState, stormSky } from './world/skyState';
 import { WORLD_ZONE_ID, WORLD_ZONE_SEED, DEFAULT_WEATHER } from './entities/windState';
 import { isSheltered, ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../shared/structures';
 import { TRAILS } from '../../shared/world/trails';
@@ -136,6 +149,9 @@ export class Game {
   private env: Environment;
   private post: PostFx;
   private nearShadow: NearShadow;
+  private glLost = false;
+  private preset: GfxPreset = 'high';
+  /** Mức hai bậc suy từ `preset`, cho hạt, chi tiết nhân vật, đèn. */
   private quality: GfxQuality = 'high';
   /** Đếm ngược tới lần gán LOD kế tiếp (mỗi `LOD_INTERVAL` giây). */
   private lodTimer = 0;
@@ -166,7 +182,6 @@ export class Game {
   private pending: MoveInput[] = [];
   private seq = 0;
   private wantFly = false;
-  private meditating = false;
   private selfYaw = 0;
   private faceYaw: number | null = null;
   private faceUntil = 0;
@@ -194,6 +209,12 @@ export class Game {
   private tracker: QuestTracker;
   private autoPilot: AutoPilot;
   private journey: JourneyUi;
+  private cultWin: CultivationWindow;
+  private kinWin: KinWindow;
+  private pathWin: PathWindow;
+  private fate: FateUi;
+  private elementFx: ElementFx;
+  private trib: TribulationScene;
   private travel: TravelUi;
   private interactHint: HTMLElement;
 
@@ -265,6 +286,16 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
+    // Trình duyệt có thể thu hồi đồ họa 3D (máy ngủ, driver treo). Ngưng vẽ tới khi có lại, game vẫn giữ kết nối.
+    this.renderer.domElement.addEventListener('webglcontextlost', () => {
+      this.glLost = true;
+      this.hud.message('Trình duyệt vừa ngắt đồ họa 3D, đang chờ khôi phục. Nếu hình không trở lại, hãy tải lại trang.', 'warn');
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.glLost = false;
+      this.applyQuality(this.preset);
+      this.hud.message('Đã khôi phục đồ họa 3D.', 'system');
+    });
 
     this.renderer.toneMappingExposure = 1.05;
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 5000);
@@ -322,8 +353,10 @@ export class Game {
       () => this.conn.send({ t: 'respawn' }),
     );
     this.combatUi.addPotionSlots((k) => this.usePotion(k));
+    this.combatUi.addDharmaSlot(() => this.manifest());
 
     this.ui = initialUiState(this.selfAvatar.sect, this.self.level, this.self.exp);
+    this.ui.root = this.self.root;
     const actions: UiActions = {
       send: (msg) => this.conn.send(msg),
       flash: (t) => this.combatUi.flashMessage(t),
@@ -370,13 +403,44 @@ export class Game {
       this.autoPilot.stop();
       this.conn.send({ t:'journey', stage:j.stage, action });
     });
+    this.cultWin = new CultivationWindow(uiRoot, quests, (action, pill) => {
+      if (action === 'start') this.conn.send({ t: 'ascend', pill });
+      else if (action === 'cancel') this.conn.send({ t: 'ascend_cancel' });
+      else if (action === 'meditate') this.toggleMeditation();
+      else if (action === 'guide') this.autoPilot.travelTo(ALTAR, 'Lôi đài');
+      else if (this.me?.cult?.trib?.enemy) this.setTarget(this.me.cult.trib.enemy);
+    }, (id) => this.conn.send({ t: 'root', id }));
+    this.pathWin = new PathWindow(uiRoot, this.ui, {
+      open: (id) => this.openMenu(id, false),
+      vow: (id) => this.conn.send({ t: 'vow', id }),
+      form: (form) => this.conn.send({ t: 'dharma', form }),
+      exp: () => this.self.exp,
+    });
+    this.kinWin = new KinWindow(uiRoot, this.ui, (npc) => {
+      const n = getNpc(npc)!;
+      this.autoPilot.travelTo(n, n.name);
+    });
+    this.fate = new FateUi(this.scene, this.hf, uiRoot, quests, this.ui, {
+      choose: (choice) => {
+        this.autoPilot.stop();
+        this.conn.send({ t: 'fate', choice });
+      },
+      go: (at, label) => this.autoPilot.travelTo(at, label),
+      target: (id) => this.setTarget(id),
+    });
+    this.elementFx = new ElementFx(this.scene);
+    this.trib = new TribulationScene(this.scene, this.hf, {
+      shake: (amp) => this.hitFx.apply({ stop: 0, shake: { amp, dur: 0.25 }, knock: null, roles: { attackerStop: false, victimStop: false, victimKnock: false } }, null, null, null, null),
+      thunder: (vol, big) => audio.play(big ? 'thunderBig' : 'thunder', vol),
+      shockwave: (x, z, r, color) => this.fx.shockwave(() => new THREE.Vector3(x, this.hf.heightAt(x, z) + 0.1, z), r, color),
+    });
     this.tracker = new QuestTracker(quests, this.ui);
     this.partyFrame = new PartyFrame(uiRoot, () => this.selfId, actions, (id) => this.setTarget(id));
     this.prompts = new RequestPrompts(uiRoot);
     this.tradeWin = new TradeWindow(uiRoot, this.ui, actions);
     this.settingsWin = new SettingsWindow(uiRoot, {
       conn: () => this.conn,
-      quality: () => this.quality,
+      quality: () => this.preset,
       setQuality: (q) => {
         this.applyQuality(q);
         saveQuality(q);
@@ -408,9 +472,9 @@ export class Game {
         manualInput: () => this.manualMoveInput(),
         notify: (text) => this.hud.message(text, 'system'),
       },
-      uiRoot,
+      quests,
     );
-    hud.onSettings = () => this.settingsWin.toggle();
+    hud.onMenu = (id) => this.openMenu(id);
     hud.onChat = (text, ch) => this.onChatInput(text, ch);
     this.updatePkButton();
     this.interactHint = document.createElement('div');
@@ -426,6 +490,8 @@ export class Game {
     this.roster.set(this.self.id, this.self);
 
     this.bindNetwork();
+    // Tin welcome đã được sảnh nhận trước khi Game tồn tại: áp giờ, thời tiết của máy chủ ngay tại đây.
+    this.onWelcome(welcome);
     this.bindKeys();
     window.addEventListener('resize', this.onResize);
 
@@ -530,11 +596,20 @@ export class Game {
       if (m.player.id === this.selfId) {
         const leveled = m.player.level !== this.self.level;
         const couldFly = canFly(this.self.level);
+        const newRoot = m.player.root && m.player.root !== this.self.root ? m.player.root : null;
         this.self = m.player;
         this.selfAvatar.setInfo(m.player);
         this.hud.setCharacter(m.player);
         this.ui.level = m.player.level;
         this.ui.exp = m.player.exp;
+        this.ui.root = m.player.root;
+        if (newRoot) {
+          this.cultWin.close();
+          this.cultWin.announceRoot(newRoot);
+          this.fx.buff(() => this.selfAvatar.root.position, ELEMENTS[newRoot].color);
+          for (let i = 0; i < 4; i++) this.elementFx.hit(newRoot, this.selfAvatar.root.position.clone().add(new THREE.Vector3(0, 0.5 + i * 0.4, 0)), 1.6);
+          audio.play('levelup');
+        }
         this.refreshWindows();
         if (leveled && !couldFly && canFly(m.player.level)) this.hud.message('Đã có thể ngự kiếm: nhấn F.', 'system');
         if (leveled) {
@@ -618,6 +693,18 @@ export class Game {
       this.tradeWin.render();
       this.bagWin.render();
     });
+    this.listen('kin', (m) => {
+      const chase = m.view.fate?.enemies?.[0];
+      if (chase && !this.ui.kin?.fate?.enemies) this.setTarget(chase);
+      this.ui.kin = m.view;
+      this.refreshWindows();
+    });
+    this.listen('path', (m) => {
+      this.ui.path = m.view;
+      this.pathWin.render();
+    });
+    this.listen('kin_say', (m) => this.dialog.onSay(m.npc, m.text));
+    this.listen('fate_end', (m) => this.fate.ended(m));
     this.listen('quests', (m) => {
       this.ui.quests = m.log;
       this.refreshWindows();
@@ -682,6 +769,10 @@ export class Game {
     this.autoPilot.dispose();
     this.travel.dispose();
     this.journey.dispose();
+    this.cultWin.dispose();
+    this.fate.dispose();
+    this.trib.dispose();
+    this.elementFx.dispose();
     for (const off of this.offs) off();
     this.offs = [];
     this.input.dispose();
@@ -720,11 +811,13 @@ export class Game {
     this.serverTickAt = performance.now();
     const before = this.me?.journey;
     const journey = m.me.journey;
+    const tribBefore = this.me?.cult?.trib;
     if (before?.trial === 'flight' && journey?.trial !== 'flight') this.wantFly = false;
     this.me = m.me;
     this.ui.me = m.me;
+    this.onTribulation(tribBefore, m.me.cult?.trib);
     if (before?.stage !== journey?.stage || before?.trial !== journey?.trial || before?.seal !== journey?.seal ||
-        before?.paused !== journey?.paused || before?.altar !== journey?.altar || before?.ascended !== journey?.ascended) this.questLog.render();
+        before?.paused !== journey?.paused) this.questLog.render();
     const riding = m.companions?.[this.selfId];
     this.mountId = riding?.mount;
     this.selfAvatar.companions(riding?.mount,riding?.pet,(m.me.remountAt ?? 0)>m.tick);
@@ -822,9 +915,10 @@ export class Game {
       if (!def) continue;
       seen.add(id);
       const trial = id === journey?.enemy ? journey?.trial : undefined;
-      const appearance = trial === 'chief' ? { ...def, name:'Nanh Chúa', scale:1.55, color:0xa74a27 } :
-        trial === 'demon' ? { ...def, name:'Tâm ma · ' + this.self.name, color:0x69368a, scale:1.45 } : def;
-      this.pushSample(id, () => summon ? new SummonView(id, level, summon) : new MonsterView(id, appearance, level),
+      const appearance = trial === 'chief' ? { ...def, name:'Nanh Chúa', scale:1.55, color:0xa74a27 } : def;
+      const demon = id === m.me.cult?.trib?.enemy;
+      this.pushSample(id, () => summon ? new SummonView(id, level, summon) :
+        demon ? createDemonView(id, def, level, this.self.name, this.selfAvatar.sect, this.selfAvatar.appearance, this.selfAvatar.gear) : new MonsterView(id, appearance, level),
         { tick: m.tick, x, y, z, yaw, flags, hp });
       const view = this.entities.get(id)?.view;
       if (summon && view instanceof SummonView) view.info = summon;
@@ -901,10 +995,17 @@ export class Game {
     const to = dv ? { x: dv.root.position.x, z: dv.root.position.z } : null;
     this.hitFx.apply(plan, sv ?? null, dv ?? null, from, to, { self: this.selfId, src: ev.s, dst: ev.d });
     this.skillFx.onHit(ev);
+    if (ev.h === 'dmg' && ev.el && dv && dv.root.position.distanceToSquared(this.camera.position) < 1600) {
+      this.elementFx.hit(ev.el, dv.root.position.clone().add(new THREE.Vector3(0, dv.height * 0.6, 0)), (ev.p ? 0.4 : ev.x === 1 ? 1.7 : ev.x === -1 ? 0.6 : 1) * (this.quality === 'low' ? 0.5 : 1));
+    }
     const mine = ev.s === this.selfId || ev.d === this.selfId;
     if (!mine || !dv) return;
     const at = () => this.headPos(ev.d);
-    if (ev.h === 'dmg') this.floats.show(at, ev.d === this.selfId ? `-${ev.a}` : `${ev.a}`, ev.d === this.selfId ? 'taken' : 'dealt', !!ev.c);
+    if (ev.h === 'dmg') this.floats.show(at, ev.d === this.selfId ? `-${ev.a}` : `${ev.a}`, ev.d === this.selfId ? 'taken' : 'dealt', !!ev.c, {
+      // Số mình gây ra mang màu hệ; số mình nhận giữ màu đỏ để không lẫn.
+      ...(ev.el && ev.d !== this.selfId ? { color: ELEMENTS[ev.el].css } : {}),
+      ...(ev.x && !ev.p ? (ev.d === this.selfId ? { note: ev.x > 0 ? 'Bị khắc' : '' } : { note: ev.x > 0 ? 'Khắc chế' : 'Bị kháng', weak: ev.x < 0 }) : {}),
+    });
     else if (ev.h === 'heal') this.floats.show(at, `+${ev.a}`, 'heal', !!ev.c);
     else if (ev.h === 'miss') this.floats.show(at, 'Trượt', 'miss');
     else if (ev.h === 'absorb') this.floats.show(at, 'Hấp thụ', 'absorb');
@@ -923,6 +1024,14 @@ export class Game {
   /** Vẽ hiệu ứng, số sát thương, thông báo theo sự kiện chiến đấu từ server. */
   private onEvent(ev: CombatEvent): void {
     switch (ev.k) {
+      case 'bolt': {
+        const mine = ev.s === this.selfId;
+        const level = mine ? this.self.level : this.roster.get(ev.s)?.level ?? 0;
+        const d = Math.hypot(ev.x - this.state.x, ev.z - this.state.z);
+        return this.trib.strike(ev, breakthroughAt(level)?.realmId, Math.max(0, 1 - d / 70));
+      }
+      case 'ascend':
+        return this.onAscend(ev);
       case 'use': {
         const v = this.viewOf(ev.s);
         if (!v) return;
@@ -980,6 +1089,13 @@ export class Game {
         if (ev.s === this.selfId) this.hud.chargeHint(relics[ev.relic][0]);
         break;
       }
+      case 'dharma': {
+        const v = this.viewOf(ev.s);
+        if (!v) break;
+        this.fx.shockwave(() => v.root.position, 5, getForm(ev.f)!.color);
+        audio.play('gather', ev.s === this.selfId ? 1 : this.volAt(v.root.position));
+        break;
+      }
       case 'swordBurst':
         if (ev.s === this.selfId) this.hud.chargeHint('Kiếm Ấn bùng nổ!');
         break;
@@ -1005,6 +1121,11 @@ export class Game {
   }
 
   // ======================= Mục tiêu & kỹ năng =======================
+
+  /** Hệ của thân mục tiêu; vật triệu hồi và tâm ma không có hệ. */
+  private elementOf(v: UnitView): ElementId | null {
+    return v instanceof MonsterView ? v.element : v instanceof Avatar ? v.info.root ?? null : null;
+  }
 
   private isHostile(v: UnitView): boolean {
     if (v.dead) return false;
@@ -1288,13 +1409,19 @@ export class Game {
     this.shopWin.render();
     this.forgeWin.render();
     this.questLog.render();
+    this.kinWin.render();
+    this.pathWin.render();
     if (this.dialog.isOpen) this.dialog.render();
     for (const n of this.npcs) n.setMarker(npcMarker(this.ui, n.def.id));
   }
 
   /** Esc: đóng cửa sổ trên cùng trước, hết cửa sổ mới bỏ mục tiêu. */
   private closeTopWindow(): boolean {
-    const open = [this.mountUi,this.dailyUi,this.achievementUi,this.bossUi, this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
+    if (this.fate.isOpen) {
+      this.fate.dismiss();
+      return true;
+    }
+    const open = [this.hud.help, this.pathWin, this.kinWin, this.cultWin,this.mountUi,this.dailyUi,this.achievementUi,this.bossUi, this.skillWin, this.settingsWin, this.dialog, this.shopWin, this.forgeWin, this.guildWin, this.tradeWin, this.bagWin, this.charWin, this.questLog].filter((w) => w.isOpen) as GameWindow[];
     if (open.length === 0) return false;
     open.sort((a, b) => b.zIndex - a.zIndex)[0].close();
     hideTooltip();
@@ -1317,11 +1444,13 @@ export class Game {
       }
       this.wantFly = !this.wantFly;
     });
+    this.input.onPress('F2', () => this.hud.help.toggle());
     this.input.onPress('F3', () => this.debug.toggle());
     this.input.onPress('F4', () => {
-      this.applyQuality(this.quality === 'high' ? 'low' : 'high');
-      saveQuality(this.quality);
-      this.hud.message(`Đồ họa: ${this.quality === 'high' ? 'Cao' : 'Thấp'} (F4 để đổi)`, 'system');
+      const next = GFX_ORDER[(GFX_ORDER.indexOf(this.preset) + 1) % GFX_ORDER.length];
+      this.applyQuality(next);
+      saveQuality(next);
+      this.hud.message(`Đồ họa: ${GFX[next].name} (F4 để đổi)`, 'system');
     });
     this.input.onPress('Tab', () => this.tabTarget());
     this.input.onPress('F1', () => this.setTarget(this.selfId));
@@ -1332,7 +1461,11 @@ export class Game {
       this.setTarget(null);
     });
     this.input.bindSkillSlots(i => this.useSlot(i));
-    this.input.onPress('KeyV', () => { this.meditating = !this.meditating; });
+    this.input.onPress('KeyV', () => this.toggleMeditation());
+    this.input.onPress('KeyP', () => this.cultWin.toggle());
+    this.input.onPress('KeyX', () => this.kinWin.toggle());
+    this.input.onPress('KeyR', () => this.pathWin.toggle());
+    this.input.onPress('KeyT', () => this.manifest());
     this.input.onPress('KeyM', () => this.mountUi.toggle());
     this.input.onPress('KeyI', () => this.dailyUi.toggle());
     this.input.onPress('KeyY', () => this.achievementUi.toggle());
@@ -1354,6 +1487,57 @@ export class Game {
       if (id) this.interact(id);
     });
     this.input.onClick((x, y, b) => this.onClick(x, y, b));
+  }
+
+  /** Nút trên thanh công cụ làm đúng việc của phím tắt tương ứng. */
+  private openMenu(id: MenuId, toggle = true): void {
+    const windows: Partial<Record<MenuId, { toggle(): void; isOpen?: boolean; focus?(): void }>> = {
+      bag: this.bagWin, char: this.charWin, skills: this.skillWin, cult: this.cultWin, kin: this.kinWin, path: this.pathWin, quests: this.questLog, daily: this.dailyUi,
+      travel: this.travel, mount: this.mountUi, boss: this.bossUi, achieve: this.achievementUi, guild: this.guildWin, settings: this.settingsWin, help: this.hud.help,
+    };
+    const w = windows[id];
+    if (!toggle && w?.isOpen) w.focus?.();
+    else w?.toggle();
+  }
+
+  /** T: hiện pháp tướng; chưa chọn thì mở Đạo đồ để chọn. */
+  private manifest(): void {
+    if (this.me?.dh && !this.ui.path?.form) return this.openMenu('path', false);
+    this.conn.send({ t: 'dharma' });
+  }
+
+  private pathDrawn = 0;
+
+  private toggleMeditation(): void {
+    this.autoPilot.stop('Đã dừng tự động để thiền.');
+    this.conn.send({ t: 'meditate', on: !this.me?.cult?.meditating });
+  }
+
+  /** Đổi pha thiên kiếp: âm thanh, góc máy, tự chọn tâm ma. */
+  private onTribulation(before: TribView | undefined, now: TribView | undefined): void {
+    if (now?.phase === before?.phase) return;
+    if (now?.phase === 'gather') {
+      audio.play('gather');
+      this.orbit.cinematic(-0.12, 11, 2.6);
+    } else if (now?.phase === 'lightning') {
+      // Góc cao để thấy trọn vệt sét quanh chân; xoay chuột là lấy lại quyền ngay.
+      this.orbit.cinematic(0.62, 15, 120);
+    } else this.orbit.endCinematic();
+    if (now?.phase === 'demon' && now.enemy) {
+      audio.play('death');
+      this.setTarget(now.enemy);
+    }
+  }
+
+  private onAscend(ev: Extract<CombatEvent, { k: 'ascend' }>): void {
+    const v = this.viewOf(ev.s);
+    const mine = ev.s === this.selfId;
+    if (mine) this.cultWin.announce(ev.realm, ev.ok);
+    if (!ev.ok) return void (mine && audio.play('error'));
+    if (!v) return;
+    this.trib.ascend(v.root.position.clone(), REALMS[ev.realm].id);
+    audio.play('ascend', mine ? 1 : this.volAt(v.root.position));
+    if (mine) this.orbit.cinematic(0.02, 12, 5, 0.3);
   }
 
   /** Người chơi đang tự bấm phím / chuột để di chuyển (dùng để tự tắt chế độ tự động). */
@@ -1454,12 +1638,21 @@ export class Game {
     this.combatUi.updateStatuses(this.me?.st ?? [], tick);
     this.combatUi.updateDeath(this.me, tick);
     this.combatUi.updatePotions(this.potionCounts(), this.me, tick);
+    const form = getForm(this.ui.path?.form);
+    this.combatUi.updateDharma(this.me, form ? { name: form.name, css: form.css, glyph: FORM_GLYPHS[form.id] } : null, tick);
+    if (this.time > this.pathDrawn) {
+      this.pathDrawn = this.time + 1;
+      this.pathWin.render();
+    }
     this.updateNpcs(dt);
     this.updateEnvironment(dt);
     this.updateWater(dt);
     buildQueue.run();
-    this.updateNearShadows();
-    this.post.render();
+    if (!this.glLost) {
+      this.updateNearShadows();
+      this.post.adapt(dt);
+      this.post.render();
+    }
     this.updateStats(dt, now);
   };
 
@@ -1495,11 +1688,13 @@ export class Game {
     const camDists = [this.camera.position.distanceTo(this.selfAvatar.root.position)];
     const playerPos = this.selfAvatar.root.position;
     const SUN_SHADOW_RADIUS = 60;
-    const shaded: boolean[] = [true];
+    // Mức không có bóng chung thì ai cũng cần đĩa bóng dưới chân, kể cả mình.
+    const lit = GFX[this.preset].shadowSize > 0;
+    const shaded: boolean[] = [lit];
     for (const a of avatars) {
       feet.push(a.root.position);
       camDists.push(this.camera.position.distanceTo(a.root.position));
-      shaded.push(a.root.position.distanceTo(playerPos) < SUN_SHADOW_RADIUS);
+      shaded.push(lit && a.root.position.distanceTo(playerPos) < SUN_SHADOW_RADIUS);
     }
     const near = nearShadowSet(camDists, this.quality);
     const casters: THREE.Object3D[] = [];
@@ -1513,7 +1708,7 @@ export class Game {
     const serverMs = this.conn.serverNow();
     const envHours = gameHours(serverMs, this.dayMinutes, this.tz);
     const weather = this.weatherStates.get(this.currentZoneId) ?? DEFAULT_WEATHER;
-    const sky = skyState(envHours, weather);
+    const sky = stormSky(skyState(envHours, weather), this.trib.storm, this.trib.flash);
     this.env.update(this.time, this.camera.position, this.selfAvatar.root.position, sky);
     updateSceneWind(serverMs, weather, WORLD_ZONE_SEED);
     const sheltered = isSheltered(this.hf, this.camera.position.x, this.camera.position.y, this.camera.position.z);
@@ -1535,13 +1730,16 @@ export class Game {
     audio.setWaterfall(best);
   }
 
-  private applyQuality(q: GfxQuality): void {
+  private applyQuality(preset: GfxPreset): void {
+    const g = GFX[preset];
+    const q = g.base;
+    this.preset = preset;
     this.quality = q;
     this.lodTimer = 0;
-    this.env.setQuality(q);
-    this.post.setQuality(q);
+    this.env.setQuality(preset);
+    this.post.setQuality(preset);
     setGlowQuality(q);
-    this.renderer.shadowMap.enabled = q === 'high';
+    this.renderer.shadowMap.enabled = g.shadowSize > 0;
     this.renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (this.nearShadow) this.nearShadow.setQuality(q);
     // fx có thể chưa tạo khi gọi lần đầu trong constructor
@@ -1550,7 +1748,7 @@ export class Game {
 
   private updateNpcs(dt: number): void {
     for (const n of this.npcs) {
-      n.root.visible = (n.def.x-this.state.x)**2+(n.def.z-this.state.z)**2 < (this.quality==='high'?85:42)**2;
+      n.root.visible = (n.def.x-this.state.x)**2+(n.def.z-this.state.z)**2 < GFX[this.preset].npcDist**2;
       if(n.root.visible) n.update(dt,this.time,this.state,this.dialog.isOpen && this.dialog.npc?.id===n.def.id);
     }
     const near = this.nearestNpc();
@@ -1565,6 +1763,16 @@ export class Game {
     if (this.forgeWin.isOpen && this.forgeWin.npc && this.npcDistance(this.forgeWin.npc) > NPC_INTERACT_RANGE + 2) this.forgeWin.close();
     this.tracker.update(this.state, this.orbit.yaw);
     this.travel.move(this.state);
+    const cap = breakthroughAt(realmForLevel(this.self.level).maxLevel);
+    this.cultWin.update({
+      cult: this.me?.cult, level: this.self.level, exp: this.self.exp, now: this.conn.serverNow(), tick: this.nowTick,
+      pills: cap ? countItem(this.ui.bag, cap.pill) : 0, distance: Math.hypot(this.state.x - ALTAR.x, this.state.z - ALTAR.z),
+      sect: this.ui.sect, gold: this.ui.gold, root: this.self.root ?? null, dao: this.me?.dao ?? null,
+    });
+    this.elementFx.update(dt);
+    const tv = this.targetView();
+    this.combatUi.setElements(this.self.root ?? null, tv && !tv.dead && this.isHostile(tv) ? this.elementOf(tv) : null);
+    this.fate.update(dt, this.time, this.nowTick, this.state, this.orbit.yaw, !!this.me?.cult?.trib || !!this.me?.dead);
     this.journey.update(this.me?.journey, this.state, this.orbit.yaw, this.nowTick, this.self.level, this.self.sectId);
   }
 
@@ -1585,7 +1793,10 @@ export class Game {
     const selfDt = this.hitFx.effectiveDt(dt, true);
     // Look_At (4.17): mục tiêu đang chọn, NPC đang nói, avatar gần nhất.
     this.selfAvatar.setLookCandidates(this.lookCandsFor(this.selfAvatar));
-    if (speed>.05 || this.me?.combat || this.me?.dead || this.me?.cast || this.mountId || !s.grounded || s.flying) this.meditating=false;
+    const meditating = !!this.me?.cult?.meditating && speed < 0.05;
+    const until = this.me?.dh?.[1] ?? 0;
+    this.selfAvatar.setForm(until > this.serverTick && !this.me!.dead ? FORMS.findIndex((f) => f.id === this.ui.path?.form) + 1 : 0);
+    this.trib.update(dt, this.time, this.nowTick, this.me?.cult?.trib, pos, meditating, this.selfAvatar.sect.accent);
     this.selfAvatar.update(
       selfDt,
       {
@@ -1593,7 +1804,7 @@ export class Game {
         flying: s.flying,
         grounded: s.grounded,
         vy: s.vy,
-        meditation:this.meditating,
+        meditation: meditating,
         casting: !!this.me?.cast,
         combat: !!this.me?.combat,
         stealth,
@@ -1636,8 +1847,13 @@ export class Game {
       e.yaw = lerpAngle(e.yaw, sample.yaw, 1 - Math.exp(-14 * dt));
       e.view.root.position.copy(pos);
       e.view.root.rotation.y = e.yaw;
+      // Quái ngoài tầm vẽ cây chỉ còn là chấm nhỏ: khỏi vẽ, trừ con đang chọn và boss.
+      if (e.view instanceof MonsterView) e.view.root.visible = !!e.view.def.boss || e.view.id === this.targetId || pos.distanceToSquared(this.selfAvatar.root.position) < GFX[this.preset].trees ** 2;
       e.view.dead = (sample.flags & FLAG_DEAD) !== 0;
-      if (e.view instanceof Avatar) e.view.setPk((sample.flags & FLAG_PK) !== 0);
+      if (e.view instanceof Avatar) {
+        e.view.setPk((sample.flags & FLAG_PK) !== 0);
+        e.view.setForm((sample.flags >> FORM_SHIFT) & 3);
+      }
       e.view.setHp(sample.hp);
       if (e.snapFrom !== null && renderTick > e.snapFrom) {
         e.snapFrom = null;
@@ -1657,6 +1873,7 @@ export class Game {
             casting: (sample.flags & FLAG_CASTING) !== 0,
             combat: (sample.flags & FLAG_COMBAT) !== 0,
             stealth: (sample.flags & FLAG_STEALTH) !== 0,
+            meditation: (sample.flags & FLAG_MEDITATE) !== 0,
           },
           this.time,
         );
@@ -1706,7 +1923,7 @@ export class Game {
         actions: a === this.selfAvatar ? undefined : this.playerActions(a),
       };
     }
-    this.combatUi.setTarget(info);
+    this.combatUi.setTarget({ ...info, element: this.elementOf(v) });
   }
 
   private updateStats(dt: number, now: number): void {
@@ -1741,7 +1958,7 @@ export class Game {
       'FPS': this.fps.toFixed(0),
       'Frame': `${this.frameMs.toFixed(2)} ms`,
       'Ping': `${this.ping.toFixed(0)} ms`,
-      'Chất lượng': this.quality === 'high' ? 'Cao' : 'Thấp',
+      'Chất lượng': `${GFX[this.preset].name} · độ nét ${Math.round(this.post.scale * 100)}%`,
       'Tick server': String(this.serverTick),
       'Vị trí': `${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}`,
       'Trạng thái': this.me?.dead ? 'Trọng thương' : s.flying ? 'Ngự kiếm' : s.grounded ? 'Trên mặt đất' : 'Trên không',

@@ -1,6 +1,8 @@
 import { MountSystem } from './mount';
 import { SpiritPetSystem } from './spiritPet';
-import { mountSpeed } from '../shared/data/mounts';
+import { MOUNTS, mountSpeed } from '../shared/data/mounts';
+import { SPIRIT_PETS, getPet } from '../shared/data/spiritPets';
+import { ACHIEVEMENTS } from '../shared/data/achievements';
 import { DailySystem } from './daily';
 import { AchievementSystem } from './achievement';
 import { KarmaSystem } from './karma';
@@ -16,12 +18,18 @@ import type { WebSocket } from 'ws';
 import { IDLE_STEP_AFTER_MS, INPUT_TOKENS_MAX, SIM_HZ, SNAPSHOT_EVERY_TICKS } from '../shared/constants';
 import { PK_OFF_DELAY_SEC, expForKill, moveModifiers } from '../shared/combat';
 import { PARTY_SHARE_RADIUS, partyExpShare } from '../shared/social';
-import { EQUIP_SLOTS, getItem, type EquipSlot } from '../shared/data/items';
+import { EQUIP_SLOTS, ITEM_TIERS, getItem, weaponFor, type EquipSlot } from '../shared/data/items';
 import { MAX_ENHANCE } from '../shared/forge';
 import { SPAWN_ZONES, getMonster, monsterExp } from '../shared/data/monsters';
+import { BOSS_SCHEDULE } from '../shared/data/worldBosses';
 import { visOf, type GearVis } from '../shared/data/visuals';
-import { addItem } from '../shared/inventory';
+import { addItem, countItem } from '../shared/inventory';
 import { DODGE_TICKS, sanitizeInput, spawnState, stepMovement, surfaceHeight } from '../shared/movement';
+import { CultivationSystem } from './cultivation';
+import { KinSystem } from './kin';
+import { PathSystem } from './path';
+import { MIND, isCapped, isReady } from '../shared/breakthrough';
+import { ROOT_LEVEL } from '../shared/elements';
 import { MAX_LEVEL, canFly, expToNext, realmForLevel } from '../shared/progression';
 import {
   FLAG_CASTING,
@@ -29,6 +37,8 @@ import {
   FLAG_FLYING,
   FLAG_GROUNDED,
   FLAG_PK,
+  FLAG_MEDITATE,
+  FORM_SHIFT,
   FLAG_STEALTH,
   isMonsterId,
   isSummonId,
@@ -114,6 +124,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   readonly summons: SummonManager;
   readonly items: ItemSystem;
   readonly quests: QuestSystem;
+  readonly cultivation: CultivationSystem;
+  readonly kin: KinSystem;
+  readonly path: PathSystem;
   readonly forge: ForgeSystem;
   readonly guilds: GuildSystem;
   private lobby: Lobby;
@@ -145,6 +158,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.mounts = new MountSystem(this,hf);
     this.items = new ItemSystem(this, log.child('items'), rng);
     this.quests = new QuestSystem(this, this.items, log.child('quests'), hf);
+    this.cultivation = new CultivationSystem(this, hf, log.child('cultivation'), rng);
+    this.kin = new KinSystem(this, hf, log.child('kin'), rng);
+    this.path = new PathSystem(this, log.child('path'));
     this.forge = new ForgeSystem(this, this.items, log.child('forge'), rng);
     this.party = new PartySystem(this, log.child('party'));
     this.adminAll = opts.adminAll;
@@ -251,12 +267,16 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     if (victim instanceof Monster && victim.expedition) return this.expeditions.killed(victim);
     if (victim instanceof Monster && victim.trialOwner !== undefined) {
       const p = this.sessions.get(victim.trialOwner);
+      if (p && (this.cultivation.killed(p, victim) || this.kin.killed(p, victim))) return;
       if (p && p.alive && killer?.id === p.id) this.quests.journey.killed(p,victim);
       else this.monsters.removeTemporary(victim);
       return;
     }
     if (victim instanceof PlayerSession) {
       this.quests.journey.death(victim,killer?.id);
+      this.cultivation.death(victim);
+      this.kin.death(victim);
+      this.path.death(victim);
       this.combat.deployables.removeAllOf(victim.id);
       this.summons.removeAllOf(victim.id);
     }
@@ -292,10 +312,12 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       for (const p of earners) if (p.party !== null) groupSize.set(p.party, (groupSize.get(p.party) ?? 0) + 1);
       for (const p of earners) {
         const n = p.party === null ? 1 : groupSize.get(p.party)!;
-        this.grantExp(p, expForKill(partyExpShare(base, n), p.level, victim.level));
+        this.grantExp(p, Math.round(expForKill(partyExpShare(base, n), p.level, victim.level) * this.path.mod(p, 'exp')));
+        this.path.onKill(p, victim);
         this.quests.onKill(p, victim.def.id);
         this.achievements.check(p,'kills');
         this.daily.onKill(p,victim.def.id);
+        if (victim.def.boss) this.cultivation.addMind(p, MIND.boss);
       }
       // Chủ chiến lợi phẩm: người ra đòn kết liễu, nếu không thì người gây thù nhiều nhất.
       let owner = killer instanceof PlayerSession && earners.includes(killer) ? killer : null;
@@ -330,10 +352,30 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   grantExp(p: PlayerSession, amount: number): void {
     this.pets.grantExp(p,amount);
     if (p.level >= MAX_LEVEL) return;
+    const wasReady = isReady(p.level, p.record.exp);
     p.record.exp += amount;
     send(p.ws, { t: 'notice', text: `Nhận ${amount} kinh nghiệm.`, kind: 'exp' });
+    this.applyLevels(p, false);
+    // Ở bình cảnh tu vi vẫn tích lại, không mất: phần dư tăng tỉ lệ đột phá và được dùng ngay sau khi độ kiếp.
+    if (!wasReady && isReady(p.level, p.record.exp)) this.notify(p, 'Tu vi viên mãn! Nhấn P để chuẩn bị đột phá.', 'quest');
+  }
+
+  /** Độ kiếp thành công: qua bình cảnh rồi dùng tiếp tu vi đã tích. */
+  ascend(p: PlayerSession): void {
+    this.applyLevels(p, true);
+    this.path.onAscend(p);
+  }
+
+  /** Đang ở trong một thử thách riêng (ngoại truyện hoặc thiên kiếp). */
+  inTrial(p: PlayerSession): boolean {
+    return !!this.quests.journey.view(p)?.trial || this.cultivation.active(p) || this.expeditions.busy(p) || this.kin.fighting(p);
+  }
+
+  private applyLevels(p: PlayerSession, breakCap: boolean): void {
     let leveled = false;
-    while (p.level < MAX_LEVEL && p.record.exp >= expToNext(p.level)) {
+    const before = p.level;
+    while (p.level < MAX_LEVEL && (breakCap || !isCapped(p.level)) && p.record.exp >= expToNext(p.level)) {
+      breakCap = false;
       p.record.exp -= expToNext(p.level);
       p.level = p.level + 1;
       this.skills.grantPointOnLevel(p);
@@ -344,6 +386,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       p.refreshStats(true);
       send(p.ws, { t: 'notice', text: `Chúc mừng! Đạt cấp ${p.level} (${realmForLevel(p.level).name}).`, kind: 'level' });
       this.log.info(`${p.name} lên cấp ${p.level}`);
+      if (before < ROOT_LEVEL && p.level >= ROOT_LEVEL && !p.record.root) this.notify(p, 'Linh căn sắp thức tỉnh! Nhấn P để chọn hệ ngũ hành của bạn.', 'quest');
       const party = this.party.get(p);
       if (party) this.party.broadcast(party);
       this.guilds.onLevel(p);
@@ -465,6 +508,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.achievements.reconcileOnLoad(session);
     this.items.sendInv(session);
     this.quests.sendLog(session);
+    this.kin.send(session);
+    this.path.send(session);
     this.broadcast({ t: 'pjoin', player: session.info() }, session.id);
     this.guilds.onLogin(session);
     this.log.info(`Vào game: ${record.name}${isNew ? ' (lần đầu)' : ''}`, {
@@ -511,6 +556,14 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         return this.expeditions.action(s,msg.action);
       case 'journey':
         return this.quests.journey.action(s,msg.stage,msg.action);
+      case 'meditate':
+        return this.cultivation.meditate(s, msg.on === true);
+      case 'ascend':
+        return this.cultivation.start(s, msg.pill === true);
+      case 'ascend_cancel':
+        return this.cultivation.cancel(s);
+      case 'root':
+        return this.cultivation.awaken(s, msg.id);
       case 'input': {
         const inp = sanitizeInput(msg);
         if (!inp || inp.seq <= s.lastSeq) return;
@@ -576,6 +629,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         if (err) this.notice(s, err);
         return;
       }
+      case 'dharma':
+        return msg.form === undefined ? this.path.manifest(s) : this.path.choose(s, msg.form);
+      case 'vow':
+        return msg.id === null ? this.path.drop(s) : this.path.take(s, msg.id);
       case 'respawn':
         this.respawn(s);
         return;
@@ -586,6 +643,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       case 'qturnin':
         if (s.tradeWith !== null) return this.notify(s, 'Đang giao dịch, không thể dùng túi đồ.', 'fail');
         return this.quests.turnIn(s, msg.q);
+      case 'kin_talk':
+        return this.kin.talk(s, msg.topic, msg.choice);
+      case 'kin_pick':
+        return this.kin.pick(s, msg.npc);
       case 'qabandon':
         return this.quests.abandon(s, msg.q);
       case 'chat':
@@ -640,12 +701,16 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         return this.trade.cancel(s, `${s.name} đã hủy giao dịch.`);
     }
     // Đang giao dịch thì khóa mọi thao tác làm thay đổi túi đồ (tránh đổi đồ sau khi đã đặt lên bàn).
-    if (s.tradeWith !== null && ['buy', 'sell', 'equip', 'unequip', 'use', 'move', 'destroy', 'enhance', 'craft'].includes(msg.t as string)) {
+    if (s.tradeWith !== null && ['buy', 'sell', 'equip', 'unequip', 'use', 'move', 'destroy', 'enhance', 'craft', 'kin_gift', 'fate'].includes(msg.t as string)) {
       return this.notify(s, 'Đang giao dịch, không thể dùng túi đồ.', 'fail');
     }
     switch (msg.t) {
       case 'enhance':
         return this.forge.enhance(s, msg.npc, msg.src, msg.charm);
+      case 'kin_gift':
+        return this.kin.gift(s, msg.npc, msg.slot);
+      case 'fate':
+        return this.kin.choose(s, msg.choice);
       case 'craft':
         return this.forge.craft(s, msg.npc, msg.recipe, msg.n);
       case 'buy':
@@ -695,7 +760,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     s.alive = true;
     s.statuses = [];
     s.refreshStats(true);
-    const local = this.quests.journey.revive(s);
+    const local = this.cultivation.revive(s) || this.quests.journey.revive(s);
     if (!local) s.state = this.plazaSpawn();
     s.inputs.length = 0;
     s.lastCombatTick = -100000;
@@ -724,6 +789,23 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         this.broadcast({ t: 'pinfo', player: s.info() });
         return reply(`Đã đặt cấp ${lv} (${realmForLevel(lv).name}).`);
       }
+      case 'cult': {
+        // Đặt nhanh trạng thái tu luyện để thử đột phá.
+        const c = this.cultivation.data(s);
+        if (args[0] === 'ready') {
+          if (!isCapped(s.level)) return reply('Chỉ dùng ở cấp 15, 30, 45, 60. Gõ level <n> trước.');
+          s.record.exp = Math.max(s.record.exp, expToNext(s.level));
+          this.broadcast({ t: 'pinfo', player: s.info() });
+        } else if (args[0] === 'mind' && Number(args[1]) >= 0) c.mind = Math.min(MIND.max, Number(args[1]));
+        else if (args[0] === 'heal') c.hurtUntil = Math.min(c.hurtUntil, 1);
+        else return reply('Cú pháp: cult <ready|mind <0..100>|heal>');
+        this.persist(s);
+        return reply(`Tâm cảnh ${c.mind}, tu vi ${s.record.exp}/${expToNext(s.level)}.`);
+      }
+      case 'path':
+        return reply(this.path.dev(s, args));
+      case 'kin':
+        return reply(this.kin.dev(s, args));
       case 'tp': {
         const x = Number(args[0]);
         const z = Number(args[1]);
@@ -738,9 +820,28 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         const lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(Number(args[1] ?? 1)) || 1));
         const fx = Math.sin(s.state.yaw) * 5;
         const fz = Math.cos(s.state.yaw) * 5;
-        if (def.worldBoss) return reply('Boss thế giới chỉ xuất hiện theo lịch.');
+        if (def.worldBoss) return reply(`Boss thế giới chỉ xuất hiện theo lịch. Mở ngoài lịch: boss ${def.id}`);
         const m = this.monsters.spawnAt(def.id, lv, s.state.x + fx, s.state.z + fz);
         return reply(`Đã sinh ${def.name} cấp ${lv} (id ${m!.id}).`);
+      }
+      case 'unlock':
+        return reply(this.unlockForTesting(s));
+      case 'journey': {
+        const mode = args[0];
+        if (mode !== 'done' && mode !== 'reset') return reply('Cú pháp: journey <done|reset>');
+        this.quests.journey.devSet(s, mode);
+        return reply(mode === 'done' ? 'Đã xong ngoại truyện: mở cả ba pháp bảo và lôi đài độ kiếp.' : 'Ngoại truyện bắt đầu lại từ đầu.');
+      }
+      case 'boss': {
+        // Không ghi id thì chọn boss mạnh nhất không quá cấp người gọi.
+        const def = args[0]
+          ? BOSS_SCHEDULE.find((b) => b.id === args[0])
+          : BOSS_SCHEDULE.filter((b) => b.level <= s.level).pop() ?? BOSS_SCHEDULE[0];
+        if (!def) return reply(`Cú pháp: boss [${BOSS_SCHEDULE.map((b) => b.id).join('|')}]`);
+        const now = Date.now();
+        const opened = !this.bosses.active.has(def.id);
+        if (opened) this.bosses.onBossSpawn(def, now);
+        return reply(`${def.name} cấp ${def.level} ${opened ? 'đã mở ngoài lịch, ở lại 30 phút' : 'đang có mặt'}. Tới gần: tp ${def.spawn.x + 25} ${def.spawn.z}`);
       }
       case 'heal':
         if (!s.alive) return reply('Đang trọng thương, hãy hồi sinh.');
@@ -811,9 +912,41 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       }
       default:
         return reply(
-          `Không có lệnh "${name}". Lệnh: level <n>, tp <x> <z>, spawn <quái> [cấp], heal, hp <n>, exp <n>, item <id> [n], gold <n>, quest <id|all> <done|reset>, luck <0..1|off>, enh <ô> <cấp>`,
+          `Không có lệnh "${name}". Lệnh: level <n>, tp <x> <z>, spawn <quái> [cấp], boss [id], unlock, journey <done|reset>, cult <ready|mind n|heal>, kin <bond|fate|later|gift|reset>, path <gauge|spirit n|vow|day|reset>, heal, hp <n>, exp <n>, item <id> [n], gold <n>, quest <id|all> <done|reset>, luck <0..1|off>, enh <ô> <cấp>`,
         );
     }
+  }
+
+  /**
+   * Lệnh dev `unlock`: mở những gì phải cày mới có, để thử tính năng. Chỉ thêm, không lấy đi hay thay thế thứ đang có;
+   * gọi lại không nhân đôi đồ.
+   */
+  private unlockForTesting(s: PlayerSession): string {
+    if (s.level < MAX_LEVEL) this.handleDev(s, `level ${MAX_LEVEL}`);
+    for (const m of MOUNTS) this.mounts.unlock(s, m.id);
+    for (const def of SPIRIT_PETS) if (!s.record.pets?.some((p) => getPet(p.id) === def)) this.pets.unlock(s, def.id);
+    for (const p of s.record.pets ?? []) if (p.level < s.level) Object.assign(p, { level: s.level, exp: 0 });
+    s.record.activePet ??= s.record.pets?.[0]?.id ?? null;
+    // Danh hiệu mở thẳng, không phát thưởng kèm theo.
+    this.achievements.view(s).earned = ACHIEVEMENTS.map((a) => a.id);
+    s.record.gold = Math.max(s.record.gold, 10_000_000);
+
+    const gear = [weaponFor(s.sect.id, ITEM_TIERS), ...EQUIP_SLOTS.filter((x) => x !== 'weapon').map((x) => `${x}_${ITEM_TIERS}`)];
+    const kit: [string, number][] = [
+      ...gear.map((id): [string, number] => [id, 1]),
+      ['pot_hp_3', 20], ['pot_mp_3', 20], ['tay_tuy_dan', 20], ['mat_luyen_thach', 50], ['mat_ho_phu', 20],
+    ];
+    const missing: string[] = [];
+    for (const [id, n] of kit) {
+      if (Object.values(s.record.eq).includes(id)) continue;
+      const need = n - countItem(s.record.bag, id);
+      if (need > 0 && addItem(s.record.bag, id, need) > 0) missing.push(getItem(id)!.name);
+    }
+    s.refreshStats(false);
+    this.persist(s);
+    this.items.sendInv(s);
+    return 'Đã mở mọi thú cưỡi, linh thú, danh hiệu; thêm vàng và trang bị bậc cao nhất vào túi. Nhấn M để cưỡi thú.'
+      + (missing.length ? ` Túi đầy, còn thiếu: ${missing.join(', ')}. Dọn túi rồi gọi lại.` : '');
   }
 
   private inCombat(s: PlayerSession): boolean {
@@ -860,6 +993,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     if (!this.sessions.delete(s.id)) return;
     this.rememberCombat(s);
     this.quests.journey.disconnect(s);
+    this.cultivation.disconnect(s);
+    this.kin.disconnect(s);
+    this.path.disconnect(s);
     // Quái quên người đã thoát, người khác ngừng đánh thường vào người này.
     for (const m of this.monsters.monsters.values()) m.threat.delete(s.id);
     for (const o of this.sessions.values()) if (o.auto === s.id) o.auto = null;
@@ -914,6 +1050,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         this.mounts.update(s);
         this.stepPlayerMovement(s,now);
         this.quests.journey.update(s);
+        this.cultivation.update(s);
+        if (this.kin.due(s)) this.kin.update(s);
+        this.path.update(s);
       });
     }
     this.part('boss', () => this.bosses.update(now));
@@ -988,7 +1127,9 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         (s.alive ? 0 : FLAG_DEAD) |
         (hasStatus(s, 'stealth') ? FLAG_STEALTH : 0) |
         (s.cast ? FLAG_CASTING : 0) |
-        (s.pk ? FLAG_PK : 0);
+        (s.pk ? FLAG_PK : 0) |
+        (this.cultivation.meditating(s) ? FLAG_MEDITATE : 0) |
+        (this.path.shown(s) << FORM_SHIFT);
       tuples.set(s.id, [s.id, r2(st.x), r2(st.y), r2(st.z), r2(st.yaw), flags, Math.ceil((s.hp / s.maxHp) * 100)]);
     }
     for (const s of this.sessions.values()) {
@@ -1039,6 +1180,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     }
     return {
       journey: this.quests.journey.view(s),
+      cult: this.cultivation.view(s),
+      dh: this.path.gauge(s),
       mounts:s.record.mounts, mounting:s.mounting, remountAt:s.remountAt,
       pets:s.record.pets, activePet:s.pet?.id, petReadyAt:s.record.petReadyAt,
       daily:s.record.daily, dailyResetAt:this.daily.resetAt, achievements:s.record.achievements,
@@ -1073,6 +1216,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   /** Lưu toàn bộ rồi tách mọi phiên, để sự kiện đóng socket sau đó không ghi file nữa. */
   shutdown(): void {
+    this.cultivation.shutdown();
     this.saveAll();
     this.sessions.clear();
   }

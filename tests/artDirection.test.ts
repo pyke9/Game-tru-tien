@@ -13,9 +13,9 @@ describe('Cultivation visuals',()=>{
     for (const sect of SECTS) {
       const root=new Group(), chest=new Group();
       const kit=new Regalia(chest,root,sect);
-      for(const level of [1,16,31,46,1]){
+      for(const level of [1,16,31,46,61,1]){
         kit.update(.1,1,level,true,true,true);
-        expect(chest.children).toHaveLength(2);
+        expect(chest.children).toHaveLength(3);
         for(const mesh of chest.children as Mesh[]){
           expect(mesh.geometry.attributes.position.array.every(Number.isFinite)).toBe(true);
         }

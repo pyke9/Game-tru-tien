@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { WORLD_SIZE } from '../shared/constants';
 import { SECTS } from '../shared/data/sects';
 import { validateName } from '../shared/protocol';
-import { expToNext } from '../shared/progression';
+import { MAX_LEVEL, expToNext } from '../shared/progression';
 import { BAG_SIZE, sanitizeBag } from '../shared/inventory';
 import {
   bagArb, characterRecordArb, factionArb, levelArb, PBT_PARAMS, sectIdArb, worldPositionArb,
@@ -20,7 +20,7 @@ describe('shared test arbitraries', () => {
   });
 
   it('generates legal levels, factions, and sect ids', () => {
-    fc.assert(fc.property(levelArb, (n) => { expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(60); }), PBT_PARAMS);
+    fc.assert(fc.property(levelArb, (n) => { expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(MAX_LEVEL); }), PBT_PARAMS);
     fc.assert(fc.property(factionArb, (f) => { expect(['chinh', 'ta', 'trung_lap']).toContain(f); }), PBT_PARAMS);
     fc.assert(fc.property(sectIdArb, (id) => { expect(SECTS.some((s) => s.id === id)).toBe(true); }), PBT_PARAMS);
   });

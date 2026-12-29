@@ -32,6 +32,7 @@ export const EXP_TIME_TARGETS: readonly LevelTargetSec[] = [
   { realmId:'truc_co', killsPerMinute:5, minSec:30*60, maxSec:40*60 },
   { realmId:'kim_dan', killsPerMinute:4, minSec:50*60, maxSec:65*60 },
   { realmId:'nguyen_anh', killsPerMinute:3, minSec:70*60, maxSec:90*60 },
+  { realmId:'hoa_than', killsPerMinute:2.5, minSec:95*60, maxSec:120*60 },
 ];
 export const FARM_MONSTER = getMonster('thanh_lang')!;
 export function levelEstimate(level: number) {
@@ -58,6 +59,7 @@ export const COMBAT_TARGETS = [
   {level:40, kill:[4,14], survive:[9,23], tank:[21,38]},
   {level:50, kill:[5,15], survive:[9,24], tank:[21,39]},
   {level:60, kill:[5,17], survive:[9,23], tank:[21,38]},
+  {level:70, kill:[5,18], survive:[9,24], tank:[21,39]},
 ] as const;
 
 export const tierForLevel = (level:number) => TIER_LEVELS.filter(min=>min<=level).length;

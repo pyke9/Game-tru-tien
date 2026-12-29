@@ -6,6 +6,7 @@ import { getSect, type Faction, type SectDef } from '../shared/data/sects';
 import { groundHeight, surfaceHeight, type MoveInput, type MoveState } from '../shared/movement';
 import { floorAt, resolveCollisions } from '../shared/structures';
 import { characterStats } from '../shared/inventory';
+import { applyRoot, type ElementId } from '../shared/elements';
 import type { CharacterInfo } from '../shared/protocol';
 import { clamp } from '../shared/rng';
 import type { Heightfield } from '../shared/terrain';
@@ -107,6 +108,9 @@ export class PlayerSession implements Unit {
     if (record.mp !== null && record.mp >= 0) this.mp = Math.min(this.maxMp, record.mp);
   }
 
+  get element(): ElementId | null {
+    return this.record.root ?? null;
+  }
   get name(): string {
     return this.record.name;
   }
@@ -119,7 +123,7 @@ export class PlayerSession implements Unit {
 
   /** Tính lại chỉ số theo cấp và trang bị. `fill` = hồi đầy HP/MP (khi vào game, lên cấp, hồi sinh). */
   refreshStats(fill: boolean): void {
-    const s = characterStats(this.sect, this.level, this.record.eq, this.record.enh, petBonus(this.pet));
+    const s = applyRoot(characterStats(this.sect, this.level, this.record.eq, this.record.enh, petBonus(this.pet)), this.element);
     this.stats = { ...s, level: this.level };
     this.maxHp = s.maxHp;
     this.maxMp = s.maxMp;
@@ -141,6 +145,7 @@ export class PlayerSession implements Unit {
       exp: this.record.exp,
       guildId: this.guild,
       guild: this.guildName,
+      root: this.element,
       ap: this.apCode,
     };
   }

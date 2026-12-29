@@ -1,7 +1,4 @@
-import { REALMS } from './progression';
-
-export const TRIAL_LEVEL = REALMS.find(r => r.id === 'truc_co')!.minLevel;
-export const ALTAR = { x: -90, z: -32 };
+export { ALTAR } from './world/altar';
 export const MASTER = { x: 0, z: -14 };
 const gate = { x: -46, z: 8 };
 const cave = { x: -106, z: -33 };
@@ -17,7 +14,7 @@ export const episodes = {
   seal: ['Ba ấn cửa động', 'Bia đá ghi “Trời sinh đất, đất dưỡng người”. Chạm ba ấn đúng thứ tự.', cave],
   defend: ['Cửa động rung chuyển', 'Thử pháp bảo trên chiêu số 2. Bảo vệ trận pháp qua hai đợt Hắc Lang.', cave],
   fox: ['Dấu chân dưới trăng', 'Tiếng tru của Lang Vương vọng từ Hắc Phong Cốc. Một con cáo mắc bẫy giữ nửa cuộn lụa.', place(-98,-25)],
-  friend: ['Lời hẹn của yêu hồ', 'Con cáo bạn cứu đang chờ bên lôi đài. Nó biết nơi giấu nửa quyển thứ hai.', ALTAR],
+  friend: ['Lời hẹn của yêu hồ', 'Con cáo bạn cứu đang chờ trên sườn đồi hoa. Nó biết nơi giấu nửa quyển thứ hai.', place(-90,-32)],
   elder: ['Lời giải của Vân Hạc', 'Bạn đã báo sư môn. Vân Hạc đọc được mật thư khâu trong bẫy cáo. Về gặp ông.', MASTER],
   scroll: ['Tàn quyển thứ hai', 'Tới chân bia phía tây động phủ. Ghép hai nửa Thiên Lôi Quyết.', place(-111,-38)],
   done: ['Dấu ấn Lang Vương', 'Đã lĩnh ngộ Thiên Lôi Quyết. Trở lại quảng trường để theo tuyến chính đến Hắc Phong Cốc.', MASTER],
@@ -32,20 +29,17 @@ export type Relic = keyof typeof relics;
 export interface Journey {
   stage: Stage;
   paused?: boolean;
-  altar?: boolean;
   branch?: 'rescue' | 'gate';
   seal?: number;
   fox?: 'friend' | 'elder';
   relic?: Relic;
-  ascended?: boolean;
 }
-export type Trial = 'boar' | 'gate' | 'chief' | 'defend' | 'flight' | 'lightning' | 'demon';
+export type Trial = 'boar' | 'gate' | 'chief' | 'defend' | 'flight';
 export interface JourneyView extends Journey {
   trial?: Trial;
   enemy?: number;
   until?: number;
   wave?: number;
-  bolt?: { x:number; z:number; at:number };
   ward?: number;
 }
 export function hasRelic(j: Journey) {
@@ -55,8 +49,6 @@ export function readJourney(raw: Journey | undefined): Journey {
   if (!raw || typeof raw.stage !== 'string' || !Object.hasOwn(episodes,raw.stage)) return { stage:'alarm', paused:true };
   const j: Journey = { stage:raw.stage };
   if (raw.paused === true) j.paused = true;
-  if (raw.ascended === true) j.ascended = true;
-  else if (raw.altar === true) j.altar = true;
   if (raw.branch === 'rescue' || raw.branch === 'gate') j.branch = raw.branch;
   if (raw.fox === 'friend' || raw.fox === 'elder') j.fox = raw.fox;
   if (j.stage === 'seal' && (raw.seal === 1 || raw.seal === 2)) j.seal = raw.seal;
@@ -64,14 +56,9 @@ export function readJourney(raw: Journey | undefined): Journey {
   return j;
 }
 
-export function destination(j: JourneyView, level: number) {
+export function destination(j: JourneyView) {
   if (j.trial === 'flight') return cave;
-  if (j.trial === 'lightning' || j.trial === 'demon' || (atAltar(j,level) && !j.trial)) return ALTAR;
   return episodes[j.stage][2];
-}
-
-export function atAltar(j: Journey, level: number) {
-  return (j.stage === 'done' || j.altar === true) && level >= TRIAL_LEVEL && !j.ascended;
 }
 
 export const interactions: Partial<Record<Stage, Record<string,string>>> = {

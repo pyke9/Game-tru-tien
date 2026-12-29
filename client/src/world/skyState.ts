@@ -20,12 +20,14 @@ export interface SkyState extends SkyPalette {
   fogDensity: number;
   stars: number;
   nightLights: boolean;
+  /** 0..1 khi đang có thiên kiếp. */
+  storm?: number;
 }
 
 export const SKY_DAY: Readonly<SkyPalette> = {
-  top: 0x2f62b0,
-  horizon: 0xf3dcc0,
-  fog: 0xc9d6df,
+  top: 0x4a7ba6,
+  horizon: 0xf0e4d3,
+  fog: 0xccd8dc,
 };
 
 export const SKY_DUSK: Readonly<SkyPalette> = {
@@ -94,6 +96,23 @@ function weatherEffect(kind: WeatherKind, intensity: number): { dim: number; des
     case 'snow': return { dim: 1 - 0.18 * intensity, desaturate: 0.3 * intensity, fogTint: 0.45 * intensity };
     default: return { dim: 1, desaturate: 0, fogTint: 0 };
   }
+}
+
+/** Trời thiên kiếp: tối và ngả tím theo `storm` (0..1), sáng bật lên theo `flash` (0..1). Giữ đủ sáng để đọc được mặt đất. */
+export function stormSky(sky: SkyState, storm: number, flash: number): SkyState {
+  const k = clamp01(storm);
+  const f = clamp01(flash);
+  if (k < 0.01 && f < 0.01) return sky;
+  return {
+    ...sky,
+    sunIntensity: sky.sunIntensity * (1 - 0.78 * k),
+    ambient: mix(sky.ambient, Math.min(sky.ambient, 0.26), k) + 0.5 * f,
+    top: mixColor(sky.top, 0x120d26, k),
+    horizon: mixColor(sky.horizon, 0x3b2f5c, k),
+    fog: mixColor(sky.fog, 0x2c2744, k),
+    stars: sky.stars * (1 - k),
+    storm: k * (1 - 0.6 * f),
+  };
 }
 
 /** Pure sky parameters for a game hour and current weather. */

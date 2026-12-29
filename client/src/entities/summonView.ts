@@ -9,7 +9,7 @@ export class SummonView extends MonsterView {
 
   constructor(id: number, level: number, public info: SummonInfo) {
     const def = getSummon(info.summonId)!;
-    super(id, { ...getMonster(def.model)!, name: info.name, color: def.color, scale: 0.85, aggressive: false }, level);
+    super(id, { ...getMonster(def.model)!, noElement: true, name: info.name, color: def.color, scale: 0.85, aggressive: false }, level);
     this.aura = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.64, 48),
       new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     this.aura.rotation.x = -Math.PI / 2;

@@ -1,4 +1,5 @@
 import { getSkill, sectSkills, type SkillDef } from '../shared/data/skills';
+import { harmonize } from '../shared/elements';
 import { removeItem } from '../shared/inventory';
 import { maxSkillLevel, skillUpgradeCost, skillResetCost, scaledSkill } from '../shared/skillScaling';
 import type { PlayerSession } from './player';
@@ -110,6 +111,6 @@ export class SkillSystem {
   }
 
   effective(p: Actor, sk: SkillDef): SkillDef {
-    return scaledSkill(sk, p.record.skillLevels?.[sk.id] ?? 1);
+    return harmonize(scaledSkill(sk, p.record.skillLevels?.[sk.id] ?? 1), p.record.root);
   }
 }

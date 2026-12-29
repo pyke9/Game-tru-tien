@@ -1,6 +1,7 @@
 import { PLAZA_RADIUS, SPAWN_PLATEAU_HEIGHT, STEP_UP } from './constants';
 import { SECTS } from './data/sects';
 import type { Heightfield } from './terrain';
+import { ALTAR_PILLAR, altarPillars, nearAltar } from './world/altar';
 import { ROCK_COLLIDE_HEIGHT, computeRockSpots, rockColliderRadius, type RockSpot } from './world/rockLayout';
 
 /**
@@ -215,7 +216,7 @@ export function decorativeRocks(hf: Heightfield): RockSpot[] {
   let list = rockCache.get(hf);
   if (!list) {
     // Chừa lề bằng bán kính cơ thể để không viên đá nào chạm tường / cột.
-    list = computeRockSpots(hf, (x, z) => hitsStructure(hf, x, z, BODY_RADIUS + 0.4));
+    list = computeRockSpots(hf, (x, z) => nearAltar(x, z) || hitsStructure(hf, x, z, BODY_RADIUS + 0.4));
     rockCache.set(hf, list);
   }
   return list;
@@ -223,6 +224,10 @@ export function decorativeRocks(hf: Heightfield): RockSpot[] {
 
 function buildColliders(hf: Heightfield): Collider[] {
   const out = structureColliders(hf).slice();
+  for (const p of altarPillars()) {
+    const y = hf.heightAt(p.x, p.z);
+    out.push(circle('trụ lôi đài', p.x, p.z, ALTAR_PILLAR.radius, y - 1, y + ALTAR_PILLAR.height));
+  }
   // Đá trang trí cao trên 1,2 m có Collider tròn (cùng dữ liệu với client).
   for (const r of decorativeRocks(hf)) {
     if (r.height <= ROCK_COLLIDE_HEIGHT) continue;

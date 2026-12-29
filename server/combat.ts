@@ -17,7 +17,9 @@ import {
   type EffectDef,
   type StatusType,
 } from '../shared/combat';
+import { edge, hitElement, matchup, type ElementId } from '../shared/elements';
 import { basicAttack, getSkill, type SkillDef } from '../shared/data/skills';
+import { pvpPower } from '../shared/pvp';
 import type { CombatEvent } from '../shared/protocol';
 import { inTelegraph, telegraphWindup, type TelegraphDef } from '../shared/telegraph';
 import type { Monster } from './monsters';
@@ -44,6 +46,7 @@ export interface CombatWorld {
   readonly summons: SummonManager;
   readonly tick: number;
   readonly bosses?: Pick<BossSystem, 'damage' | 'heal'>;
+  readonly path?: Pick<import('./path').PathSystem, 'onHit' | 'onHurt'>;
   getUnit(id: number): Unit | undefined;
   unitsNear(p: Vec3, radius: number): Iterable<Unit>;
   onKill(killer: Unit | null, victim: Unit): void;
@@ -196,6 +199,8 @@ export class CombatSystem {
       return;
     }
     p.mp -= sk.mpCost;
+    // Nghịch mạch hao sinh lực nhưng không tự giết mình.
+    if (sk.hpCost) p.hp = Math.max(1, p.hp - Math.ceil(p.maxHp * sk.hpCost / 100));
     this.world.mounts?.forceDismount(p,'skill');
     p.cooldowns.set(sk.id, this.tick + secToTicks(sk.cooldown));
     if (sk.slot !== 0) p.gcdUntil = Math.max(p.gcdUntil, this.tick + secToTicks(GLOBAL_COOLDOWN));
@@ -354,9 +359,9 @@ export class CombatSystem {
         return 0;
       case 'damage': {
         let total = 0;
-        const bonusCrit = sk.backstabCrit && (opener || isBehind(src, dst)) ? sk.backstabCrit : 0;
+        const bonusCrit = (sk.backstabCrit && (opener || isBehind(src, dst)) ? sk.backstabCrit : 0) + (sk.crit ?? 0);
         for (let i = 0; i < (e.hits ?? 1) && dst.alive; i++) {
-          total += this.strike(src, dst, e.coef, sk.damageType, bonusCrit);
+          total += this.strike(src, dst, e.coef, sk.damageType, bonusCrit, hitElement(sk, src.element, i));
         }
         if (total > 0 && dst.alive && isMonster(dst) && isPlayer(src) && src.level >= 10 && !dst.def.worldBoss) {
           const mark = dst.marks.get(src.id);
@@ -365,7 +370,7 @@ export class CombatSystem {
             if (sk.id === 'lt_luu_van' && mark.stage === 1) mark.stage = 2;
             if (sk.id === 'lt_kiem_khi' && mark.stage === 2) {
               dst.marks.delete(src.id);
-              total += this.strike(src, dst, 1.5, sk.damageType);
+              total += this.strike(src, dst, 1.5, sk.damageType, 0, hitElement(sk, src.element));
               this.emit({ k: 'swordBurst', s: src.id, d: dst.id }, dst.pos());
             }
           }
@@ -379,7 +384,7 @@ export class CombatSystem {
       }
       case 'dot': {
         const per = this.rollPeriodic(src, dst, e.coef, sk);
-        this.addStatus(src, dst, sk, 'dot', e.duration, { amount: per, interval: e.interval ?? 1, name: sk.name });
+        this.addStatus(src, dst, sk, 'dot', e.duration, { amount: per, interval: e.interval ?? 1, name: sk.name, el: hitElement(sk, src.element) });
         this.provoke(src, dst, 1);
         return 0;
       }
@@ -419,26 +424,29 @@ export class CombatSystem {
 
   // ======================= Sát thương / hồi máu =======================
 
-  private damageMultiplier(src: Unit, dst: Unit): number {
-    return Math.max(0.1, (1 + statPct(src, 'damageDealt') / 100) * (1 + statPct(dst, 'damageTaken') / 100));
+  private damageMultiplier(src: Unit, dst: Unit, el: ElementId | null, pvp: boolean): number {
+    const a = effectiveSide(src);
+    const b = effectiveSide(dst);
+    const sects = pvp && isPlayer(a) && isPlayer(b) ? pvpPower(a.sect.id, a.level) / pvpPower(b.sect.id, b.level) : 1;
+    return sects * matchup(el, dst.element, pvp) * Math.max(0.1, (1 + statPct(src, 'damageDealt') / 100) * (1 + statPct(dst, 'damageTaken') / 100));
   }
 
   /** Một đòn trực tiếp: tính trúng/trượt, bạo kích, rồi trừ máu. */
-  strike(src: Unit, dst: Unit, coef: number, type: 'physical' | 'magic', bonusCrit = 0): number {
+  strike(src: Unit, dst: Unit, coef: number, type: 'physical' | 'magic', bonusCrit = 0, el: ElementId | null = src.element ?? null): number {
     const pvp = effectiveSide(src).kind === 'player' && effectiveSide(dst).kind === 'player';
     if (isMonster(dst) && dst.def.id === 'thach_khoi' && !hasStatus(dst, 'stun') && !isBehind(src, dst)) coef *= 0.45;
-    const roll = rollDamage(src.stats, dst.stats, { coef, type, pvp, bonusCrit, multiplier: this.damageMultiplier(src, dst) }, this.rng);
-    return this.applyDamage(src, dst, roll, false);
+    const roll = rollDamage(src.stats, dst.stats, { coef, type, pvp, bonusCrit, multiplier: this.damageMultiplier(src, dst, el, pvp) }, this.rng);
+    return this.applyDamage(src, dst, { ...roll, el }, false);
   }
 
   private rollPeriodic(src: Unit, dst: Unit, coef: number, sk: SkillDef): number {
     const pvp = effectiveSide(src).kind === 'player' && effectiveSide(dst).kind === 'player';
-    return rollDamage(src.stats, dst.stats, { coef, type: sk.damageType, pvp, periodic: true, multiplier: this.damageMultiplier(src, dst) }, this.rng)
+    return rollDamage(src.stats, dst.stats, { coef, type: sk.damageType, pvp, periodic: true, multiplier: this.damageMultiplier(src, dst, hitElement(sk, src.element), pvp) }, this.rng)
       .amount;
   }
 
   /** Trừ máu sau khiên; xử lý thù hận và cái chết. Trả về lượng máu thật bị trừ. */
-  applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll, periodic: boolean, redirected = false): number {
+  applyDamage(src: Unit | null, dst: Unit, roll: DamageRoll & { el?: ElementId | null }, periodic: boolean, redirected = false): number {
     if (!dst.alive) return 0;
     if ((src?.owner || dst.owner || dst.trialOwner || src?.trialOwner || src?.expedition || dst.expedition) && (!src?.alive || !isHostile(src, dst))) return 0;
     if (dst.expedition?.locked) return 0;
@@ -502,8 +510,13 @@ export class CombatSystem {
       }
     }
     this.world.bosses?.damage(src, dst, dealt);
+    if (src && src !== dst && dealt > 0) {
+      if (isPlayer(src) && !periodic) this.world.path?.onHit(src);
+      if (isPlayer(dst)) this.world.path?.onHurt(dst, dealt);
+    }
+    const x = edge(roll.el, dst.element);
     this.emit(
-      { k: 'hit', s: sid, d: dst.id, a: amount, h: 'dmg', ...(roll.crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) },
+      { k: 'hit', s: sid, d: dst.id, a: amount, h: 'dmg', ...(roll.el ? { el: roll.el } : {}), ...(x ? { x } : {}), ...(roll.crit ? { c: 1 as const } : {}), ...(periodic ? { p: 1 as const } : {}) },
       dst.pos(),
     );
     if (src) {
@@ -569,7 +582,7 @@ export class CombatSystem {
     sk: Pick<SkillDef, 'id' | 'damageType'>,
     type: StatusType,
     duration: number,
-    o: { amount?: number; interval?: number; pct?: number; stat?: Status['stat']; name: string },
+    o: { amount?: number; interval?: number; pct?: number; stat?: Status['stat']; name: string; el?: ElementId | null },
   ): void {
     if (isPlayer(dst) && mountControl(type)) this.world.mounts?.forceDismount(dst,'control');
     const key = `${sk.id}:${type}`;
@@ -586,6 +599,7 @@ export class CombatSystem {
       pct: o.pct ?? 0,
       stat: o.stat,
       damageType: sk.damageType,
+      el: o.el,
     };
     // Dùng lại cùng kỹ năng thì làm mới hiệu ứng thay vì chồng lên.
     const i = dst.statuses.findIndex((s) => s.key === key && s.sourceId === src.id);
@@ -620,7 +634,7 @@ export class CombatSystem {
         s.nextTick += s.interval;
         const src = this.world.getUnit(s.sourceId) ?? null;
         if (s.type === 'dot') {
-          this.applyDamage(src, u, { amount: s.amount, crit: false, miss: false }, true);
+          this.applyDamage(src, u, { amount: s.amount, crit: false, miss: false, el: s.el }, true);
           if (!u.alive) return;
         } else if (src) {
           this.heal(src, u, s.amount, false, true);

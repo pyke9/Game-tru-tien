@@ -4,6 +4,7 @@ import { addItem, countItem } from '../shared/inventory';
 import { getSkill, sectSkills } from '../shared/data/skills';
 import { getSummon } from '../shared/data/summons';
 import { SIM_HZ } from '../shared/constants';
+import { maxSkillLevel } from '../shared/skillScaling';
 import { PBT_PARAMS, levelArb, sectIdArb } from './arbitraries';
 import { startTestServer } from './helpers';
 import { skillPlayer } from './skillFixture';
@@ -48,7 +49,7 @@ it('charges exactly one point and the rank price, rejects invalid upgrades atomi
     r.gold = 0;
     expect(sys.upgrade(p, sk.id)).toBeTruthy();
     r.gold = 1000000;
-    for (let n = 2; n <= Math.ceil(level / 6); n++) {
+    for (let n = 2; n <= maxSkillLevel(level); n++) {
       const gold = r.gold;
       expect(sys.upgrade(p, sk.id)).toBeNull();
       expect(r.gold).toBe(gold - 20 * n * level);

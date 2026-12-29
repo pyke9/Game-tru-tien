@@ -143,6 +143,9 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
           vec3 col = terrainLayerColor(w, p);
           // Mảng màu lớn: đồng cỏ sáng / rừng tối thay đổi theo vùng.
           col *= 0.92 + 0.16 * vnoise(p * 0.021);
+          // Cỏ ngả lam và bớt gắt cho hợp nền thủy mặc.
+          float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          col = mix(col, mix(vec3(lum), col, 0.66) * vec3(0.94, 0.98, 1.1), w.grass);
           // Đáy nước sâu ngả xanh rêu.
           col = mix(vec3(0.24, 0.28, 0.22), col, smoothstep(WATER_LEVEL - 4.0, WATER_LEVEL - 0.4, vWPos.y));
           // Sàn đá quảng trường.
@@ -160,10 +163,39 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
         roughnessFactor = mix(roughnessFactor, 0.35, clamp(uWetness, 0.0, 1.0) * 0.85);`,
       );
   };
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.name = 'terrain';
-  return mesh;
+  return splitTerrain(geo, mat, res);
+}
+
+/** Chia mặt đất thành các ô dùng chung bộ đỉnh, nhờ vậy ô ngoài tầm nhìn không phải vẽ. */
+function splitTerrain(geo: THREE.BufferGeometry, mat: THREE.Material, res: number): THREE.Mesh {
+  const CHUNKS = 8;
+  const index = geo.index!;
+  const step = Math.ceil(res / CHUNKS);
+  const v = new THREE.Vector3();
+  let root: THREE.Mesh | null = null;
+  for (let cz = 0; cz < res; cz += step) for (let cx = 0; cx < res; cx += step) {
+    const ids: number[] = [];
+    const box = new THREE.Box3();
+    // PlaneGeometry xếp mỗi ô vuông 6 chỉ số, lần lượt theo hàng.
+    for (let z = cz; z < Math.min(res, cz + step); z++) for (let x = cx; x < Math.min(res, cx + step); x++) {
+      for (let k = 0; k < 6; k++) {
+        const id = index.getX((z * res + x) * 6 + k);
+        ids.push(id);
+        box.expandByPoint(v.fromBufferAttribute(geo.attributes.position, id));
+      }
+    }
+    const part = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(geo.attributes)) part.setAttribute(name, attr);
+    part.setIndex(new THREE.BufferAttribute(new Uint32Array(ids), 1));
+    part.boundingBox = box;
+    part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(part, mat);
+    mesh.receiveShadow = true;
+    mesh.name = 'terrain';
+    if (root) root.add(mesh);
+    else root = mesh;
+  }
+  return root!;
 }
 
 /** Chuyển mức chất lượng: Thấp dùng macro LAYER_TOPK 3 (biên dịch lại shader). */

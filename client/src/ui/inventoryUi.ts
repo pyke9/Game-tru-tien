@@ -1,3 +1,4 @@
+import { ELEMENTS, applyRoot, type ElementId } from '../../../shared/elements';
 import { petBonus } from '../../../shared/data/spiritPets';
 import { EQUIP_SLOTS, EQUIP_SLOT_NAMES, RARITY_COLORS, getItem, type EquipSlot } from '../../../shared/data/items';
 import { getNpc } from '../../../shared/data/npcs';
@@ -5,13 +6,19 @@ import type { QuestLog } from '../../../shared/data/quests';
 import type { SectDef } from '../../../shared/data/sects';
 import { BAG_SIZE, characterStats, emptyBag, equipError, type Bag, type EnhanceMap, type Equipment } from '../../../shared/inventory';
 import { computeStats, expToNext, realmForLevel } from '../../../shared/progression';
+import { activePerk, shopPrice, type KinView } from '../../../shared/kin';
 import type { ClientMessage, SelfCombat } from '../../../shared/protocol';
 import type { TradeView } from '../../../shared/social';
 import { GameWindow, bindTooltip, confirmBox, esc, itemIconHtml, itemTooltip } from './window';
+import { glyph, type Glyph } from './icons';
+
+/** Hình mờ gợi ý loại đồ của ô đang trống. */
+const EMPTY_SLOT_GLYPHS: Record<EquipSlot, Glyph> = { weapon: 'sword', head: 'hood', body: 'robe', feet: 'boots', ring: 'ring' };
 
 /** Trạng thái phía client mà các cửa sổ đọc để vẽ. Game cập nhật khi server gửi tin. */
 export interface UiState {
   sect: SectDef;
+  root?: ElementId | null;
   level: number;
   exp: number;
   gold: number;
@@ -20,6 +27,8 @@ export interface UiState {
   enh: EnhanceMap;
   quests: QuestLog;
   me: SelfCombat | null;
+  kin: KinView | null;
+  path: import('../../../shared/path').PathView | null;
   /** NPC đang mở cửa hàng (để chuột phải trong túi = bán). */
   shopNpc: string | null;
   /** Giao dịch đang diễn ra (chuột phải trong túi = thêm/bỏ khỏi đề nghị). */
@@ -31,7 +40,7 @@ export interface UiState {
 }
 
 export function initialUiState(sect: SectDef, level: number, exp: number): UiState {
-  return { sect, level, exp, gold: 0, bag: emptyBag(), eq: {}, enh: {}, quests: { active: {}, done: [] }, me: null, shopNpc: null, trade: null, forgeOpen: false, guild: null };
+  return { sect, level, exp, gold: 0, bag: emptyBag(), eq: {}, enh: {}, quests: { active: {}, done: [] }, me: null, kin: null, path: null, shopNpc: null, trade: null, forgeOpen: false, guild: null };
 }
 
 export interface UiActions {
@@ -185,13 +194,15 @@ export class CharacterWindow extends GameWindow {
     if (!this.isOpen) return;
     const { sect, level, eq, enh } = this.st;
     const base = computeStats(sect, level);
-    const full = characterStats(sect, level, eq, enh, petBonus(this.st.me?.pets?.find(p => p.id === this.st.me?.activePet)));
+    const { root } = this.st;
+    const full = applyRoot(characterStats(sect, level, eq, enh, petBonus(this.st.me?.pets?.find(p => p.id === this.st.me?.activePet))), root);
     const slots = EQUIP_SLOTS.map((slot) => {
       const id = eq[slot];
       const def = id ? getItem(id) : undefined;
       return `<div class="eq-row" data-slot="${slot}" draggable="${!!def}">
+        ${def ? itemIconHtml(def) : `<div class="icon empty">${glyph(EMPTY_SLOT_GLYPHS[slot])}</div>`}
         <span class="eq-name">${EQUIP_SLOT_NAMES[slot]}</span>
-        <span class="eq-item" style="color:${def ? RARITY_COLORS[def.rarity] : '#776d5a'}">${def ? esc(def.name) : '— trống —'}${def && enh[slot] ? ` <span class="enh">+${enh[slot]}</span>` : ''}</span></div>`;
+        <span class="eq-item" style="color:${def ? RARITY_COLORS[def.rarity] : 'var(--muted)'}">${def ? esc(def.name) : '— trống —'}${def && enh[slot] ? ` <span class="enh">+${enh[slot]}</span>` : ''}</span></div>`;
     }).join('');
     const stats = STAT_ROWS.map(([label, f]) => {
       const a = f(base);
@@ -203,6 +214,7 @@ export class CharacterWindow extends GameWindow {
     const need = expToNext(level);
     this.body.innerHTML = `
       <div class="char-head"><b>${esc(this.name())}</b><br/>${esc(sect.name)} · ${realmForLevel(level).name} · Cấp ${level}
+      <br/>${root ? `<span class="el-tag" style="--el:${ELEMENTS[root].css}">${ELEMENTS[root].name}</span> linh căn` : '<span class="tip-meta">Chưa thức tỉnh linh căn (P)</span>'}
       <br/><span class="tip-meta">Kinh nghiệm ${this.st.exp.toLocaleString('vi-VN')} / ${need ? need.toLocaleString('vi-VN') : 'tối đa'}</span></div>
       <div class="char-cols">
         <div class="eq-list">${slots}<div class="tip-meta">Chuột phải hoặc kéo vào túi để tháo.</div></div>
@@ -260,14 +272,16 @@ export class ShopWindow extends GameWindow {
     const npc = getNpc(this.st.shopNpc)!;
     // Vũ khí phái khác vẫn có trong tiệm nhưng ẩn đi cho gọn.
     const list = npc.shop!.map((id) => getItem(id)!).filter((d) => !d.sectId || d.sectId === this.st.sect.id);
+    const perk = activePerk(this.st.kin ?? undefined, this.st.quests.done);
     this.body.innerHTML = `<div class="shop-list">${list
       .map((d) => {
         const err = d.kind === 'equip' ? equipError(d, this.st.sect, this.st.level) : null;
-        const poor = this.st.gold < d.buy;
+        const price = shopPrice(npc.id, d, perk);
+        const poor = this.st.gold < price;
         return `<div class="shop-row" data-id="${d.id}">${itemIconHtml(d)}
           <div class="shop-info"><span style="color:${RARITY_COLORS[d.rarity]}">${esc(d.name)}</span>
-          <span class="tip-meta ${err ? 'tip-bad' : ''}">${d.level && d.level > 1 ? `Cấp ${d.level} · ` : ''}${d.buy} vàng</span></div>
-          <button data-n="1" ${poor ? 'disabled' : ''}>Mua</button>${d.stack > 1 ? `<button data-n="5" ${this.st.gold < d.buy * 5 ? 'disabled' : ''}>×5</button>` : ''}</div>`;
+          <span class="tip-meta ${err ? 'tip-bad' : ''}">${d.level && d.level > 1 ? `Cấp ${d.level} · ` : ''}${price < d.buy ? `<s>${d.buy}</s> ` : ''}${price} vàng</span></div>
+          <button data-n="1" ${poor ? 'disabled' : ''}>Mua</button>${d.stack > 1 ? `<button data-n="5" ${this.st.gold < price * 5 ? 'disabled' : ''}>×5</button>` : ''}</div>`;
       })
       .join('')}</div><div class="tip-meta shop-help">Có ${this.st.gold.toLocaleString('vi-VN')} vàng · Chuột phải vật phẩm trong túi để bán.</div>`;
     this.body.querySelectorAll<HTMLElement>('.shop-row').forEach((row) => {

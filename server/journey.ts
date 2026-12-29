@@ -1,4 +1,4 @@
-import { ALTAR, MASTER, TRIAL_LEVEL, atAltar, episodes, hasRelic, type JourneyView, type Stage, type Trial } from '../shared/journey';
+import { MASTER, episodes, hasRelic, type JourneyView, type Stage, type Trial } from '../shared/journey';
 import { spawnState } from '../shared/movement';
 import type { Heightfield } from '../shared/terrain';
 import type { World } from './world';
@@ -11,13 +11,11 @@ interface Run {
   until: number;
   wave: number;
   mob?: Monster;
-  bolt?: JourneyView['bolt'];
   flown?: boolean;
   ward?: number;
   nextHit?: number;
 }
-const site = (kind: Trial) => kind === 'lightning' || kind === 'demon' ? ALTAR :
-  kind === 'flight' ? MASTER : episodes[kind][2];
+const site = (kind: Trial) => kind === 'flight' ? MASTER : episodes[kind][2];
 
 // Only narrative checkpoints are saved. A running encounter belongs to one live session.
 export class JourneySystem {
@@ -30,7 +28,7 @@ export class JourneySystem {
     const j = p.record.journey;
     if (!j) return;
     const r = this.runs.get(p.id);
-    return r ? { ...j, trial:r.kind, enemy:r.mob?.id, until:r.until, wave:r.wave, bolt:r.bolt, ward:r.ward } : j;
+    return r ? { ...j, trial:r.kind, enemy:r.mob?.id, until:r.until, wave:r.wave, ward:r.ward } : j;
   }
 
   flyingLesson(p: PlayerSession) { return this.runs.get(p.id)?.kind === 'flight'; }
@@ -61,6 +59,14 @@ export class JourneySystem {
     this.runs.delete(p.id);
     if (run?.kind === 'flight') this.land(p,MASTER);
   }
+  /** Lệnh dev: nhảy tới cuối ngoại truyện hoặc làm lại từ đầu. */
+  devSet(p: PlayerSession, mode: 'done' | 'reset') {
+    this.disconnect(p);
+    const old = p.record.journey;
+    p.record.journey = mode === 'reset' ? { stage:'alarm' }
+      : { stage:'done', ...(old?.relic ? { relic:old.relic } : {}) };
+    this.save(p);
+  }
   disconnect(p: PlayerSession) {
     this.clear(p);
     this.nextAction.delete(p.id);
@@ -89,7 +95,6 @@ export class JourneySystem {
     if (action === 'pause' || action === 'resume') {
       this.clear(p);
       j.paused = action === 'pause';
-      delete j.altar;
       return this.save(p);
     }
     if (action === 'cancel') return this.clear(p);
@@ -99,19 +104,9 @@ export class JourneySystem {
       j.relic = action === 'off' ? undefined : action;
       return this.save(p);
     }
-    if (j.paused || run || p.state.flying || !p.state.grounded || p.tradeWith !== null) return;
-    if (action === 'altar' || action === 'story') {
-      if (p.level < TRIAL_LEVEL || j.ascended) return;
-      j.altar = action === 'altar';
-      return this.save(p);
-    }
-    if (atAltar(j,p.level) !== (action === 'ascend')) return;
-    const point = action === 'ascend' ? ALTAR : episodes[j.stage][2];
+    if (j.paused || run || this.world.inTrial(p) || p.state.flying || !p.state.grounded || p.tradeWith !== null) return;
+    const point = episodes[j.stage][2];
     if (dist2(p.state,point) > 4) return this.world.notice(p,'Hãy đến gần cột sáng và đáp xuống.');
-    if (action === 'ascend') {
-      if (p.level >= TRIAL_LEVEL && !j.ascended) this.begin(p,'lightning');
-      return;
-    }
     switch (j.stage) {
       case 'alarm':
         if (action === 'start') this.advance(p,'boar','Lý Tuần Sơn: Nanh thú đã tới cổng tây. Dụ nó lao qua người!');
@@ -147,7 +142,7 @@ export class JourneySystem {
       case 'fox':
         if (action !== 'friend' && action !== 'elder') return;
         j.fox = action;
-        this.advance(p,action,action === 'friend' ? 'Yêu hồ tặng bạn nửa quyển lụa và hẹn ở lôi đài.' : 'Bạn nhặt được nửa quyển lụa bên bẫy. Hãy đưa Vân Hạc xem.');
+        this.advance(p,action,action === 'friend' ? 'Yêu hồ tặng bạn nửa quyển lụa và hẹn trên sườn đồi hoa.' : 'Bạn nhặt được nửa quyển lụa bên bẫy. Hãy đưa Vân Hạc xem.');
         break;
       case 'friend': case 'elder':
         if (action === 'start') this.advance(p,'scroll',j.fox === 'friend' ? 'Yêu hồ nhận ra ân nhân và dẫn bạn về bia đá.' : 'Vân Hạc giải mật thư của bạn. Tới bia đá tìm mảnh còn lại.');
@@ -161,8 +156,7 @@ export class JourneySystem {
   private begin(p: PlayerSession, kind: Trial) {
     const run: Run = { kind, wave:1, until:this.world.tick+secToTicks(kind === 'flight' ? 45 : 90) };
     this.runs.set(p.id,run);
-    if (kind === 'lightning') this.warn(p,run);
-    else if (kind !== 'flight') {
+    if (kind !== 'flight') {
       if (kind === 'gate' || kind === 'defend') run.ward = 5;
       this.spawn(p,run);
     }
@@ -171,11 +165,11 @@ export class JourneySystem {
   private spawn(p: PlayerSession, r: Run) {
     const pos = site(r.kind);
     const id = r.kind === 'boar' || r.kind === 'chief' ? 'da_tru' : r.kind === 'gate' ? 'thanh_lang' : 'hac_lang';
-    const level = r.kind === 'demon' ? 16 : Math.min(5,p.level);
+    const level = Math.min(5,p.level);
     const m = this.world.monsters.spawnAt(id,level,pos.x,pos.z+6)!;
     m.trialOwner = p.id;
     m.trialChief = r.kind === 'chief';
-    if (m.trialChief || r.kind === 'demon') m.hp = m.maxHp *= 3;
+    if (m.trialChief) m.hp = m.maxHp *= 3;
     m.state = 'chase';
     m.addThreat(p.id,1);
     r.mob = m;
@@ -201,20 +195,7 @@ export class JourneySystem {
       case 'gate': this.advance(p,'chief','Lý Tuần Sơn: Cổng đã vững! Nay tới lượt Nanh Chúa.'); break;
       case 'chief': this.advance(p,'mentor','Thôn đã yên. Vân Hạc chờ bạn ở quảng trường.'); break;
       case 'defend': this.advance(p,'fox','Một tiếng tru xé gió. Hắc Phong Lang Vương đang truy tìm cuộn lụa!'); break;
-      case 'demon':
-        if (!p.record.journey!.ascended) {
-          p.record.journey!.ascended = true;
-          delete p.record.journey!.altar;
-          this.world.grantExp(p, 1000);
-          this.save(p);
-          this.world.notify(p,'Độ kiếp Trúc Cơ thành công! Nhận 1.000 kinh nghiệm.','quest');
-        }
-        break;
     }
-  }
-
-  private warn(p: PlayerSession, r: Run) {
-    r.bolt = { x:p.state.x, z:p.state.z, at:this.world.tick+secToTicks(1.8) };
   }
 
   update(p: PlayerSession) {
@@ -248,18 +229,6 @@ export class JourneySystem {
     if (r.ward && r.mob && now >= r.nextHit!) {
       r.nextHit = now + secToTicks(4);
       if (--r.ward === 0) return fail('Kết giới đã vỡ.');
-    }
-    if (r.kind !== 'lightning') return;
-    if (!r.bolt && now >= r.nextHit!) this.warn(p,r);
-    if (!r.bolt || now < r.bolt.at) return;
-    if (dist2(p.state,r.bolt) <= 3) return fail('Thiên lôi đánh trúng.');
-    delete r.bolt;
-    if (r.wave === 3) {
-      r.kind = 'demon';
-      this.spawn(p,r);
-    } else {
-      r.wave++;
-      r.nextHit = now+secToTicks(2);
     }
   }
 }

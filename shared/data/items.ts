@@ -92,6 +92,7 @@ const TIERS: readonly Tier[] = [
   { tier: 4, level: 20, power: 6, prefix: 'Lôi Âm', armor: { head: 'Lôi Quan', body: 'Giáp Lôi Âm', feet: 'Hài Điện Quang', ring: 'Lôi Giới' } },
   { tier: 5, level: 35, power: 10, prefix: 'Thiên Tinh', armor: { head: 'Tinh Quan', body: 'Giáp Thiên Tinh', feet: 'Hài Trục Nguyệt', ring: 'Tinh Giới' } },
   { tier: 6, level: 50, power: 14, prefix: 'Vô Cực', armor: { head: 'Vô Cực Quan', body: 'Giáp Vô Cực', feet: 'Hài Lăng Vân', ring: 'Vô Cực Giới' } },
+  { tier: 7, level: 65, power: 18, prefix: 'Quy Khư', armor: { head: 'Quy Khư Quan', body: 'Pháp Y Quy Khư', feet: 'Hài Đạp Hư', ring: 'Quy Khư Giới' } },
 ];
 
 /** Tên vũ khí theo môn phái và bậc. */
@@ -114,7 +115,8 @@ function weaponBonus(sectId: string, p: number): StatBonus {
   if (sect.role === 'tank') b.physDef = r(3 * p);
   if (sect.role === 'healer') b.maxMp = r(25 * p);
   if (sect.role === 'ranged_control') b.accuracy = r(3 * p);
-  if (sect.role === 'magic_dps') b.critDamage = r(5 * p);
+  // Dừng ở mức bậc 6: tỉ lệ bạo kích của phái khác cũng đã chạm trần từ đó.
+  if (sect.role === 'magic_dps') b.critDamage = r(5 * Math.min(p, 14));
   return b;
 }
 
@@ -172,12 +174,21 @@ const SPECIAL: ItemDef[] = [
     id: 'q_' + g.id, name: g.relic, kind: 'quest', rarity: 'common', stack: 20,
     sell: 0, buy: 0, description: 'Tín vật từ ' + g.monster.name + ' ở ' + g.name + '.',
   })),
-  ...['Lôi Sa', 'Tinh Ngọc', 'Vân Tủy'].map<ItemDef>((name, i) => ({
+  ...['Lôi Sa', 'Tinh Ngọc', 'Vân Tủy', 'Hư Không Tinh'].map<ItemDef>((name, i) => ({
     id: 'mat_tier_' + (4 + i), name, kind: 'material', rarity: 'rare', stack: 99,
     sell: 12 + i * 8, buy: 0, description: 'Nguyên liệu rèn trang bị và luyện đan bậc ' + (4 + i) + '.',
   })),
   { id: 'tay_tuy_dan', name: 'Tẩy Tủy Đan', kind: 'material', rarity: 'epic', stack: 20,
     sell: 0, buy: 0, description: 'Dùng khi đổi nhánh Đạo của môn phái.' },
+  // Đan phá cảnh: nộp khi bắt đầu đột phá ở lôi đài, mất dù thành hay bại.
+  { id: 'dan_truc_co', name: 'Trúc Cơ Đan', kind: 'material', rarity: 'rare', stack: 10,
+    sell: 30, buy: 0, description: 'Đan phá cảnh Luyện Khí lên Trúc Cơ. Tăng 30% tỉ lệ dẫn kiếp, dùng một lần.' },
+  { id: 'dan_ngung_dan', name: 'Ngưng Đan Hoàn', kind: 'material', rarity: 'epic', stack: 10,
+    sell: 120, buy: 0, description: 'Đan phá cảnh Trúc Cơ lên Kim Đan. Tăng 30% tỉ lệ dẫn kiếp, dùng một lần.' },
+  { id: 'dan_ket_anh', name: 'Kết Anh Đan', kind: 'material', rarity: 'epic', stack: 10,
+    sell: 300, buy: 0, description: 'Đan phá cảnh Kim Đan lên Nguyên Anh. Tăng 30% tỉ lệ dẫn kiếp, dùng một lần.' },
+  { id: 'dan_hoa_than', name: 'Hóa Thần Đan', kind: 'material', rarity: 'epic', stack: 10,
+    sell: 600, buy: 0, description: 'Đan phá cảnh Nguyên Anh lên Hóa Thần. Tăng 30% tỉ lệ dẫn kiếp, dùng một lần.' },
   { id: 'pot_hp_3', name: 'Cửu Chuyển Đan', kind: 'consumable', rarity: 'rare', stack: 20,
     sell: 20, buy: 0, use: { hp: 1500, cooldownGroup: 'pot_hp', cooldown: 10 }, description: 'Hồi ngay 1500 sinh lực.' },
   { id: 'pot_mp_3', name: 'Thiên Linh Đan', kind: 'consumable', rarity: 'rare', stack: 20,

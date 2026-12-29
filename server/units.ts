@@ -10,6 +10,7 @@ import {
   type StatusType,
 } from '../shared/combat';
 import type { Faction } from '../shared/data/sects';
+import type { ElementId } from '../shared/elements';
 import type { StatusView } from '../shared/protocol';
 
 /** Thứ chiến đấu được: người chơi hoặc quái. Hệ thống chiến đấu chỉ làm việc qua interface này. */
@@ -33,6 +34,8 @@ export interface Status {
   pct: number;
   stat?: BuffStat;
   damageType?: DamageType;
+  /** Hệ của sát thương theo thời gian. */
+  el?: ElementId | null;
 }
 
 export type UnitStats = AttackerStats & DefenderStats;
@@ -48,6 +51,8 @@ export interface Unit {
   readonly name: string;
   level: number;
   faction: Faction | null;
+  /** Hệ của thân thể: linh căn người chơi, hệ của quái. */
+  readonly element?: ElementId | null;
   /** Chỉ người chơi: chế độ PK (Trung lập) và tổ đội, dùng để quyết định PvP. */
   pk?: boolean;
   party?: number | null;

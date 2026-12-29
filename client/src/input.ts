@@ -74,7 +74,7 @@ export class Input {
 
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.isTyping(e)) return;
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F3', 'F4', 'Tab', 'Enter'].includes(e.code)) e.preventDefault();
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F2', 'F3', 'F4', 'Tab', 'Enter'].includes(e.code)) e.preventDefault();
     if (!e.repeat) this.pressHandlers.get(e.code)?.();
     this.keys.add(e.code);
   };

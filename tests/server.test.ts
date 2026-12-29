@@ -106,7 +106,7 @@ describe('server', () => {
     // Quảng trường cách vùng quái gần nhất ~90 m: nằm trong bán kính gửi 200 m.
     const snap = await a.snap();
     expect(snap.ms.length).toBeGreaterThan(0);
-    await a.dev('tp 450 450');
+    await a.dev('tp 480 -480');
     const far = await a.snap((m) => m.you.x > 400);
     expect(far.ms.length).toBe(0);
   });

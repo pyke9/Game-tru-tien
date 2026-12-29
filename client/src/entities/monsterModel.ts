@@ -1,4 +1,5 @@
 import { AssetLease } from './assetCache';
+import { mergeJoints } from '../world/mergeStatic';
 import { Inlay, relief } from './ornament';
 import * as THREE from 'three';
 import type { MonsterDef } from '../../../shared/data/monsters';
@@ -221,6 +222,7 @@ export class MonsterModel implements MonsterModelApi {
     }
     if (def.boss && def.shape !== 'wolf') this.buildAura(def.color, 1.5);
     this.adorn();
+    mergeJoints(this.root);
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && !this.materials.includes(o.material)) {
         this.materials.push(o.material);

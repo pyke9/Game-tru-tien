@@ -13,6 +13,8 @@ export class OrbitCamera {
   pitch = 0.32;
   distance = 10;
   private targetDistance = 10;
+  /** Cảnh quay ngắn: camera tự về góc này, người chơi xoay chuột thì trả quyền ngay. */
+  private shot: { pitch: number; distance: number; spin: number; left: number; back: { pitch: number; distance: number } } | null = null;
   private focus = new THREE.Vector3();
   private initialized = false;
   /** Rung camera: game set mỗi khung từ `HitFeedback.sample()` (4.7, 4.8). */
@@ -20,12 +22,36 @@ export class OrbitCamera {
 
   constructor(readonly camera: THREE.PerspectiveCamera, private hf: Heightfield) {}
 
+  /** Quay cảnh trong `seconds` giây rồi trở lại góc cũ. */
+  cinematic(pitch: number, distance: number, seconds: number, spin = 0): void {
+    const back = this.shot?.back ?? { pitch: this.pitch, distance: this.targetDistance };
+    this.shot = { pitch, distance, spin, left: seconds, back };
+  }
+
+  /** Kết thúc cảnh quay đang chạy, camera trở về góc cũ. */
+  endCinematic(): void {
+    if (this.shot) this.shot.left = Math.min(this.shot.left, 0);
+  }
+
+  private updateShot(dt: number): void {
+    const s = this.shot;
+    if (!s) return;
+    s.left -= dt;
+    const to = s.left > 0 ? s : s.back;
+    this.pitch += (to.pitch - this.pitch) * (1 - Math.exp(-2.5 * dt));
+    this.targetDistance = to.distance;
+    if (s.left > 0) this.yaw += s.spin * dt;
+    else if (s.left < -1.5) this.shot = null;
+  }
+
   rotate(dx: number, dy: number): void {
+    this.shot = null;
     this.yaw -= dx * 0.005;
     this.pitch = clamp(this.pitch + dy * 0.005, -0.45, 1.35);
   }
 
   zoom(steps: number): void {
+    this.shot = null;
     this.targetDistance = clamp(this.targetDistance * Math.pow(1.12, steps), 3, 40);
   }
 
@@ -35,6 +61,7 @@ export class OrbitCamera {
   }
 
   update(target: THREE.Vector3, dt: number, flying: boolean): void {
+    this.updateShot(dt);
     const desired = target.clone().add(new THREE.Vector3(0, 1.6, 0));
     if (!this.initialized) {
       this.focus.copy(desired);

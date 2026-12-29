@@ -1,3 +1,4 @@
+import { PORTRAITS } from '../assets';
 import { GUILD_NPC } from '../../../shared/guild';
 import { recipesOf } from '../../../shared/data/recipes';
 import { getItem, weaponFor } from '../../../shared/data/items';
@@ -17,8 +18,11 @@ import {
 import { countItem } from '../../../shared/inventory';
 import type { NpcMarker } from '../entities/npcView';
 import type { UiActions, UiState } from './inventoryUi';
-import { GameWindow, esc } from './window';
+import { GameWindow, esc, itemIconHtml } from './window';
 import { chapterText } from './journeyUi';
+import { bondHtml, bondLevelOf, giftedToday, perkOf } from './kinUi';
+import { TASTES, TOPICS, getTopic } from '../../../shared/data/npcStory';
+import { BOND, PERKS, giftTaste, topicLock } from '../../../shared/kin';
 import { destination, episodes } from '../../../shared/journey';
 
 const bagCounter = (st: UiState) => (id: string) => countItem(st.bag, id);
@@ -73,7 +77,7 @@ export function npcMarker(st: UiState, npcId: string): NpcMarker {
       pending = true;
     }
   }
-  if (QUESTS.some((q) => q.giver === npcId && !questAvailability(q, st.quests, st.level))) return 'available';
+  if (QUESTS.some((q) => q.giver === npcId && !questAvailability(q, st.quests, st.level, bondLevelOf(st)))) return 'available';
   return pending ? 'pending' : null;
 }
 
@@ -102,11 +106,13 @@ export function questDestination(st: UiState, q: QuestDef, from: { x: number; z:
 
 // ======================= Hội thoại NPC =======================
 
-type Page = { kind: 'main' } | { kind: 'offer'; q: string } | { kind: 'turnin'; q: string };
+type Page = { kind: 'main' } | { kind: 'offer'; q: string } | { kind: 'turnin'; q: string } | { kind: 'topic'; t: string } | { kind: 'gift' };
 
 export class NpcDialog extends GameWindow {
   npc: NpcDef | null = null;
   private page: Page = { kind: 'main' };
+  /** Lời đáp sau món quà vừa tặng, thay câu chào tới khi rời đi. */
+  private said: string | null = null;
 
   constructor(
     root: HTMLElement,
@@ -121,6 +127,7 @@ export class NpcDialog extends GameWindow {
     this.npc = getNpc(npcId) ?? null;
     if (!this.npc) return;
     this.page = { kind: 'main' };
+    this.said = null;
     this.setTitle(`${this.npc.name} · ${this.npc.title}`);
     // Báo server đã gặp NPC (hoàn thành mục tiêu "gặp ...").
     this.act.send({ t: 'talk', npc: npcId });
@@ -136,9 +143,14 @@ export class NpcDialog extends GameWindow {
     const buttons: { label: string; cls?: string; fn: () => void }[] = [];
 
     if (this.page.kind === 'main') {
-      const art = npc.id === 'van_hac' ? 'elder' : npc.id === 'thanh_y' ? 'alchemist' : null;
-      if (art) html += `<img src="/portraits/${art}.png" alt="${esc(npc.name)}" style="float:left;width:22%;margin:0 14px 8px 0;border:1px solid var(--gold);border-radius:6px">`;
-      html += `<p class="npc-text">${esc(npc.greeting)}</p>`;
+      const art = PORTRAITS[npc.id];
+      // Chưa có tranh: thẻ tên theo màu áo NPC.
+      html += art
+        ? `<img class="npc-portrait" src="${art}" alt="${esc(npc.name)}">`
+        : `<div class="npc-portrait blank" aria-hidden="true" style="--npc:#${npc.trim.toString(16).padStart(6, '0')}"><b>${esc(npc.name.split(' ').at(-1)!)}</b></div>`;
+      const lv = bondLevelOf(st)(npc.id);
+      const taste = TASTES[npc.id];
+      html += bondHtml(st, npc.id) + `<p class="npc-text">${esc(this.said ?? (lv && taste ? taste.greet[lv - 1] : npc.greeting))}</p>`;
       const rows: string[] = [];
       const actions: (() => void)[] = [];
       for (const id of Object.keys(st.quests.active)) {
@@ -150,13 +162,30 @@ export class NpcDialog extends GameWindow {
       }
       for (const q of QUESTS) {
         if (q.giver !== npc.id) continue;
-        const why = questAvailability(q, st.quests, st.level);
+        const why = questAvailability(q, st.quests, st.level, bondLevelOf(st));
         if (!why) {
           rows.push(`<span class="qm available">!</span> ${esc(q.name)}`);
           actions.push(() => this.go({ kind: 'offer', q: q.id }));
-        } else if (why.startsWith('Cần đạt')) {
+        } else if (why.startsWith('Cần đạt') || why.startsWith('Cần thân')) {
           rows.push(`<span class="qm locked">!</span> <span class="tip-meta">${esc(q.name)} (${esc(why)})</span>`);
           actions.push(() => this.act.flash(why));
+        }
+      }
+      const kin = st.kin;
+      if (kin) {
+        for (const t of TOPICS) {
+          if (t.npc !== npc.id || kin.talks[t.id]) continue;
+          const lock = topicLock(t, kin, st.quests.done);
+          if (lock === undefined) continue;
+          rows.push(`<span class="qm ${lock ? 'locked' : 'talk'}">…</span> ${lock ? `<span class="tip-meta">${esc(t.title)} (${esc(lock)})</span>` : esc(t.title)}`);
+          actions.push(() => (lock ? this.act.flash(lock + '.') : this.go({ kind: 'topic', t: t.id })));
+        }
+        const gifted = giftedToday(kin, npc.id);
+        rows.push(`<span class="qm ${gifted ? 'locked' : 'talk'}">❖</span> ${gifted ? '<span class="tip-meta">Tặng quà (hôm nay đã tặng)</span>' : 'Tặng quà'}`);
+        actions.push(() => (gifted ? this.act.flash('Mỗi ngày chỉ tặng một món. Mai hãy quay lại.') : this.go({ kind: 'gift' })));
+        if (lv >= 3 && perkOf(st) !== npc.id) {
+          rows.push(`<span class="qm available">✦</span> Mang ơn ${esc(npc.name)} · ${PERKS[npc.id].name}<br><span class="tip-meta npc-perk">${PERKS[npc.id].text}${perkOf(st) ? ` Thay ơn ${esc(getNpc(perkOf(st)!)!.name)}, mỗi ngày đổi một lần.` : ''}</span>`);
+          actions.push(() => this.act.send({ t: 'kin_pick', npc: npc.id }));
         }
       }
       if (rows.length) html += `<div class="npc-options">${rows.map((r, i) => `<div class="npc-opt" data-i="${i}">${r}</div>`).join('')}</div>`;
@@ -167,6 +196,16 @@ export class NpcDialog extends GameWindow {
       buttons.push({ label: 'Tạm biệt', fn: () => this.close() });
       this.body.innerHTML = html + this.buttonRow(buttons);
       this.body.querySelectorAll<HTMLElement>('.npc-opt').forEach((el) => el.addEventListener('click', () => actions[Number(el.dataset.i)]()));
+    } else if (this.page.kind === 'topic') {
+      const t = getTopic(this.page.t)!;
+      const picked = t.choices.find((c) => c.id === st.kin?.talks[t.id]);
+      html += `<div class="q-title">${esc(t.title)}</div><p class="npc-text">${esc(picked ? picked.reply : t.text)}</p>`;
+      if (!picked) html += `<div class="npc-options talk">${t.choices.map((c) => `<div class="npc-opt" data-c="${c.id}">${esc(c.label)}</div>`).join('')}</div><p class="tip-meta">Mỗi chuyện chỉ nói một lần. Có người vui thì có thể có người buồn.</p>`;
+      buttons.push({ label: picked ? 'Tiếp tục' : 'Để ta nghĩ thêm', cls: picked ? 'primary' : '', fn: () => this.go({ kind: 'main' }) });
+      this.body.innerHTML = html + this.buttonRow(buttons);
+      this.body.querySelectorAll<HTMLElement>('[data-c]').forEach((el) => el.addEventListener('click', () => this.act.send({ t: 'kin_talk', topic: t.id, choice: el.dataset.c! })));
+    } else if (this.page.kind === 'gift') {
+      this.renderGift(npc, buttons);
     } else {
       const q = getQuest(this.page.q)!;
       const active = !!st.quests.active[q.id];
@@ -184,6 +223,38 @@ export class NpcDialog extends GameWindow {
       this.body.innerHTML = html + this.buttonRow(buttons);
     }
     this.body.querySelectorAll<HTMLButtonElement>('.npc-buttons button').forEach((b, i) => b.addEventListener('click', () => buttons[i].fn()));
+  }
+
+  private renderGift(npc: NpcDef, buttons: { label: string; cls?: string; fn: () => void }[]): void {
+    const st = this.st;
+    const known = bondLevelOf(st)(npc.id) >= BOND.tasteKnownFrom;
+    const seen = new Set<string>();
+    const rows: string[] = [];
+    st.bag.forEach((s, slot) => {
+      const def = s && getItem(s.id);
+      const g = def && giftTaste(npc.id, def);
+      if (!def || !g || seen.has(def.id)) return;
+      seen.add(def.id);
+      const have = countItem(st.bag, def.id);
+      const note = !known ? 'Chưa rõ có thích không' : { liked: 'Rất thích', plain: 'Nhận cho vui', disliked: 'Không ưa' }[g.taste] + ` (${g.points > 0 ? '+' : '−'}${Math.abs(g.points)})`;
+      rows[known && g.taste === 'liked' ? 'unshift' : 'push'](`<div class="shop-row">${itemIconHtml(def, have)}<div class="shop-info"><span>${esc(def.name)}</span>
+        <span class="tip-meta ${known && g.taste === 'liked' ? 'tip-good' : known && g.taste === 'disliked' ? 'tip-bad' : ''}">${note}</span></div>
+        <button data-slot="${slot}" ${have < g.n ? 'disabled' : ''}>Tặng${g.n > 1 ? ` ×${g.n}` : ''}</button></div>`);
+    });
+    const taste = TASTES[npc.id];
+    const hint = known ? `${npc.name} thích: ${taste.likes.map((l) => `${getItem(l.id)!.name} ×${l.n}`).join(', ')}.` : taste.hint;
+    buttons.push({ label: 'Quay lại', fn: () => this.go({ kind: 'main' }) });
+    this.body.innerHTML = `<div class="q-title">Tặng quà cho ${esc(npc.name)}</div><p class="npc-text">${esc(hint)}</p>
+      <div class="shop-list gift-list">${rows.join('') || '<p class="tip-meta">Trong túi không có gì tặng được. Nguyên liệu và đan dược thường đều được.</p>'}</div>${this.buttonRow(buttons)}`;
+    this.body.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach((b) =>
+      b.addEventListener('click', () => this.act.send({ t: 'kin_gift', npc: npc.id, slot: Number(b.dataset.slot) })));
+  }
+
+  /** NPC đáp lại món quà. */
+  onSay(npcId: string, text: string): void {
+    if (this.npc?.id !== npcId) return;
+    this.said = text;
+    this.go({ kind: 'main' });
   }
 
   /** Server xác nhận nhận / trả nhiệm vụ thì quay về trang chính. */
@@ -227,11 +298,10 @@ export class QuestLogWindow extends GameWindow {
       })
       .join('');
     const j = this.st.me?.journey;
-    const point = j && destination(j,this.st.level);
+    const point = j && destination(j);
     const journey = j && point ? '<section class="q-entry"><b>'+esc(episodes[j.stage][0])+
-      (j.paused ? ' · Đã tạm dừng' : '')+'</b><p>'+esc(chapterText(j,this.st.level,this.st.sect.id))+
-      '</p>Đích ('+point.x+', '+point.z+')'+(j.fox ? '<br>Tàn quyển '+(j.stage === 'done' ? 2 : 1)+'/2' : '')+
-      (j.ascended ? '<br>Đã vượt kiếp Trúc Cơ' : '')+'</section>' : '';
+      (j.paused ? ' · Đã tạm dừng' : '')+'</b><p>'+esc(chapterText(j,this.st.sect.id))+
+      '</p>Đích ('+point.x+', '+point.z+')'+(j.fox ? '<br>Tàn quyển '+(j.stage === 'done' ? 2 : 1)+'/2' : '')+'</section>' : '';
     this.body.innerHTML = journey +
       (list || '<p class="tip-meta">Chưa nhận nhiệm vụ nào. Tìm NPC có dấu <b style="color:#ffd23f">!</b> trên đầu ở quảng trường.</p>') +
       `<div class="tip-meta">Đã hoàn thành ${this.st.quests.done.length} / ${QUESTS.length} nhiệm vụ.</div>`;

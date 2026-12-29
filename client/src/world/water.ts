@@ -275,12 +275,30 @@ export function createWater(hf: Heightfield): WaterRenderer {
     (o as THREE.Sprite).isSprite === true ||
     o.userData.noReflect === true;
 
+  // Mặt nước là tấm phẳng phủ cả bản đồ nên luôn "trong tầm nhìn"; phần lớn thời gian nó nằm dưới đất.
+  // Dò vài tia trước mặt, không gặp chỗ nào thấp hơn mực nước thì khỏi vẽ ảnh phản chiếu.
+  const dir = new THREE.Vector3();
+  const seesWater = (camera: THREE.PerspectiveCamera): boolean => {
+    camPos.setFromMatrixPosition(camera.matrixWorld);
+    camera.getWorldDirection(dir);
+    const yaw = Math.atan2(dir.z, dir.x);
+    const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) + 0.1;
+    for (let i = -6; i <= 6; i++) {
+      const a = yaw + (half * i) / 6;
+      for (let r = 3; r < 700; r *= 1.25) {
+        if (hf.heightAt(camPos.x + Math.cos(a) * r, camPos.z + Math.sin(a) * r) < WATER_LEVEL) return true;
+      }
+    }
+    return false;
+  };
+
   let lastReflection=-Infinity;
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (quality !== 'high' || !(camera instanceof THREE.PerspectiveCamera)) return;
     const now=performance.now();
     if(now-lastReflection<65) return;
     lastReflection=now;
+    if (!seesWater(camera)) return;
     updateReflectionCamera(camera);
     const hidden: THREE.Object3D[] = [];
     scene.traverse((o) => {

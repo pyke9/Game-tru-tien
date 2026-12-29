@@ -16,10 +16,6 @@ export class JourneyScene {
   private fox?: PetView;
   private portal = new THREE.Group();
   private seals: THREE.Mesh<THREE.OctahedronGeometry,THREE.MeshStandardMaterial>[] = [];
-  private flash = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
-    Array.from({length:19},(_,i)=>new THREE.Vector3(Math.sin(i*17)*0.55,i*0.85,Math.sin(i*23)*0.32))),
-    new THREE.LineBasicMaterial({color:0xe7deff,transparent:true}));
-  private impact?: JourneyView['bolt'];
   private last = 0;
 
   constructor(scene: THREE.Scene, private hf:Heightfield) {
@@ -43,7 +39,7 @@ export class JourneyScene {
       this.seals.push(seal);
       this.portal.add(seal);
     }
-    this.root.add(this.actor,this.portal,this.flash);
+    this.root.add(this.actor,this.portal);
     this.root.visible=false;
     scene.add(this.root);
   }
@@ -79,7 +75,7 @@ export class JourneyScene {
     const time=tick/SIM_HZ;
     this.root.visible=!j.paused;
     const guide=j.trial==='flight';
-    const role= j.paused || j.altar ? '' : guide?'guide': j.trial?'': j.stage==='rescue'?'villager':
+    const role= j.paused ? '' : guide?'guide': j.trial?'': j.stage==='rescue'?'villager':
       j.stage==='fox'||j.stage==='friend'?'fox':'';
     this.setRole(role);
     if (role) {
@@ -94,21 +90,13 @@ export class JourneyScene {
       gem.rotation.y=time*1.4;
       gem.material.emissive.setHex(!guide && (j.stage!=='seal'||i<(j.seal??0))?0x22c89a:0x533726);
     }
-    if (j.bolt) this.impact=j.bolt;
-    const age=this.impact ? tick-this.impact.at : -1;
-    this.flash.visible=age>=0 && age<10;
-    if (this.impact && this.flash.visible) {
-      const b=this.impact;
-      this.flash.position.set(b.x,this.hf.heightAt(b.x,b.z),b.z);
-      this.flash.material.opacity=1-age/10;
-    }
   }
 
   dispose() {
     this.setRole('');
     this.root.removeFromParent();
     this.root.traverse(o=>{
-      if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
+      if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
         o.material.dispose();
       }

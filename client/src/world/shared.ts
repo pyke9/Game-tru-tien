@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ALTAR_FLOOR, nearAltar } from '../../../shared/world/altar';
 import { PLAZA_RADIUS, SPAWN_PLATEAU_RADIUS, WATER_LEVEL } from '../../../shared/constants';
 import type { Heightfield } from '../../../shared/terrain';
 import { TRAILS, trailMask } from '../../../shared/world/trails';
@@ -60,7 +61,7 @@ export function heightTexture(hf: Heightfield): THREE.DataTexture {
       const plaza = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), PLAZA_RADIUS - 1, PLAZA_RADIUS + 1.5);
       data[i * 4] = hf.data[i];
       data[i * 4 + 1] = road;
-      data[i * 4 + 2] = Math.max(road, plaza);
+      data[i * 4 + 2] = Math.max(road, plaza, nearAltar(x, z, ALTAR_FLOOR + 0.5) ? 1 : 0);
       data[i * 4 + 3] = 1;
     }
   }
@@ -118,10 +119,12 @@ float fbm(vec2 p) { float s = 0.0; float a = 0.5; for (int i = 0; i < 5; i++) { 
  * Thêm gió cho vật liệu chuẩn của three (lá cây, cờ...): đỉnh càng cao (theo y cục bộ) càng lắc.
  * `bendFrom` = độ cao bắt đầu lắc, `strength` = biên độ (m).
  */
-export function addWind(mat: THREE.Material, strength = 0.15, bendFrom = 1.5, freq = 1.3): void {
+export function addWind(mat: THREE.Material, strength = 0.15, bendFrom = 1.5, freq = 1.3, thinLeaf = false): void {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = globalUniforms.uTime;
     shader.uniforms.uWind = globalUniforms.uWind;
+    // Lá mỏng: mặt sau nhận sáng như mặt trước.
+    if (thinLeaf) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float uTime;\nuniform vec3 uWind;`)
       .replace(
@@ -140,7 +143,7 @@ export function addWind(mat: THREE.Material, strength = 0.15, bendFrom = 1.5, fr
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `wind-${strength}-${bendFrom}-${freq}`;
+  mat.customProgramCacheKey = () => `wind-${strength}-${bendFrom}-${freq}-${thinLeaf}`;
 }
 
 /** Gộp nhiều hình thành một (không index, có màu đỉnh) — dùng dựng cây, nhà, quái. */

@@ -1,6 +1,8 @@
 import { BONUS_NAMES, EQUIP_SLOTS, EQUIP_SLOT_NAMES, RARITY_COLORS, getItem, type BonusStat, type EquipSlot } from '../../../shared/data/items';
 import { getNpc } from '../../../shared/data/npcs';
 import { recipesOf, type RecipeDef } from '../../../shared/data/recipes';
+import { PERK } from '../../../shared/kin';
+import { perkOf } from './kinUi';
 import { ENHANCE_CHARM, ENHANCE_STONE, MAX_ENHANCE, enhanceCost, enhancedBonus } from '../../../shared/forge';
 import { countItem } from '../../../shared/inventory';
 import type { UiActions, UiState } from './inventoryUi';
@@ -123,7 +125,7 @@ export class ForgeWindow extends GameWindow {
     let detail = '<div class="forge-detail tip-meta">Chọn một trang bị bên trái (hoặc chuột phải trang bị trong túi / khung nhân vật).</div>';
     if (sel) {
       const def = getItem(sel.id)!;
-      const cost = enhanceCost(def, sel.e);
+      const cost = enhanceCost(def, sel.e, perkOf(st) === 'han_thiet' ? PERK.enhanceGold : 1);
       // Lên mốc Enhance_Glow (3.8): khung chi tiết lóe sáng và dòng báo vũ khí phát sáng mới.
       const glowUp = performance.now() < this.glowUpUntil;
       const banner = glowUp ? '<div class="forge-glow-banner">✦ Vũ khí đạt mốc phát sáng mới ✦</div>' : '';

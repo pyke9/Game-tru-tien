@@ -34,6 +34,8 @@ export interface CharacterInfo {
   /** Bang hội (hiện trên bảng tên; cùng bang không đánh nhau). */
   guildId?: number | null;
   guild?: string | null;
+  /** Linh căn; null hoặc thiếu = chưa thức tỉnh. */
+  root?: import('./elements').ElementId | null;
   /**
    * Appearance mã hóa bằng Appearance_Codec. Gửi trong roster, `pjoin` và `pinfo` (một lần khi Player
    * vào tầm nhìn), không nằm trong `PlayerTuple` của snapshot (1.8, 1.9).
@@ -53,7 +55,18 @@ export interface BossScheduleView {
 
 export type ClientMessage =
   | { t: 'travel'; action: string }
+  | { t: 'kin_talk'; topic: string; choice: string }
+  | { t: 'kin_gift'; npc: string; slot: number }
+  | { t: 'kin_pick'; npc: string }
+  | { t: 'fate'; choice: string }
   | { t: 'journey'; stage: import('./journey').Stage; action: string }
+  /** Ngồi thiền / đứng dậy. */
+  | { t: 'meditate'; on: boolean }
+  /** Bắt đầu đột phá ở lôi đài (`pill` = dùng đan phá cảnh) hoặc rút lui. */
+  | { t: 'ascend'; pill: boolean }
+  | { t: 'ascend_cancel' }
+  /** Thức tỉnh hoặc đổi linh căn. */
+  | { t: 'root'; id: string }
   | { t: 'mount'; id: string }
   | { t: 'dismount' }
   | { t: 'pet'; id: string | null }
@@ -129,6 +142,8 @@ export type ClientMessage =
   /** Đặt đồ (chỉ số ô túi) và vàng muốn đưa; đổi đề nghị thì cả hai bên mất khóa. */
   | { t: 'trade_offer'; slots: number[]; gold: number }
   | { t: 'trade_lock' }
+  | { t: 'dharma'; form?: string }
+  | { t: 'vow'; id: string | null }
   | { t: 'trade_confirm' }
   | { t: 'trade_cancel' };
 
@@ -142,6 +157,9 @@ export const FLAG_MOVING = 32;
 export const FLAG_COMBAT = 64;
 /** Trung lập đang bật PK. */
 export const FLAG_PK = 128;
+export const FLAG_MEDITATE = 256;
+/** Pháp tướng đang hiện: (cờ >> FORM_SHIFT) & 3 là thứ tự trong FORMS, 0 = không. */
+export const FORM_SHIFT = 9;
 
 /** Người chơi: [id, x, y, z, yaw, cờ, %HP]. */
 export type PlayerTuple = [number, number, number, number, number, number, number];
@@ -164,7 +182,10 @@ export interface StatusView {
 export type DeployableTuple = [id: number, x: number, z: number, radius: number, ticksLeft: number];
 
 export interface SelfCombat {
+  cult?: import('./breakthrough').CultivationView;
   journey?: import('./journey').JourneyView;
+  /** Pháp tướng: [khí thế, tick tan]. */
+  dh?: [number, number];
   mounts?: string[];
   mounting?: {id:string; end:number} | null;
   remountAt?: number;
@@ -212,7 +233,12 @@ export type CombatEvent =
   | { k: 'swordBurst'; s: number; d: number }
   | { k: 'relic'; s: number; relic: import('./journey').Relic }
   | { k: 'charge'; s: number; d: number | null; result: 'hit' | 'miss' | 'stun' | 'perfect' }
-  | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1 }
+  | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1; el?: import('./elements').ElementId; x?: 1 | -1 }
+  /** Một thế thiên kiếp giáng xuống (ai ở gần cũng thấy). */
+  | { k: 'bolt'; s: number; sh: import('./telegraph').TgShape; x: number; z: number; yaw: number; r: number; a?: number; w?: number }
+  /** Đột phá xong: `realm` là thứ tự cảnh giới định bước vào. */
+  | { k: 'ascend'; s: number; realm: number; ok: boolean }
+  | { k: 'dharma'; s: number; f: import('./path').FormId }
   | { k: 'vanish'; d: number }
   | { k: 'die'; d: number; s: number | null };
 
@@ -283,6 +309,12 @@ export type ServerMessage =
   /** Thông báo chỉ gửi cho mình: không dùng được kỹ năng, nhận kinh nghiệm... */
   | { t: 'achievement'; id: string }
   | { t: 'travel'; view: import('./expeditions').TravelView }
+  | { t: 'kin'; view: import('./kin').KinView }
+  | { t: 'path'; view: import('./path').PathView }
+  /** Lời đáp sau một món quà. */
+  | { t: 'kin_say'; npc: string; text: string }
+  /** Kết cục một kỳ ngộ. */
+  | { t: 'fate_end'; id: string; text: string; gains: string[] }
   | { t: 'notice'; text: string; kind: 'fail' | 'exp' | 'level' | 'loot' | 'quest' }
   /** Toàn bộ túi đồ, trang bị, vàng: gửi khi vào game và mỗi lần thay đổi. */
   | { t: 'inv'; gold: number; bag: Bag; eq: Equipment; enh: EnhanceMap }

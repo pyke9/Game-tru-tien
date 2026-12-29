@@ -2,7 +2,7 @@
 
 // 7: spec visual-character-npc-overhaul chạy trước spec lối chơi nên nhảy thẳng 5 → 7 (bỏ qua 6).
 // Spec lối chơi (gameplay-polish-pre-deploy) thêm trường dưới phiên bản 7, không tăng thêm.
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 11;
 export const DEFAULT_PORT = 7777;
 
 /** Mô phỏng bước cố định: client dự đoán và server tính cùng một bước. */

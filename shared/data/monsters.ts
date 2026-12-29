@@ -18,6 +18,8 @@ export interface MonsterSpecial {
 
 export interface MonsterDef {
   id: string;
+  /** Hình bóng (tâm ma, vật triệu hồi) mượn dáng quái nhưng không mang hệ của nó. */
+  noElement?: boolean;
   name: string;
   shape: MonsterShape;
   color: number;
@@ -59,7 +61,7 @@ const STARTER_MONSTERS: readonly MonsterDef[] = [
 /** One hunting ground per encounter. Keep starter indices stable for snapshots. */
 export interface HuntingGround extends SpawnZone {
   name: string;
-  tier: 4 | 5 | 6;
+  tier: 4 | 5 | 6 | 7;
   monster: MonsterDef;
   relic: string;
 }
@@ -78,7 +80,7 @@ function ground(id: string, name: string, x: number, z: number, minLevel: number
   }
   return {
     id, name, x, z, minLevel, maxLevel, monsterId, monster, relic,
-    tier: minLevel < 31 ? 4 : minLevel < 46 ? 5 : 6,
+    tier: minLevel < 31 ? 4 : minLevel < 46 ? 5 : minLevel < 61 ? 6 : 7,
     radius: special ? 4 : 15, count: special ? 1 : 6, respawnSec: special ? 120 : 22,
   };
 }
@@ -100,6 +102,11 @@ export const HUNTING_GROUNDS: readonly HuntingGround[] = [
   ground('huyet_ai', 'Ải Huyết Ảnh', -367, 194, 52, 54, 'huyet_vuong', 'Huyết Lang Vương', 'wolf', 0x8b173e, 'Huyết Ấn', 'Huyết Nguyệt'),
   ground('van_phong', 'Đèo Vân Phong', -361, 57, 55, 57, 'van_lang', 'Vân Lang', 'wolf', 0xd6e4de, 'Phong Nha'),
   ground('vo_cuc', 'Đài Vô Cực', -397, -55, 58, 60, 'vo_cuc_vuong', 'Vô Cực Thạch Vương', 'golem', 0x544184, 'Tâm Vô Cực', 'Thiên Băng'),
+  ground('tich_van', 'Bãi Tịch Vân', -332, -252, 61, 63, 'tich_lang', 'Tịch Lang', 'wolf', 0x3f6f9f, 'Vân Cốt'),
+  ground('tan_tinh', 'Gò Tàn Tinh', -388, -300, 64, 66, 'tan_linh', 'Tàn Tinh Linh', 'spirit', 0x5ff0e0, 'Bụi Sao'),
+  ground('co_moc', 'Rừng Cổ Mộc', -372, 324, 67, 69, 'co_tru', 'Cổ Mộc Trư', 'boar', 0x3d6b35, 'Vảy Gỗ'),
+  ground('nhat_thuc', 'Đồng Nhật Thực', 372, 372, 70, 72, 'thuc_khoi', 'Thực Nhật Khôi', 'golem', 0xd8702a, 'Nhật Hạch'),
+  ground('quy_khu', 'Vực Quy Khư', -364, -388, 73, 75, 'quy_khu_chu', 'Quy Khư Chủ', 'spirit', 0x2fa4c8, 'Mảnh Hư Không', 'Tịch Diệt Triều'),
 ];
 
 function worldBoss(id: string, name: string, shape: MonsterShape, color: number, attack: string): MonsterDef {

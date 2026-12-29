@@ -1,3 +1,4 @@
+import { isReady } from '../shared/breakthrough';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SECTS } from '../shared/data/sects';
@@ -39,7 +40,10 @@ it('delivers ranks, cooldowns and actual shield strength over a live session', a
     const { c, w } = await env.join('KiemTam', 'lang_tieu');
     const world = env.server.world;
     const p = world.sessions.get(w.selfId)!;
-    world.grantExp(p, 100000000);
+    while (p.level < 60) {
+      world.grantExp(p, 100000000);
+      if (isReady(p.level, p.record.exp)) world.ascend(p); // độ kiếp ở 15, 30, 45
+    }
     p.record.gold = 100000;
     c.send({ t: 'dao', id: 'kiem_tam' });
     await c.snap(m => m.me.dao === 'kiem_tam' && m.me.skillPoints === 59);

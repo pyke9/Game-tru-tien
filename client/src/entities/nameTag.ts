@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /** Bảng tên nổi trên đầu, vẽ bằng canvas. */
 /** Bảng tên: dòng bang hội (nếu có) ở trên, tên ở giữa, môn phái/cấp ở dưới. Phần dưới cùng luôn ở cùng độ cao. */
-export function createNameTag(name: string, sub: string, color = '#ffffff', guild?: string | null, guildEnemy = false, title?: string): THREE.Sprite {
+export function createNameTag(name: string, sub: string, color = '#ffffff', guild?: string | null, guildEnemy = false, title?: string, badge?: { text: string; color: string }): THREE.Sprite {
   const scale = 2;
   const top = (guild ? 22 : 0) + (title ? 22 : 0);
   const canvas = document.createElement('canvas');
@@ -40,9 +40,18 @@ export function createNameTag(name: string, sub: string, color = '#ffffff', guil
   ctx.fillText(name, 128, 28);
   ctx.font = '15px "Segoe UI", "Noto Sans", sans-serif';
   ctx.lineWidth = 3;
-  ctx.strokeText(sub, 128, 50);
+  // Dấu hệ ngũ hành đứng sau cấp: chữ có màu, cả cụm vẫn canh giữa.
+  const tail = badge ? ' · ' + badge.text : '';
+  const x = 128 - ctx.measureText(tail).width / 2;
+  ctx.strokeText(sub, x, 50);
   ctx.fillStyle = '#e8d9a8';
-  ctx.fillText(sub, 128, 50);
+  ctx.fillText(sub, x, 50);
+  if (badge) {
+    const at = 128 + ctx.measureText(sub).width / 2;
+    ctx.strokeText(tail, at, 50);
+    ctx.fillStyle = badge.color;
+    ctx.fillText(tail, at, 50);
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));

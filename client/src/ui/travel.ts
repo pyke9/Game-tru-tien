@@ -10,7 +10,7 @@ export class TravelUi {
   private root=new THREE.Group();
   private badge=document.createElement('button');
   private panel=document.createElement('section');
-  private trader=new NpcView({...getNpc('han_thiet')!,name:'Thương nhân Ngọc Thảo'},0);
+  private trader=new NpcView({...getNpc('han_thiet')!,name:'Thương nhân Ngọc Thảo',title:'Hành thương'},0);
   private chest=new THREE.Group();
   private latest?:[TravelView,Pos];
   private shelves:THREE.Group[]=[];
@@ -85,9 +85,10 @@ export class TravelUi {
       this.marks.set(role,mark);
       this.part(mark,colors[role],0,1,0,.6,1,.6,true);
     }
-    this.badge.style.cssText='position:absolute;left:12px;top:42%;pointer-events:auto;background:#122532ed;color:#ffe3a5;padding:7px;border:1px solid #997747;border-radius:6px';
-    this.panel.style.cssText='position:absolute;left:12px;bottom:16%;max-height:55%;overflow:auto;width:min(295px,85vw);pointer-events:auto;background:#0e1e29f5;color:#f6dfb7;padding:12px;line-height:1.6;border:1px solid #997747;border-radius:8px;z-index:12;white-space:pre-line';
-    this.badge.textContent='U · Du ký';
+    // Bình thường mở từ thanh công cụ; nhãn chỉ hiện khi đang trong một chuyến để báo thời gian.
+    this.badge.className='panel travel-badge';
+    this.badge.hidden=true;
+    this.panel.className='panel travel-panel';
     this.badge.onclick=()=>this.toggle();
     this.panel.hidden=true;
     ui.append(this.badge,this.panel);
@@ -119,7 +120,8 @@ export class TravelUi {
       g.visible=!!r?.tasks.includes(role);
       if(g.visible&&r) this.place(g,seal(r.mode,role));
     }
-    this.badge.textContent=r?'U · '+modes[r.mode]+' '+r.seconds+'s':'U · Du ký';
+    this.badge.hidden=!r;
+    if(r) this.badge.textContent='U · '+modes[r.mode]+' '+r.seconds+'s';
     if(this.panel.hidden) return;
     const range=([x,z]:Point)=>Math.hypot(x-p.x,z-p.z);
     const guide=([x,z]:Point)=>['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(z-p.z,x-p.x)*4/Math.PI)+8)%8]+' '+Math.round(range([x,z]))+'m';
@@ -128,7 +130,6 @@ export class TravelUi {
       const b=document.createElement('button');
       b.textContent=label+(pt?' · '+guide(pt):'');
       b.disabled=!!pt&&range(pt)>radius;
-      b.style.cssText='padding:5px;margin:3px;background:#243b45;border:1px solid #756449;border-radius:5px;color:'+(b.disabled?'#adbabb':'#ffda88');
       b.onclick=()=>a==='close'?this.toggle():this.send(a);
       this.panel.append(b);
     };

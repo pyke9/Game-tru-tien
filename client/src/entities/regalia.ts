@@ -80,6 +80,8 @@ export class Regalia {
   private crest?:THREE.Mesh;
   private halo:THREE.Mesh;
   private floor:THREE.Mesh;
+  /** Vòng ngoài xoay ngược, chỉ có từ Hóa Thần. */
+  private outer:THREE.Mesh;
   private stage=-1;
   private burst=0;
   private pulse=0;
@@ -91,6 +93,10 @@ export class Regalia {
     this.halo=Inlay.mesh(this.lease,'halo'+arms,this.light,b=>seal(b,arms));
     this.halo.position.set(0,.52,-.4);
     chest.add(this.halo);
+    this.outer=new THREE.Mesh(this.halo.geometry,this.light);
+    this.outer.position.set(0,.52,-.44);
+    this.outer.visible=false;
+    chest.add(this.outer);
     this.floor=new THREE.Mesh(this.halo.geometry,this.light);
     this.floor.rotation.x=-Math.PI/2;
     this.floor.position.y=.045;
@@ -112,6 +118,9 @@ export class Regalia {
     this.pulse=THREE.MathUtils.damp(this.pulse,channel?1:0,6,dt);
     this.crest!.visible=show;
     this.halo.visible=show && (stage>=3 || this.burst>0);
+    this.outer.visible=show && stage>=5;
+    this.outer.rotation.z=-time*.09;
+    this.outer.scale.setScalar(1.52+.03*Math.sin(time*1.3)+this.burst*.4);
     this.floor.visible=show && ground && (this.pulse>.025 || this.burst>0);
     this.light.opacity=Math.min(.9,(stage===3?.23:.43)+.07*Math.sin(time*2)+this.pulse*.34+this.burst*.55);
     this.halo.rotation.z=time*.135;
@@ -123,6 +132,7 @@ export class Regalia {
   dispose() {
     this.crest?.removeFromParent();
     this.halo.removeFromParent();
+    this.outer.removeFromParent();
     this.floor.removeFromParent();
     this.light.dispose();
     this.metal.dispose();

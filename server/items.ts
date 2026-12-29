@@ -3,6 +3,7 @@ import { LOOT, dropChance, goldRange } from '../shared/data/loot';
 import { NPC_INTERACT_RANGE, getNpc, type NpcDef } from '../shared/data/npcs';
 import { getQuest, objectiveProgress } from '../shared/data/quests';
 import { BAG_SIZE, addItem, countItem, equipError, spaceFor, type Bag } from '../shared/inventory';
+import { PERK, shopPrice } from '../shared/kin';
 import type { ServerMessage } from '../shared/protocol';
 import type { Logger } from './logger';
 import type { PlayerSession } from './player';
@@ -13,6 +14,9 @@ export interface GameServices {
   mounts?: Pick<import('./mount').MountSystem,'unlock'>;
   pets?: Pick<import('./spiritPet').SpiritPetSystem,'unlock'>;
   daily?: Pick<import('./daily').DailySystem,'onCollect'>;
+  cultivation?: Pick<import('./cultivation').CultivationSystem,'addMind'>;
+  kin?: Pick<import('./kin').KinSystem,'perk'>;
+  path?: Pick<import('./path').PathSystem,'mod'>;
   achievements?: Pick<import('./achievement').AchievementSystem,'check'>;
   readonly tick: number;
   send(p: PlayerSession, msg: ServerMessage): void;
@@ -76,7 +80,7 @@ export class ItemSystem {
     const n = intIn(nRaw, 1, 99);
     if (typeof itemId !== 'string' || !n || !npc.shop?.includes(itemId)) return this.svc.notify(p, 'Tiệm không bán món này.', 'fail');
     const def = getItem(itemId)!;
-    const cost = def.buy * n;
+    const cost = shopPrice(npc.id, def, this.svc.kin?.perk(p, npc.id) ? npc.id : null) * n;
     if (p.record.gold < cost) return this.svc.notify(p, 'Không đủ vàng.', 'fail');
     if (spaceFor(p.record.bag, itemId) < n) return this.svc.notify(p, 'Túi không đủ chỗ.', 'fail');
     p.record.gold -= cost;
@@ -243,7 +247,8 @@ export class ItemSystem {
     }
     if (owner) {
       const [lo, hi] = goldRange(table);
-      const gold = lo + Math.floor(this.rng() * (hi - lo + 1));
+      const base = lo + Math.floor(this.rng() * (hi - lo + 1));
+      const gold = Math.round(base * (this.svc.kin?.perk(owner, 'ly_tuan_son') ? PERK.gold : 1) * (this.svc.path?.mod(owner, 'gold') ?? 1));
       this.addGold(owner, gold);
       note(owner, `${gold} vàng`);
     }

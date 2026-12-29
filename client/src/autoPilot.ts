@@ -11,10 +11,12 @@ import {
   type QuestDef,
 } from '../../shared/data/quests';
 import { basicAttack, sectSkills } from '../../shared/data/skills';
+import { isReady } from '../../shared/breakthrough';
 import { countItem } from '../../shared/inventory';
 import { findPath, lineWalkable, type Pt } from '../../shared/pathfinding';
 import type { ClientMessage, SelfCombat } from '../../shared/protocol';
 import type { Heightfield } from '../../shared/terrain';
+import { bondLevelOf } from './ui/kinUi';
 import type { UiState } from './ui/inventoryUi';
 import { isComplete } from './ui/questUi';
 import { esc } from './ui/window';
@@ -104,6 +106,8 @@ export class AutoPilot {
   mode: AutoMode = 'quest';
   /** Điểm treo máy của chế độ farm. */
   private anchor: Pt = { x: 0, z: 0 };
+  /** Chỉ đi tới một điểm rồi dừng (dẫn tới lôi đài). */
+  private walk: (Pt & { label: string }) | null = null;
   private ring: THREE.Mesh;
   /** Lệnh di chuyển hiện tại; null nếu không cần di chuyển. */
   cmd: AutoCommand | null = null;
@@ -162,7 +166,14 @@ export class AutoPilot {
     else this.start(mode);
   }
 
-  start(mode: AutoMode = 'quest'): void {
+  /** Tự đi tới một điểm rồi dừng. */
+  travelTo(dest: Pt, label: string): void {
+    this.start('quest', `Tự đi tới ${label.toLowerCase()} (Q hoặc phím di chuyển để dừng).`);
+    if (this.active) this.walk = { ...dest, label };
+  }
+
+  start(mode: AutoMode = 'quest', note?: string): void {
+    this.walk = null;
     if (this.host.me()?.dead) return this.host.notify('Bạn đã trọng thương, không bật tự động được.');
     this.active = true;
     this.mode = mode;
@@ -179,7 +190,7 @@ export class AutoPilot {
     this.actKey = '';
     this.line.visible = true;
     this.host.notify(
-      mode === 'farm'
+      note ? note : mode === 'farm'
         ? `Bật treo máy: tự đánh quái trong ${FARM_RADIUS} m quanh đây (Z hoặc phím di chuyển để dừng).`
         : 'Bật tự động làm nhiệm vụ (Q hoặc phím di chuyển để dừng).',
     );
@@ -214,13 +225,26 @@ export class AutoPilot {
     if (!this.active) return;
     const me = this.host.me();
     if (me?.dead) return this.stop('Bạn đã trọng thương, dừng tự động.');
-    if (me?.journey?.trial) return this.stop('Đang trong thử thách. Tự điều khiển rồi bật lại sau.');
+    if (me?.journey?.trial || me?.cult?.trib) return this.stop('Đang trong thử thách. Tự điều khiển rồi bật lại sau.');
     if (this.host.manualInput()) return this.stop('Đã dừng tự động vì bạn tự di chuyển.');
 
     if (this.mode === 'farm') {
       this.guard(dt, me);
       if (!this.active) return;
       this.doFarm(dt, me);
+      this.checkStuck(dt);
+      this.updateLine();
+      return;
+    }
+
+    if (this.walk) {
+      const p = this.host.pos();
+      const d = Math.hypot(this.walk.x - p.x, this.walk.z - p.z);
+      if (d < 2 && !p.flying) return this.stop('Đã tới ' + this.walk.label.toLowerCase() + '.');
+      if (!this.questFlight(this.walk, 2, this.walk.label, this.walk.label)) {
+        this.steer(this.walk, dt);
+        this.render(this.walk.label, `Đang đi · ${Math.round(d)} m`);
+      }
       this.checkStuck(dt);
       this.updateLine();
       return;
@@ -279,10 +303,12 @@ export class AutoPilot {
     if (active.length > 0) return { kind: 'done', text: 'Không xác định được việc cần làm cho nhiệm vụ đang có, dừng tự động.' };
     // 4. Chưa có nhiệm vụ nào: nhận cái kế tiếp.
     const level = this.host.level();
-    const next = QUESTS.find((q) => !questAvailability(q, st.quests, level));
+    const next = QUESTS.find((q) => !questAvailability(q, st.quests, level, bondLevelOf(st)));
     if (next) return { kind: 'npc', npc: next.giver, act: 'accept', q: next, quest: next.name };
-    // 5. Còn nhiệm vụ nhưng thiếu cấp: cày cấp.
-    const locked = QUESTS.find((q) => !st.quests.done.includes(q.id) && (!q.requires || st.quests.done.includes(q.requires)));
+    // 5. Đã chạm bình cảnh: cày thêm không lên cấp, để người chơi tự độ kiếp.
+    if (isReady(level, st.exp)) return { kind: 'done', text: 'Tu vi đã viên mãn. Nhấn P để chuẩn bị đột phá.' };
+    // 6. Còn nhiệm vụ nhưng thiếu cấp: cày cấp.
+    const locked = QUESTS.find((q) => !q.bond && !st.quests.done.includes(q.id) && (!q.requires || st.quests.done.includes(q.requires)));
     if (locked) return { kind: 'hunt', monster: grindMonster(level), quest: `Cày cấp ${locked.level} để nhận «${locked.name}»`, grind: true };
     return { kind: 'done', text: 'Đã hoàn thành hết nhiệm vụ hiện có. Dừng tự động.' };
   }

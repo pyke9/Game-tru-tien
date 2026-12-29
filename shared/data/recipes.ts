@@ -80,6 +80,15 @@ export const RECIPES: readonly RecipeDef[] = [
     id: 'pot_' + stat + '_3', npc: HERBAL, out: 'pot_' + stat + '_3', outN: 3, level: 16, gold: 30,
     inputs: [{ id: 'pot_' + stat + '_2', n: 2 }, { id: 'mat_tier_4', n: 1 }],
   })),
+  // Đan phá cảnh: nguyên liệu lấy từ quái của chính cảnh giới đang tu.
+  { id: 'dan_truc_co', npc: HERBAL, out: 'dan_truc_co', outN: 1, level: 12, gold: 150,
+    inputs: [{ id: 'mat_moc_dich', n: 8 }, { id: 'mat_hac_mao', n: 5 }, { id: 'mat_tier_4', n: 2 }] },
+  { id: 'dan_ngung_dan', npc: HERBAL, out: 'dan_ngung_dan', outN: 1, level: 28, gold: 800,
+    inputs: [{ id: 'mat_moc_dich', n: 10 }, { id: 'mat_tier_4', n: 12 }] },
+  { id: 'dan_ket_anh', npc: HERBAL, out: 'dan_ket_anh', outN: 1, level: 43, gold: 2000,
+    inputs: [{ id: 'mat_tier_4', n: 6 }, { id: 'mat_tier_5', n: 14 }] },
+  { id: 'dan_hoa_than', npc: HERBAL, out: 'dan_hoa_than', outN: 1, level: 58, gold: 4000,
+    inputs: [{ id: 'mat_tier_5', n: 8 }, { id: 'mat_tier_6', n: 16 }] },
   { id: 'tay_tuy_dan', npc: HERBAL, out: 'tay_tuy_dan', outN: 1, level: 31, gold: 500,
     inputs: [{ id: 'mat_tier_4', n: 5 }, { id: 'mat_tier_5', n: 5 }] },
   {

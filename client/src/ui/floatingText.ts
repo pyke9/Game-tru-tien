@@ -23,12 +23,14 @@ export class FloatingText {
     root.appendChild(this.layer);
   }
 
-  show(anchor: () => THREE.Vector3, text: string, kind: FloatKind, crit = false): void {
-    const el = document.createElement('div');
-    el.className = `float ${kind}${crit ? ' crit' : ''}`;
-    el.textContent = text;
-    this.layer.appendChild(el);
-    this.items.push({ el, anchor, age: 0, life: crit ? 1.4 : 1.1, dx: (Math.random() - 0.5) * 40 });
+  show(anchor: () => THREE.Vector3, text: string, kind: FloatKind, crit = false, el?: { color?: string; note?: string; weak?: boolean }): void {
+    const node = document.createElement('div');
+    node.className = `float ${kind}${crit ? ' crit' : ''}${el?.weak ? ' weak' : ''}`;
+    node.textContent = text;
+    if (el?.color) node.style.color = el.color;
+    if (el?.note) node.appendChild(document.createElement('small')).textContent = el.note;
+    this.layer.appendChild(node);
+    this.items.push({ el: node, anchor, age: 0, life: crit ? 1.4 : 1.1, dx: (Math.random() - 0.5) * 40 });
     if (this.items.length > 60) this.remove(0);
   }
 

@@ -69,7 +69,11 @@ ví dụ `GAME_PORT=7778 GAME_DATA_DIR=<thư mục tạm>`, rồi mở client v�
 | Esc | Đóng cửa sổ trên cùng; không còn cửa sổ thì bỏ mục tiêu, dừng đánh thường |
 | O hoặc nút ⚙ (góc phải trên) | Cửa sổ Hệ thống: âm lượng tổng / nhạc / hiệu ứng, tắt tiếng, chất lượng đồ họa, **đổi mật khẩu**, **về chọn nhân vật** |
 | F3 | Bảng debug |
-| F4 | Đổi nhanh đồ họa Cao / Thấp (Thấp: bóng thường, ít hậu kỳ, ít hạt hiệu ứng) |
+| X | Nhân duyên: hảo cảm năm NPC, ơn tri kỷ, kỳ ngộ đã gặp |
+| R | Đạo đồ: mục tiêu gần, vừa, xa; chí nguyện; pháp tướng |
+| T | Hiện pháp tướng khi khí thế đầy (từ Hóa Thần, cấp 61) |
+| F2 | Bảng trợ giúp phím |
+| F4 | Đổi nhanh đồ họa Cao / Vừa / Thấp (Thấp: tắt bóng và hậu kỳ) |
 | Q | Tự động làm nhiệm vụ: tự nhận, tự tìm đường tới NPC / vùng quái, tự đánh, tự trả (vạch vàng chỉ đường) |
 | Z | Treo máy tại chỗ: tự đánh quái trong 25 m quanh chỗ đang đứng (vòng xanh), hết quái thì về chỗ cũ chờ |
 
@@ -213,6 +217,7 @@ client/src/        Client Three.js
                    cửa sổ Hệ thống + form đổi mật khẩu (settingsUi)
 tests/             Kiểm thử Vitest
 docs/              Tài liệu thiết kế và tiến độ
+ASSETS.md          Danh sách hình, model cần làm và cách thêm vào game
 ```
 
 ## Kiến trúc mạng

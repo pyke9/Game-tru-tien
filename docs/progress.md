@@ -268,6 +268,59 @@ Lỗi phát hiện khi thử và đã sửa: vòng phản hồi đàn gảy có 
 - Nhà cửa trên quảng trường chưa có va chạm.
 - Chưa có quên mật khẩu (cần email); đổi mật khẩu chưa có trang quản trị để đặt lại cho người khác.
 
+## Giai đoạn 1 của bản nâng cấp gameplay: Đột phá và thiên kiếp (29/12/2026)
+
+- **Luật và số cân bằng** ở `shared/breakthrough.ts`: chặn cấp 15/30/45, tỉ lệ dẫn kiếp (căn cơ, tâm cảnh, đan, tu vi dư, cảm ngộ thất bại), kịch bản từng trận kiếp.
+- **Máy chủ** `server/cultivation.ts`: thiền, tâm cảnh, thương thế, dẫn khí → thiên lôi → tâm ma. Thất bại mất đan, 15 tâm cảnh, tổn thương 5 phút; không mất cấp và tu vi.
+- **Lưu trữ**: thêm trường `cult` (thiếu thì lấy mức khởi đầu). Cảnh giới suy từ cấp nên nhân vật cũ đã qua mốc giữ nguyên. `PROTOCOL_VERSION` = 8.
+- **Lôi đài** dời từ (-90, -32) sang (-132, -48) vì chỗ cũ là sườn dốc; bố cục ở `shared/world/altar.ts`, hình ở `client/src/world/altar.ts`.
+- **Cảnh và giao diện**: `client/src/entities/tribulationScene.ts`, `demonView.ts`, `client/src/ui/cultivationUi.ts` (phím P).
+- **Mô phỏng**: `npm run balance` in thêm tỉ lệ thắng trận kiếp theo phái và thời gian mỗi cảnh giới (`server/balanceTribulation.ts`).
+- **Lệnh dev**: `cult ready`, `cult mind <0..100>`, `cult heal`; nút tương ứng trong bảng F3.
+
+## Giai đoạn 2: Linh căn và ngũ hành
+
+- Luật và mọi con số: `shared/elements.ts` (tương sinh, tương khắc, năm linh căn, hệ của phái, kỹ năng, quái). Hệ số PvP theo phái: `shared/pvp.ts`.
+- Linh căn thức tỉnh ở cấp 5, chọn trong bảng P. Lần đầu miễn phí kể cả nhân vật cũ, đổi lại tốn 200 vàng × cấp, phải rời giao tranh 6 giây.
+- Đánh thường mang hệ linh căn, kỹ năng mang hệ riêng. Khắc +20%, bị khắc −15%; người với người chỉ tính một nửa. Tâm ma và vật triệu hồi không có hệ khi bị đánh.
+- Quan hệ linh căn với công pháp: Đồng hành, Tương sinh, Dưỡng thân, Chế ngự, Nghịch mạch. Chỉ áp cho chiêu mà nó có tác dụng.
+- Save: thêm trường `root` không bắt buộc; thiếu hoặc lạ thì coi là chưa thức tỉnh. Giao thức lên phiên bản 9.
+- Mô phỏng: `server/balanceElements.ts` cho bot đấu tay đôi và săn quái trên máy chủ thật, đủ kỹ năng; chạy cùng `npm run balance`. Kiểm thử: `tests/elements.test.ts`.
+- Tâm ma theo vai trò: hồi máu ×1,3, sát thủ ×0,8, đỡ đòn ×0,72.
+
+## Giai đoạn 3: Giao diện, màu sắc và hiệu năng
+
+- **Bảng màu** thủy mặc ở `:root` trong `client/src/style.css`; mọi khung, nút, cửa sổ dùng chung biến màu. Font lấy sẵn trên máy, đủ dấu tiếng Việt.
+- **Biểu tượng**: `client/src/ui/icons.ts` cho kỹ năng, vật phẩm, menu. Thêm kỹ năng hoặc vật phẩm mà quên hình thì `tests/icons.test.ts` báo.
+- **HUD**: thanh menu biểu tượng góc dưới phải, trợ giúp phím ở F2, cột nhiệm vụ tự xếp và cuộn. Đã thử từ 860 × 560 tới 1600 × 900.
+- **Đồ họa ba mức** ở `client/src/world/gfx.ts` (F4 hoặc phím O). Người chơi mới mặc định mức Vừa. Khi dưới 40 FPS, game tự giảm độ nét cảnh 3D, chữ giữ nguyên.
+- **Giảm tải**: chỉ lượt vẽ cảnh mới khử răng cưa, cây xa không đổ bóng, đất chia 64 mảnh, gộp mesh của công trình và từng khớp quái (`mergeStatic.ts`), bỏ ảnh phản chiếu khi trước mặt không có nước, quái ngoài tầm cây không vẽ.
+- **Mất đồ họa 3D** (máy ngủ, driver treo): game báo, giữ kết nối và tự vẽ lại khi trình duyệt khôi phục.
+- **File hình và model**: khai báo ở `client/src/assets.ts`, quy cách ở `ASSETS.md`. GLB quái nạp được ngay (`gltfMonster.ts`, `modelLibrary.ts`); GLB nhân vật chưa.
+- Không đổi save và giao thức.
+
+## Giai đoạn 4: Nhân duyên và kỳ ngộ
+
+- **Hảo cảm** (0–100) với năm NPC cũ: Người lạ, Quen mặt (20), Thân thiết (45), Tri kỷ (75). Điểm đến từ nhiệm vụ đã trả (trần 30), trò chuyện, một món quà mỗi người mỗi ngày, kỳ ngộ. Lời chào đổi theo bậc.
+- **Hội thoại nhánh**: mỗi người ba chuyện, thêm bốn chuyện nhắc lại kỳ ngộ. Mỗi chuyện chọn một lần; vài lựa chọn làm người này vui, người kia buồn.
+- **Nhiệm vụ riêng** mở ở bậc Thân thiết (`bond` trong `quests.ts`). **Ơn tri kỷ**: mỗi lúc mang ơn một người, mỗi ngày đổi một lần.
+- **Kỳ ngộ**: gặp khi đi ngoài vùng an toàn, tối đa 6 lần mỗi ngày. Bốn chuyện chính có đoạn sau theo lựa chọn cũ (ít nhất 15 phút), ba chuyện nhỏ lặp lại. Giá, tỉ lệ thành công, đối thủ ghi sẵn trên nút.
+- Luật và mọi con số ở `shared/kin.ts`; lời thoại ở `shared/data/npcStory.ts` và `shared/data/fates.ts`; máy chủ ở `server/kin.ts`; giao diện ở `client/src/ui/kinUi.ts`, cảnh ở `client/src/entities/fateScene.ts`.
+- Save: thêm trường `kin` không bắt buộc, dữ liệu lạ được dọn khi nạp. Nhân vật cũ có sẵn điểm từ nhiệm vụ đã trả. Giao thức lên phiên bản 10.
+- Mô phỏng: `server/balanceFate.ts` cho sáu phái đánh các trận kỳ ngộ, chạy cùng `npm run balance`. Kiểm thử: `tests/kin.test.ts`, `tests/fateBalance.test.ts`.
+- Lệnh dev: `kin fate [mã]`, `kin later`, `kin bond <npc> <điểm>`, `kin gift`, `kin reset`.
+
+## Giai đoạn 5: Hóa Thần và mục tiêu nhiều ngày
+
+- **Hóa Thần (61–75)**: `MAX_LEVEL` là 75. Năm vùng săn mới (Bãi Tịch Vân, Gò Tàn Tinh, Rừng Cổ Mộc, Đồng Nhật Thực, Vực Quy Khư có thủ lĩnh), trang bị bậc 7 từ cấp 65, Hóa Thần Đan luyện ở Thanh Y từ cấp 58. Đột phá ở cấp 60 qua Vấn Tâm Thiên Kiếp, có thế sét mới `cage`: vòng sét khép quanh người, đứng yên mới an toàn.
+- **Pháp tướng** (cơ chế mới của Hóa Thần): đánh và chịu đòn tụ khí thế, đầy thì nhấn T. Ba pháp tướng, mỗi cái một mặt mạnh và một mặt yếu. Chín tầng, thần niệm có trần mỗi ngày nên viên mãn mất khoảng 20–24 ngày; tầng cao chỉ kéo dài thời gian và tụ khí nhanh hơn.
+- **Chí nguyện** (từ cấp 10): chọn một trong ba chí, giữ đủ 5 ngày. Ngày bỏ không làm mất ngày đã giữ. Trong lúc giữ có một lợi và một thiệt.
+- **Đạo đồ (R)**: bảng mục tiêu gần, vừa, xa cho mọi cấp, kèm chí nguyện và pháp tướng.
+- Luật và mọi con số ở `shared/path.ts`; máy chủ ở `server/path.ts`; giao diện ở `client/src/ui/pathUi.ts`; bóng pháp tướng ở `client/src/entities/dharmaView.ts` (dùng lại model nhân vật, không có ảnh mới).
+- Save: thêm trường `path` không bắt buộc. Nhân vật cấp 60 cũ giữ nguyên cấp, giờ tích được tu vi để đột phá. Giao thức lên phiên bản 11.
+- Mô phỏng: `server/balancePath.ts` đấu ba pháp tướng với nhau, đo thời gian tụ khí và số ngày viên mãn, chạy cùng `npm run balance`. Kiểm thử: `tests/path.test.ts`, `tests/pathBalance.test.ts`.
+- Lệnh dev: `path gauge`, `path spirit <n>`, `path vow` (giữ trọn một ngày), `path day` (cho lập chí lại), `path reset`.
+
 ## Milestone tiếp theo
 
 **Milestone 9** (đề xuất): bang chiến; nhạc theo vùng và âm thanh môi trường; va chạm nhà cửa; model glTF tự làm thay model dựng bằng code nếu có nguồn lực làm asset.

@@ -10,7 +10,7 @@ const cases = COMBAT_TARGETS.flatMap(t=>normal.map(m=>({t,m})));
 const sample = ({t,m}:typeof cases[number],seed:number)=>combatSample(t.level,m,seed,384);
 
 it('Property 44: all ordinary monsters and all sects meet the hit budgets',()=>{
-  expect(COMBAT_TARGETS.map(t=>t.level)).toEqual([10,20,30,40,50,60]);
+  expect(COMBAT_TARGETS.map(t=>t.level)).toEqual([10,20,30,40,50,60,70]);
   const check = (entry:typeof cases[number],seed:number)=>{
     const {t,m} = entry;
     for (const r of sample(entry,seed)) {

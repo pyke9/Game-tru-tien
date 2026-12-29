@@ -2,6 +2,7 @@ import { BONUS_NAMES, EQUIP_SLOT_NAMES, RARITY_COLORS, RARITY_NAMES, getItem, ty
 import { getSect, type SectDef } from '../../../shared/data/sects';
 import { enhancedBonus } from '../../../shared/forge';
 import { equipError } from '../../../shared/inventory';
+import { glyph, itemGlyph } from './icons';
 
 /** Cửa sổ kéo được, có tiêu đề và nút đóng. Các cửa sổ túi đồ, nhân vật, nhiệm vụ, cửa hàng kế thừa. */
 export class GameWindow {
@@ -171,9 +172,11 @@ export function itemTooltip(
   return lines.join('');
 }
 
-/** Ô vật phẩm: chữ viết tắt tên trên nền màu theo loại, viền theo độ hiếm, số lượng ở góc. */
+/** Ô vật phẩm: hình trên nền màu theo loại, viền và nét theo độ hiếm, số lượng ở góc. */
 export function itemIconHtml(def: ItemDef, n = 1, e = 0): string {
-  return `<div class="icon kind-${def.kind}${def.slot ? ` slot-${def.slot}` : ''}" style="border-color:${RARITY_COLORS[def.rarity]}"><span>${esc(def.name)}</span>${n > 1 ? `<b>${n}</b>` : ''}${e ? `<i class="enh">+${e}</i>` : ''}</div>`;
+  const g = itemGlyph(def);
+  const potion = def.use?.hp ? ' life' : def.use?.mp ? ' mana' : '';
+  return `<div class="icon kind-${def.kind}${potion}${def.slot ? ` slot-${def.slot}` : ''}" aria-label="${esc(def.name)}" style="border-color:${RARITY_COLORS[def.rarity]};color:${RARITY_COLORS[def.rarity]}">${g ? glyph(g) : `<span>${esc(def.name)}</span>`}${n > 1 ? `<b>${n}</b>` : ''}${e ? `<i class="enh">+${e}</i>` : ''}</div>`;
 }
 
 // ---------- Hộp xác nhận ----------

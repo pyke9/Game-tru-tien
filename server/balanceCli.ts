@@ -2,10 +2,17 @@ import { pathToFileURL } from 'node:url';
 import { COMBAT_TARGETS, ENHANCEMENT_TABLES, EXP_TIME_TARGETS, FARM_MONSTER, levelEstimate, realmSeconds, zoneBudget, validateBalanceData } from '../shared/balance';
 import { SPAWN_ZONES } from '../shared/data/monsters';
 import { MAX_LEVEL, REALMS } from '../shared/progression';
+import { getItem } from '../shared/data/items';
+import { validateBreakthroughs } from '../shared/breakthrough';
+import { validatePath } from '../shared/path';
 import { combatSample } from './balanceCombat';
+import { elementReport } from './balanceElements';
+import { fateReport } from './balanceFate';
+import { pathReport } from './balancePath';
+import { tribulationReport } from './balanceTribulation';
 
 export function balanceReport(): string {
-  const errors = validateBalanceData();
+  const errors = [...validateBalanceData(), ...validateBreakthroughs((id) => !!getItem(id)), ...validatePath()];
   if (errors.length) throw Error(errors.join('\n'));
   const lines = ['Cày đơn · '+FARM_MONSTER.name+' đồng cấp · không tính nhiệm vụ',
     'Cảnh giới\tQuái/phút\tPhút dự kiến\tMục tiêu (phút)'];
@@ -36,4 +43,4 @@ export function balanceReport(): string {
   return lines.join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(balanceReport());
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log([balanceReport(), tribulationReport(), elementReport(), fateReport(), pathReport()].join('\n\n'));

@@ -8,6 +8,7 @@ const renewal: MonsterSpecial = { name: 'Hồi sinh lực', radius: 3, windup: 3
 import { resolveCollisions } from '../shared/structures';
 import { moveModifiers } from '../shared/combat';
 import { MONSTERS, getMonster, monsterIndex, monsterStats, type MonsterDef, type SpawnZone } from '../shared/data/monsters';
+import { monsterElement, type ElementId } from '../shared/elements';
 import { groundHeight } from '../shared/movement';
 import { FLAG_COMBAT, FLAG_DEAD, FLAG_MOVING, MONSTER_ID_BASE, type MonsterTuple } from '../shared/protocol';
 import type { Heightfield } from '../shared/terrain';
@@ -30,6 +31,8 @@ export class Monster implements Unit {
   readonly kind = 'monster' as const;
   readonly name: string;
   faction = null;
+  /** Tâm ma không thuộc hệ nào nên trường này gán lại được. */
+  element: ElementId | null;
   stats: UnitStats;
   maxHp: number;
   hp: number;
@@ -98,6 +101,7 @@ export class Monster implements Unit {
     readonly zone: SpawnZone | null,
   ) {
     this.name = def.name;
+    this.element = monsterElement(def.id);
     this.typeIndex = monsterIndex(def.id);
     this.bodyRadius = 0.6 * def.scale;
     this.x = x;

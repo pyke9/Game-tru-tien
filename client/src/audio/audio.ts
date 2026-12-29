@@ -63,7 +63,11 @@ export type Sfx =
   | 'death'
   | 'quest'
   | 'step'
-  | 'glowUp';
+  | 'glowUp'
+  | 'thunder'
+  | 'thunderBig'
+  | 'gather'
+  | 'ascend';
 
 /** Âm sắc kỹ năng theo môn phái. */
 export type SkillTone = 'sword' | 'gong' | 'talisman' | 'zither' | 'ghost' | 'blade';
@@ -507,6 +511,24 @@ export class AudioEngine {
         break;
       case 'quest':
         [0, 2, 4].forEach((k, i) => this.pluck(midi(67 + PENTA[k]), t + i * 0.1, 0.6 * v, out, 1.5));
+        break;
+      case 'thunder':
+      case 'thunderBig': {
+        const big = name === 'thunderBig';
+        this.burstNoise(t, 0.09, 0.55 * v, 'highpass', 2600, 900, 0.7, out);
+        this.burstNoise(t + 0.03, big ? 1.8 : 1.1, 0.75 * v, 'lowpass', big ? 520 : 700, 60, 0.7, out, 0.4);
+        this.tone(big ? 58 : 74, 'sine', t, 0.7 * v, 0.004, big ? 1.1 : 0.6, out, 28);
+        break;
+      }
+      case 'gather':
+        this.tone(98, 'sine', t, 0.28 * v, 1.2, 2.6, out, 196, 0.6);
+        this.burstNoise(t, 2.8, 0.16 * v, 'bandpass', 300, 2400, 0.9, out, 0.5);
+        break;
+      case 'ascend':
+        this.gong(t, 0.7 * v, 65);
+        this.gong(t + 0.9, 0.45 * v, 98);
+        [0, 1, 2, 3, 4, 5, 6, 7].forEach((k, i) =>
+          this.tone(midi(62 + PENTA[k % 5] + (k >= 5 ? 12 : 0)), 'triangle', t + 0.2 + i * 0.14, 0.17 * v, 0.02, 2, out, undefined, 0.7));
         break;
       case 'click':
         this.tone(1300, 'square', t, 0.04 * v, 0.001, 0.035, out);

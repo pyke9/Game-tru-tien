@@ -1,5 +1,9 @@
 import { cleanSave } from './saveData';
 import { readTravel } from '../shared/expeditions';
+import { readCultivation, type Cultivation } from '../shared/breakthrough';
+import { readRoot, type ElementId } from '../shared/elements';
+import { readKin, type Kin } from '../shared/kin';
+import { readPath, type Path } from '../shared/path';
 import { readJourney, type Journey } from '../shared/journey';
 import { encodeAppearance, sanitizeAppearance, type Appearance } from '../shared/appearance';
 import { emptyQuestLog, getQuest, savedQuestId, type QuestLog } from '../shared/data/quests';
@@ -49,6 +53,14 @@ export interface CharacterRecord {
   quests: QuestLog;
   travel?: import('../shared/expeditions').Travel;
   journey?: Journey;
+  /** Tâm cảnh, số lần đột phá hụt, thương thế. Nhân vật cũ thiếu trường này nhận mức khởi đầu. */
+  cult?: Cultivation;
+  /** Hảo cảm và kỳ ngộ; hồ sơ cũ chưa có. */
+  kin?: Kin;
+  /** Pháp tướng và chí nguyện; hồ sơ cũ chưa có. */
+  path?: Path;
+  /** Linh căn. Thiếu = chưa thức tỉnh, được chọn miễn phí một lần (kể cả nhân vật cũ). */
+  root?: ElementId;
   /** HP/MP lúc thoát; null = đầy. */
   hp: number | null;
   mp: number | null;
@@ -77,6 +89,10 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
     ...cleanSave(r,log),
     ...(r.travel ? { travel: readTravel(r.travel) } : {}),
     ...(r.journey ? { journey: readJourney(r.journey) } : {}),
+    ...(r.cult ? { cult: readCultivation(r.cult) } : {}),
+    ...(r.kin ? { kin: readKin(r.kin) } : {}),
+    ...(r.path ? { path: readPath(r.path) } : {}),
+    root: readRoot(r.root) ?? undefined,
     id: r.id ?? 0,
     accountId: r.accountId ?? null,
     gold: Number.isFinite(r.gold) ? Math.max(0, Math.floor(r.gold!)) : 0,

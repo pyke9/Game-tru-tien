@@ -2,6 +2,7 @@ import { SIM_DT } from '../shared/constants';
 import { moveModifiers } from '../shared/combat';
 import { monsterIndex } from '../shared/data/monsters';
 import type { SummonDef } from '../shared/data/summons';
+import { SECT_ELEMENTS, type ElementId } from '../shared/elements';
 import { groundHeight } from '../shared/movement';
 import { FLAG_COMBAT, FLAG_MOVING, SUMMON_ID_BASE, type MonsterTuple } from '../shared/protocol';
 import type { Heightfield } from '../shared/terrain';
@@ -18,6 +19,7 @@ export class Summon implements Unit {
   readonly stats: UnitStats;
   readonly maxHp: number;
   readonly faction = null;
+  readonly element: ElementId;
   maxMp = 0;
   mp = 0;
   hp: number;
@@ -35,6 +37,7 @@ export class Summon implements Unit {
     this.ownerId = owner.id;
     this.name = def.name + ' của ' + owner.name;
     this.level = owner.level;
+    this.element = SECT_ELEMENTS[owner.sect.id];
     const s = owner.stats, m = def.statMul;
     this.hp = this.maxHp = Math.max(1, Math.round(owner.maxHp * m.hp));
     this.stats = { ...s, physAtk: Math.round(s.physAtk * m.atk), magicAtk: Math.round(s.magicAtk * m.atk),

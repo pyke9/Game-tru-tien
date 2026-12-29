@@ -32,7 +32,7 @@ function pineGeo(seed: number) {
       if (d > rad * 0.6) P.setY(k, y - 0.25 - r() * 0.25);
     }
     cone.computeVertexNormals();
-    parts.push({ geo: cone, color: new THREE.Color(0x24502f).lerp(new THREE.Color(0x3f7040), t * 0.7), jitter: 0.3 });
+    parts.push({ geo: cone, color: new THREE.Color(0x24493f).lerp(new THREE.Color(0x47705a), t * 0.7), jitter: 0.3 });
   }
   return { trunk, crown: mergeColored(parts), crownH: 2 };
 }
@@ -45,8 +45,17 @@ function blobCrown(seed: number, center: THREE.Vector3, spread: number, n: numbe
     const a = r() * Math.PI * 2;
     const d = i === 0 ? 0 : spread * (0.5 + r() * 0.5);
     g.scale(1, 0.78, 1);
-    g.translate(center.x + Math.cos(a) * d, center.y + (r() - 0.3) * size * 0.7, center.z + Math.sin(a) * d);
-    parts.push({ geo: g, color: new THREE.Color(colA).lerp(new THREE.Color(colB), r()), jitter: 0.22, seed: seed + i * 7 });
+    const at = new THREE.Vector3(center.x + Math.cos(a) * d, center.y + (r() - 0.3) * size * 0.7, center.z + Math.sin(a) * d);
+    g.translate(at.x, at.y, at.z);
+    // Pháp tuyến tỏa từ tâm khối lá: tán chuyển sáng tối mềm như mảng mực loang, không lộ mặt tam giác.
+    const P = g.attributes.position;
+    const N = g.attributes.normal;
+    const v = new THREE.Vector3();
+    for (let k = 0; k < P.count; k++) {
+      v.fromBufferAttribute(P, k).sub(at).normalize();
+      N.setXYZ(k, v.x, v.y, v.z);
+    }
+    parts.push({ geo: g, color: new THREE.Color(colA).lerp(new THREE.Color(colB), r()), jitter: 0.1, seed: seed + i * 7 });
   }
   return mergeColored(parts);
 }
@@ -67,16 +76,16 @@ function branchyTrunk(seed: number, h: number, color: number, branches: number) 
 }
 
 function broadGeo(seed: number) {
-  return { trunk: branchyTrunk(seed, 3.4, 0x5e4630, 3), crown: blobCrown(seed, new THREE.Vector3(0, 5.2, 0), 1.7, 6, 0x3d7432, 0x6a9a3c, 1.8), crownH: 3.5 };
+  return { trunk: branchyTrunk(seed, 3.4, 0x5e4630, 3), crown: blobCrown(seed, new THREE.Vector3(0, 5.2, 0), 1.7, 6, 0x3c6a4c, 0x7c9d62, 1.8), crownH: 3.5 };
 }
 function blossomGeo(seed: number) {
-  return { trunk: branchyTrunk(seed, 2.8, 0x4a3328, 4), crown: blobCrown(seed, new THREE.Vector3(0, 4.3, 0), 2.0, 7, 0xf2a8c4, 0xffdbe8, 1.45), crownH: 3 };
+  return { trunk: branchyTrunk(seed, 2.8, 0x4a3328, 4), crown: blobCrown(seed, new THREE.Vector3(0, 4.3, 0), 2.0, 7, 0xe9aebf, 0xfbe3e6, 1.45), crownH: 3 };
 }
 function mapleGeo(seed: number) {
-  return { trunk: branchyTrunk(seed, 3.0, 0x4d3426, 3), crown: blobCrown(seed, new THREE.Vector3(0, 4.6, 0), 1.6, 6, 0xc23a22, 0xf08a2a, 1.6), crownH: 3 };
+  return { trunk: branchyTrunk(seed, 3.0, 0x4d3426, 3), crown: blobCrown(seed, new THREE.Vector3(0, 4.6, 0), 1.6, 6, 0xb04a34, 0xdd8f4a, 1.6), crownH: 3 };
 }
 function bushGeo(seed: number) {
-  return { trunk: null, crown: blobCrown(seed, new THREE.Vector3(0, 0.55, 0), 0.6, 3, 0x3b6b2e, 0x5f8f38, 0.7), crownH: 0.3 };
+  return { trunk: null, crown: blobCrown(seed, new THREE.Vector3(0, 0.55, 0), 0.6, 3, 0x3d6849, 0x6b8e5c, 0.7), crownH: 0.3 };
 }
 
 function bambooGeo(seed: number) {
@@ -92,13 +101,13 @@ function bambooGeo(seed: number) {
     const tilt = (r() - 0.5) * 0.18;
     const segs = Math.floor(h / 0.9);
     for (let k = 0; k < segs; k++) {
-      const seg = new THREE.CylinderGeometry(0.075, 0.085, 0.86, 6).translate(0, 0.45 + k * 0.9, 0);
-      const node = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 6).translate(0, 0.9 + k * 0.9, 0);
+      const seg = new THREE.CylinderGeometry(0.075, 0.085, 0.86, 5, 1, true).translate(0, 0.45 + k * 0.9, 0);
+      const node = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 5, 1, true).translate(0, 0.9 + k * 0.9, 0);
       for (const g of [seg, node]) {
         g.rotateZ(tilt);
         g.translate(x, 0, z);
       }
-      stalks.push({ geo: seg, color: new THREE.Color(0x6f9a3a).lerp(new THREE.Color(0x9fb84a), k / segs), jitter: 0.1 });
+      stalks.push({ geo: seg, color: new THREE.Color(0x688f58).lerp(new THREE.Color(0x9fb27a), k / segs), jitter: 0.1 });
       stalks.push({ geo: node, color: 0x55752c, jitter: 0.1 });
     }
     // Chùm lá: mặt phẳng nhọn xòe ra từ nửa trên.
@@ -111,7 +120,10 @@ function bambooGeo(seed: number) {
       leaf.rotateX(0.9 + r() * 0.6);
       leaf.rotateY(r() * Math.PI * 2);
       leaf.translate(x + Math.sin(tilt) * -y, y, z);
-      leaves.push({ geo: leaf, color: new THREE.Color(0x4f8a30).lerp(new THREE.Color(0x8ab84a), r()), jitter: 0.2 });
+      // Lá mỏng nhận sáng từ trên xuống ở cả hai mặt, tránh mặt sau đen kịt.
+      const N = leaf.attributes.normal;
+      for (let q = 0; q < N.count; q++) N.setXYZ(q, 0, 1, 0);
+      leaves.push({ geo: leaf, color: new THREE.Color(0x4c8052).lerp(new THREE.Color(0x92b070), r()), jitter: 0.2 });
     }
   }
   return { trunk: mergeColored(stalks), crown: mergeColored(leaves), crownH: 5 };
@@ -148,21 +160,28 @@ export class Vegetation {
   private lastX=Infinity;
   private lastZ=Infinity;
   private radius=240;
+  private shadowRadius=60;
 
   // Compact from immutable placement data only when the camera crosses a distance threshold.
-  updateVisible(p:THREE.Vector3) {
+  // Cây gần người chơi xếp trước, để lượt vẽ bóng chỉ lấy đúng phần đầu danh sách.
+  updateVisible(p:THREE.Vector3,player:THREE.Vector3=p) {
     if ((p.x-this.lastX)**2+(p.z-this.lastZ)**2<64) return;
     this.lastX=p.x;
     this.lastZ=p.z;
+    const near=(this.shadowRadius+10)**2;
     for (const [mesh,{matrices,colors}] of this.sources) {
       let n=0;
       const dst=mesh.instanceMatrix.array;
       const tint=mesh.instanceColor!.array;
+      for(let pass=0;pass<2;pass++) {
       for(let i=0;i<matrices.length;i+=16) {
         if((matrices[i+12]-p.x)**2+(matrices[i+14]-p.z)**2>this.radius**2) continue;
+        if(((matrices[i+12]-player.x)**2+(matrices[i+14]-player.z)**2<near)!==(pass===0)) continue;
         for(let j=0;j<16;j++) dst[n*16+j]=matrices[i+j];
         for(let j=0;j<3;j++) tint[n*3+j]=colors[i/16*3+j];
         n++;
+      }
+      if(pass===0) mesh.userData.near=n;
       }
       mesh.count=n;
       mesh.instanceMatrix.needsUpdate=true;
@@ -188,7 +207,8 @@ export class Vegetation {
     this.addSpecies('blossom', spots.blossom, blossomGeo, trunkMat, crownMat(0.07, 2.5, { emissive: new THREE.Color(0x3a1020), roughness: 0.7 }), tint(0xffffff, 0.12));
     this.addSpecies('maple', spots.maple, mapleGeo, trunkMat, crownMat(0.06, 2.5), tint(0xffffff, 0.2));
     this.addSpecies('bush', spots.bush, bushGeo, trunkMat, crownMat(0.08, 0.2), tint(0xffffff, 0.25));
-    const bambooLeaf = crownMat(0.12, 3, { side: THREE.DoubleSide });
+    const bambooLeaf = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+    addWind(bambooLeaf, 0.12, 3, undefined, true);
     const bambooStalk = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
     addWind(bambooStalk, 0.035, 2);
     this.addSpecies('bamboo', spots.bamboo, bambooGeo, bambooStalk, bambooLeaf, tint(0xffffff, 0.15));
@@ -226,6 +246,12 @@ export class Vegetation {
         });
         im.castShadow = true;
         im.receiveShadow = true;
+        let full = 0;
+        im.onBeforeShadow = () => {
+          full = im.count;
+          im.count = Math.min(full, im.userData.near ?? full);
+        };
+        im.onAfterShadow = () => { im.count = full; };
         im.name = `${name}-${part}-${v}`;
         im.computeBoundingSphere();
         this.sources.set(im,{matrices:new Float32Array(im.instanceMatrix.array),colors:new Float32Array(im.instanceColor!.array)});
@@ -235,9 +261,11 @@ export class Vegetation {
     }
   }
 
-  setShadows(on: boolean): void {
-    this.radius=on?240:110;
+  /** Bán kính vẽ cây và bán kính cây đổ bóng (0 = cây không đổ bóng). */
+  setRange(radius: number, shadowRadius: number): void {
+    this.radius=radius;
+    this.shadowRadius=shadowRadius;
     this.lastX=Infinity;
-    for (const m of this.meshes) m.castShadow = on;
+    for (const m of this.meshes) m.castShadow = shadowRadius > 0;
   }
 }

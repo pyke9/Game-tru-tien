@@ -2,6 +2,7 @@ import { EQUIP_SLOTS, getItem, type EquipSlot } from '../shared/data/items';
 import { getNpc } from '../shared/data/npcs';
 import { getRecipe } from '../shared/data/recipes';
 import { ENHANCE_CHARM, ENHANCE_STONE, enhanceCost, itemName } from '../shared/forge';
+import { PERK } from '../shared/kin';
 import { BAG_SIZE, addItem, countItem, removeItem } from '../shared/inventory';
 import type { GameServices, ItemSystem } from './items';
 import { intIn } from './items';
@@ -45,7 +46,7 @@ export class ForgeSystem {
     } else return;
 
     const def = getItem(id);
-    const cost = enhanceCost(def, e);
+    const cost = enhanceCost(def, e, this.svc.kin?.perk(p, 'han_thiet') ? PERK.enhanceGold : 1);
     if (!def || !cost) return this.svc.notify(p, def?.kind === 'equip' ? 'Đã cường hóa tối đa.' : 'Chỉ cường hóa được trang bị.', 'fail');
     const useCharm = charmRaw === true && cost.risky;
     if (countItem(r.bag, ENHANCE_STONE) < cost.stones) return this.svc.notify(p, `Cần ${cost.stones} Luyện Khí Thạch.`, 'fail');
@@ -110,6 +111,12 @@ export class ForgeSystem {
     r.gold -= recipe.gold * n;
     this.svc.notify(p, `Chế tạo xong: ${itemName(recipe.out)} ×${recipe.outN * n}.`, 'loot');
     this.log.info(`${p.name} chế tạo ${recipe.id} ×${n}`);
+    if (npcId === 'thanh_y' && this.svc.kin?.perk(p, 'thanh_y')) {
+      let extra = 0;
+      for (let i = 0; i < n; i++) if (this.rng() < PERK.brew) extra += recipe.outN;
+      const got = extra ? this.items.give(p, recipe.out, extra) : 0;
+      if (got) this.svc.notify(p, `Tay thuốc của Thanh Y: dư thêm ${itemName(recipe.out)} ×${got}.`, 'loot');
+    }
     this.items.changed(p);
   }
 }

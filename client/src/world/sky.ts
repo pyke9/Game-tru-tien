@@ -5,10 +5,10 @@ import type { SkyState } from './skyState';
 
 /** Bảng màu bầu trời: chiều muộn trong vắt, chân trời ấm, xa xa sương lam. */
 export const SKY = {
-  top: new THREE.Color(0x2f62b0),
-  mid: new THREE.Color(0x7fb2e0),
-  horizon: new THREE.Color(0xf3dcc0),
-  fog: new THREE.Color(0xc9d6df),
+  top: new THREE.Color(0x4a7ba6),
+  mid: new THREE.Color(0x93b8cf),
+  horizon: new THREE.Color(0xf0e4d3),
+  fog: new THREE.Color(0xccd8dc),
   sunColor: new THREE.Color(0xffe2b0),
 };
 
@@ -101,14 +101,18 @@ export function applySkyState(mesh: THREE.Mesh, state: SkyState): void {
  * Dãy núi xa bao quanh thế giới (ngoài vùng chơi): 4 lớp vòng, lớp càng xa càng nhạt và lam,
  * tự tô màu sương mù (không dùng fog chuẩn để vẫn thấy được ở 1–2 km).
  */
+const mountainStorm = { value: 0 };
+/** Núi xa tối và ngả tím theo thiên kiếp (0..1). */
+export const setMountainStorm = (k: number) => { mountainStorm.value = k; };
+
 export function createDistantMountains(): THREE.Group {
   const g = new THREE.Group();
   const rand = mulberry32(4242);
   const layers = [
-    { r: 760, h: 170, color: 0x56708a, haze: 0.35 },
-    { r: 980, h: 260, color: 0x6b86a3, haze: 0.5 },
-    { r: 1250, h: 380, color: 0x86a0bb, haze: 0.66 },
-    { r: 1600, h: 520, color: 0xa3b8cc, haze: 0.8 },
+    { r: 760, h: 170, color: 0x4c666f, haze: 0.35 },
+    { r: 980, h: 260, color: 0x64808a, haze: 0.5 },
+    { r: 1250, h: 380, color: 0x829da6, haze: 0.66 },
+    { r: 1600, h: 520, color: 0xa2b8be, haze: 0.8 },
   ];
   layers.forEach((L, li) => {
     const seg = 220;
@@ -138,15 +142,16 @@ export function createDistantMountains(): THREE.Group {
       depthWrite: li === 0,
       transparent: false,
       side: THREE.DoubleSide,
-      uniforms: { base: { value: new THREE.Color(L.color) }, haze: { value: SKY.fog }, hz: { value: L.haze }, top: { value: L.h } },
+      uniforms: { base: { value: new THREE.Color(L.color) }, haze: { value: SKY.fog }, hz: { value: L.haze }, top: { value: L.h }, uStorm: mountainStorm },
       vertexShader: /* glsl */ `varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 base; uniform vec3 haze; uniform float hz; uniform float top; varying float vY;
+        uniform vec3 base; uniform vec3 haze; uniform float hz; uniform float top; uniform float uStorm; varying float vY;
         void main(){
           float t = clamp(vY / top, 0.0, 1.0);
           vec3 c = mix(base * 0.85, base * 1.12, t);
           // Chân núi chìm trong sương.
           c = mix(c, haze, hz + (1.0 - hz) * (1.0 - smoothstep(0.0, 0.45, t)) * 0.7);
+          c = mix(c, c * vec3(0.24, 0.2, 0.36), uStorm);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

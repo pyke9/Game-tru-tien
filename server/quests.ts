@@ -1,5 +1,6 @@
 import { getItem, weaponFor } from '../shared/data/items';
 import { JourneySystem } from './journey';
+import { MIND } from '../shared/breakthrough';
 import type { World } from './world';
 import type { Heightfield } from '../shared/terrain';
 import { getNpc } from '../shared/data/npcs';
@@ -57,7 +58,7 @@ export class QuestSystem {
     const q = typeof qid === 'string' ? getQuest(qid) : undefined;
     if (!q) return;
     if (!this.items.npcInRange(p, q.giver)) return;
-    const why = questAvailability(q, p.record.quests, p.level);
+    const why = questAvailability(q, p.record.quests, p.level, (npc) => this.svc.kin.level(p, npc));
     if (why) return this.svc.notify(p, why, 'fail');
     if (Object.keys(p.record.quests.active).length >= MAX_ACTIVE_QUESTS) {
       return this.svc.notify(p, `Chỉ nhận tối đa ${MAX_ACTIVE_QUESTS} nhiệm vụ cùng lúc.`, 'fail');
@@ -110,7 +111,9 @@ export class QuestSystem {
     this.log.info(`${p.name} hoàn thành nhiệm vụ ${q.id}`);
     this.items.sendInv(p);
     this.changed(p);
+    this.svc.cultivation?.addMind(p, MIND.quest);
     if (q.rewards.exp) this.svc.grantExp(p, q.rewards.exp);
+    this.svc.kin?.onQuestDone(p, q);
   }
 
   private rewardItems(p: PlayerSession, q: QuestDef): { id: string; n: number }[] {

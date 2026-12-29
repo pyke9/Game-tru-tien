@@ -41,12 +41,12 @@ export interface EnhanceCost {
 }
 
 /** Chi phí để nâng trang bị từ cấp e lên e+1; null nếu không cường hóa được. */
-export function enhanceCost(def: ItemDef | undefined, e: number): EnhanceCost | null {
+export function enhanceCost(def: ItemDef | undefined, e: number, goldMul = 1): EnhanceCost | null {
   if (!def || def.kind !== 'equip' || e >= MAX_ENHANCE) return null;
   const rarityMul = { common: 1, fine: 1.3, rare: 1.6, epic: 2 }[def.rarity];
   return {
     stones: 1 + Math.floor(e / 3),
-    gold: Math.round(((def.level ?? 1) + 4) * 4 * (e + 1) * rarityMul),
+    gold: Math.round(((def.level ?? 1) + 4) * 4 * (e + 1) * rarityMul * goldMul),
     rate: enhanceRate(e),
     risky: e >= ENHANCE_RISK_FROM,
   };

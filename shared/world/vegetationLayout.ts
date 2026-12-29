@@ -1,6 +1,7 @@
 import { PLAZA_RADIUS, WATER_LEVEL, WORLD_SIZE } from '../constants';
 import { mulberry32, smoothstep } from '../rng';
 import type { Heightfield } from '../terrain';
+import { nearAltar } from './altar';
 import { trailMask } from './trails';
 
 export type VegetationSpecies = 'pine' | 'broad' | 'blossom' | 'maple' | 'bamboo' | 'rock' | 'bush';
@@ -67,5 +68,7 @@ export function computeVegetationSpots(hf: Heightfield, attempts = PLACEMENT_ATT
       if (spots.pine.length < 1700) spots.pine.push(spot);
     } else if (spots.broad.length < 1500) spots.broad.push(spot);
   }
+  // Dọn lôi đài sau khi rải để cây ở mọi nơi khác giữ nguyên chỗ.
+  for (const k of Object.keys(spots) as VegetationSpecies[]) spots[k] = spots[k].filter((s) => !nearAltar(s.x, s.z));
   return spots;
 }

@@ -96,7 +96,7 @@ it('sends private warnings only to the participant and restores a partial seal a
   expect(world.monsters.monsters.size).toBe(0);
 });
 
-it('legacy characters can select and retry the altar without overwriting the original stage',async()=>{
+it('legacy characters keep their stage and can fly after resuming the story',async()=>{
   const {world,p,c} = await setup();
   p.level=20;
   p.record.quests.active.nhap_mon=[1];
@@ -106,12 +106,8 @@ it('legacy characters can select and retry the altar without overwriting the ori
   const old=world.sessions.get(next.w.selfId)!;
   expect(old.record.quests.active.nhap_mon).toEqual([1]);
   expect(old.record.journey).toMatchObject({stage:'alarm',paused:true});
-  old.state=at(ALTAR);
-  for (const a of ['resume','altar','ascend','cancel','story']) {
-    world.tick+=5;
-    world.quests.journey.action(old,'alarm',a);
-    if (a==='ascend') expect(world.quests.journey.view(old)?.trial).toBe('lightning');
-  }
+  world.tick+=5;
+  world.quests.journey.action(old,'alarm','resume');
   expect(old.record.journey?.stage).toBe('alarm');
   expect(old.record.quests.active.nhap_mon).toEqual([1]);
   world['handleMessage'](old,{t:'input',seq:1,mx:0,mz:0,camYaw:0,fly:true});
@@ -251,40 +247,6 @@ it('relic effects are reversible without Dao or points and storm is limited to t
   expect(p.record.dao).toBeFalsy();
   expect(j.relic).toBeUndefined();
   expect(p.statuses.some(s=>s.key==='jade_relic:shield')).toBe(false);
-});
-
-it('Trúc Cơ requires level 16, three warned bolts and demon, no repeated EXP or early flight',async()=>{
-  const {world,p,j,action,view,mob,c,input} = await setup();
-  j.stage='done';p.state=at(ALTAR);
-  action('ascend');
-  expect(view().trial).toBeUndefined();
-  p.level=16; p.refreshStats(true);
-  action('ascend');
-  world.tick=view().bolt!.at-1; world.step();
-  expect(view().trial).toBeUndefined();
-  action('ascend');
-  for(let i=0;i<3;i++){
-    const bolt=view().bolt!;
-    p.state=at({x:bolt.x+(i%2?-4:4),z:bolt.z});
-    world.tick=bolt.at-1; world.step();
-    expect(view().bolt).toBeUndefined();
-    if(i<2) {world.tick+=2*SIM_HZ-1; world.step();}
-  }
-  expect(view().trial).toBe('demon');
-  world.combat.kill(p,mob());
-  expect(j.ascended).toBe(true);
-  action('ascend');
-  expect(view().trial).toBeUndefined();
-  input({fly:true});
-  expect(p.state.flying).toBe(false);
-  const exp = p.record.exp;
-  expect(exp).toBe(1000);
-  c.close();
-  const next = await env!.join('DaoHuu');
-  const restored = world.sessions.get(next.w.selfId)!;
-  world.quests.journey.action(restored,'done','ascend');
-  expect(restored.record.exp).toBe(exp);
-  expect(restored.record.journey?.ascended).toBe(true);
 });
 
 it.each([

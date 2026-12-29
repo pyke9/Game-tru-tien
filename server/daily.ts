@@ -1,6 +1,7 @@
 import { dailyById, dailyList, dailyReward, DAILY_MIN_LEVEL, DAILY_COUNT, type DailyGoal } from '../shared/data/dailyQuests';
 import { lastDailyReset, nextBossSpawns, DAILY_RESET } from '../shared/serverTime';
 import { realmForLevel } from '../shared/progression';
+import { MIND } from '../shared/breakthrough';
 import { atWar } from '../shared/combat';
 import type { World } from './world';
 import type { PlayerSession } from './player';
@@ -13,7 +14,11 @@ export class DailySystem {
 
   onServerReset(now: number): void {
     this.resetAt = nextBossSpawns(now,[DAILY_RESET],this.tz)[0];
-    for (const p of this.world.sessions.values()) this.ensureForPlayer(p,now);
+    for (const p of this.world.sessions.values()) {
+      this.ensureForPlayer(p,now);
+      this.world.kin.send(p);
+      this.world.path.send(p);
+    }
   }
 
   ensureForPlayer(p: PlayerSession, now = Date.now()): void {
@@ -71,8 +76,10 @@ export class DailySystem {
     const {exp,gold} = dailyReward(p.level);
     this.world.items.addGold(p,gold);
     if (exp) this.world.grantExp(p,exp);
+    this.world.cultivation?.addMind(p,MIND.daily);
     this.world.notify(p,name+' · +'+exp+' kinh nghiệm · +'+gold+' vàng','quest');
     this.world.achievements.check(p,'daily');
+    this.world.path?.onDaily(p);
     if (!d.chestClaimed && d.quests.every(q => q.done)) {
       d.chestClaimed = true;
       this.world.grantItem(p,'daily_'+realmForLevel(p.level).id,1);

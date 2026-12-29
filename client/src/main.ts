@@ -1,3 +1,4 @@
+import { preloadModels } from './entities/modelLibrary';
 import { DEFAULT_PORT } from '../../shared/constants';
 import { audio } from './audio/audio';
 import { Game } from './game';
@@ -9,6 +10,8 @@ import './style.css';
 const ui = document.getElementById('ui')!;
 const serverUrl =
   new URLSearchParams(location.search).get('server') ?? `ws://${location.hostname || 'localhost'}:${DEFAULT_PORT}`;
+
+void preloadModels();
 
 // Sảnh (đăng nhập, chọn nhân vật) giữ kết nối và trao lại cho Game khi vào thế giới.
 // "Về chọn nhân vật": Game rời thế giới, main gỡ mọi DOM giao diện game rồi trả kết nối cho sảnh.

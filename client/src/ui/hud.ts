@@ -1,9 +1,52 @@
 import { FACTION_NAMES, getSect } from '../../../shared/data/sects';
+import { isReady } from '../../../shared/breakthrough';
 import { computeStats, expToNext, realmForLevel } from '../../../shared/progression';
 import type { CharacterInfo } from '../../../shared/protocol';
+import { REALM_TINT } from '../entities/tribulationScene';
+import { glyph, type Glyph } from './icons';
+import { GameWindow } from './window';
 import { CHAT_CHANNEL_NAMES, CHAT_MAX_LENGTH, type ChatChannel } from '../../../shared/social';
 
 export type MessageKind = 'system' | 'join' | 'leave' | 'warn' | 'combat' | 'exp' | 'loot' | 'quest';
+
+/** Thanh công cụ: mã lệnh, phím tắt, tên, hình. Mã `help` do Hud tự xử lý, còn lại Game mở cửa sổ. */
+export const MENU = [
+  ['bag', 'B', 'Túi đồ', 'bag'],
+  ['char', 'C', 'Nhân vật', 'person'],
+  ['skills', 'K', 'Kỹ năng', 'book'],
+  ['cult', 'P', 'Tu luyện, linh căn', 'lotus'],
+  ['quests', 'L', 'Nhiệm vụ', 'scroll'],
+  ['kin', 'X', 'Nhân duyên, kỳ ngộ', 'knot'],
+  ['path', 'R', 'Đạo đồ, mục tiêu', 'stars'],
+  ['daily', 'I', 'Nhiệm vụ ngày', 'calendar'],
+  ['travel', 'U', 'Du ký', 'compass'],
+  ['mount', 'M', 'Thú cưỡi, linh thú', 'saddle'],
+  ['boss', 'N', 'Lịch boss', 'horns'],
+  ['achieve', 'Y', 'Thành tựu', 'medal'],
+  ['guild', 'G', 'Bang hội', 'guild'],
+  ['settings', 'O', 'Hệ thống', 'gear'],
+  ['help', 'F2', 'Bảng phím tắt', 'help'],
+] as const satisfies readonly (readonly [string, string, string, Glyph])[];
+export type MenuId = (typeof MENU)[number][0];
+
+const KEY_HELP: readonly [string, readonly [string, string][]][] = [
+  ['Di chuyển', [['W A S D', 'Đi'], ['Giữ chuột', 'Xoay góc nhìn'], ['Lăn chuột', 'Xa, gần'], ['Space', 'Nhảy, bay lên'], ['Shift', 'Né đòn'], ['F', 'Ngự kiếm'], ['V', 'Thiền']]],
+  ['Chiến đấu', [['Tab', 'Chọn quái gần'], ['1', 'Đánh thường'], ['2 đến 9', 'Kỹ năng'], ['H, J', 'Đan sinh lực, linh lực'], ['T', 'Hiện pháp tướng (Hóa Thần)'], ['F1', 'Chọn bản thân'], ['Esc', 'Đóng cửa sổ, bỏ chọn']]],
+  ['Khác', [['E', 'Nói chuyện'], ['Q', 'Tự làm nhiệm vụ'], ['Z', 'Treo máy'], ['Enter', 'Chat'], ['F3', 'Thông số kỹ thuật'], ['F4', 'Đổi mức đồ họa']]],
+];
+
+/** Bảng phím tắt (F2), thay cho dòng chữ dài từng nằm cố định dưới màn hình. */
+class HelpWindow extends GameWindow {
+  constructor(root: HTMLElement) {
+    super(root, 'Phím tắt', 'help-window');
+  }
+  override render(): void {
+    const rows = (list: readonly (readonly [string, string])[]) => list.map(([k, v]) => `<div><kbd>${k}</kbd>${v}</div>`).join('');
+    this.body.innerHTML =
+      KEY_HELP.map(([title, list]) => `<section><h4>${title}</h4>${rows(list)}</section>`).join('') +
+      `<section class="wide"><h4>Cửa sổ</h4><div class="cols">${rows(MENU.map(([, key, name]) => [key, name] as const))}</div></section>`;
+  }
+}
 
 /** Giao diện trong game: khung nhân vật, khung tin hệ thống, số người online, phím tắt. */
 export class Hud {
@@ -21,6 +64,7 @@ export class Hud {
   private resourceBar: HTMLElement;
   private resourceText: HTMLElement;
   private expText: HTMLElement;
+  private sealEl: HTMLElement;
   private flyEl: HTMLElement;
   private onlineEl: HTMLElement;
   private logEl: HTMLElement;
@@ -31,8 +75,9 @@ export class Hud {
   channel: ChatChannel = 'say';
   /** Người chơi gửi một dòng chat (Enter). Game xử lý lệnh / gửi lên server. */
   onChat: ((text: string, channel: ChatChannel) => void) | null = null;
-  /** Nút ⚙ mở cửa sổ Hệ thống. */
-  onSettings: (() => void) | null = null;
+  /** Bấm một nút trên thanh công cụ. */
+  onMenu: ((id: MenuId) => void) | null = null;
+  readonly help: HelpWindow;
 
   constructor(root: HTMLElement) {
     this.el = document.createElement('div');
@@ -41,8 +86,7 @@ export class Hud {
       <div class="charge-hint" role="status"></div>
       <div class="encounter" hidden><div></div><progress max="100" aria-label="Phá thế"></progress></div>
       <div class="panel portrait">
-        <div class="pname"></div>
-        <div class="pmeta"></div>
+        <div class="p-head"><div class="p-seal" title="Cấp độ"></div><div><div class="pname"></div><div class="pmeta"></div></div></div>
         <div class="bar hp"><div class="fill"></div><span></span></div>
         <div class="bar mp"><div class="fill"></div><span></span></div>
         <div class="bar stamina"><div class="fill"></div><span>Thể lực 100 · Shift né</span></div>
@@ -51,15 +95,11 @@ export class Hud {
         <div class="fly-state"></div>
         <button class="pk-btn" style="display:none" title="Chế độ PK (Trung lập): đánh được mọi người ngoài vùng an toàn"></button>
       </div>
-      <div class="top-right"><div class="panel online"></div><button class="panel gear-btn" title="Hệ thống: âm thanh, đồ họa, đổi mật khẩu, về chọn nhân vật (O)">⚙</button></div>
+      <div class="top-right"><div class="panel online"></div></div>
       <div class="panel syslog"><div class="log"></div>
         <form class="chat-row"><button type="button" class="chat-ch" title="Đổi kênh (Tab trong ô chat)"></button>
         <input class="chat-input" maxlength="${CHAT_MAX_LENGTH}" placeholder="Enter để chat · /? xem lệnh" /></form></div>
-      <div class="panel help">
-        <b>WASD</b> đi · <b>Chuột</b> giữ xoay camera, click chọn mục tiêu · <b>Tab</b> chọn quái gần ·
-        <b>1</b> đánh thường · <b>2–9</b> kỹ năng · <b>K</b> Đạo · <b>V</b> thiền · <b>M</b> thú cưỡi · <b>I</b> nhiệm vụ ngày · <b>Y</b> thành tựu · <b>N</b> lịch boss · <b>H/J</b> đan dược · <b>E</b> nói chuyện · <b>B</b> túi · <b>C</b> nhân vật · <b>L</b> nhiệm vụ · <b>G</b> bang hội · <b>Enter</b> chat ·
-        <b>Esc</b> đóng/bỏ chọn · <b>Space</b> nhảy/bay · <b>F</b> ngự kiếm · <b>O</b> hệ thống · <b>F3</b> debug · <b>F4</b> đồ họa
-      </div>
+      <nav class="panel dock" aria-label="Thanh công cụ">${MENU.map(([id, key, name, icon]) => `<button data-menu="${id}" title="${name} (${key})" aria-label="${name}">${glyph(icon)}<kbd>${key}</kbd></button>`).join('')}</nav>
       <div class="coords"></div>`;
     root.appendChild(this.el);
     const q = (s: string) => this.el.querySelector<HTMLElement>(s)!;
@@ -76,7 +116,16 @@ export class Hud {
     this.expText = q('.bar.exp span');
     this.flyEl = q('.fly-state');
     this.onlineEl = q('.online');
-    q('.gear-btn').addEventListener('click', () => this.onSettings?.());
+    this.sealEl = q('.p-seal');
+    this.help = new HelpWindow(root);
+    q('.dock').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-menu]');
+      if (!b) return;
+      b.blur(); // giữ phím Space cho nhảy, không bấm lại nút
+      const id = b.dataset.menu as MenuId;
+      if (id === 'help') this.help.toggle();
+      else this.onMenu?.(id);
+    });
     this.logEl = q('.syslog .log');
     this.chatInput = q('.chat-input') as HTMLInputElement;
     this.chBtn = q('.chat-ch') as HTMLButtonElement;
@@ -104,13 +153,16 @@ export class Hud {
   setCharacter(c: CharacterInfo): void {
     const sect = getSect(c.sectId)!;
     const stats = computeStats(sect, c.level);
+    const realm = realmForLevel(c.level);
     this.nameEl.textContent = c.name;
-    this.metaEl.innerHTML = `${sect.name} · <span class="faction-${sect.faction}">${FACTION_NAMES[sect.faction]}</span><br/>${realmForLevel(c.level).name} · Cấp ${c.level}`;
+    this.metaEl.innerHTML = `${sect.name} · <span class="faction-${sect.faction}">${FACTION_NAMES[sect.faction]}</span><br/><b class="p-realm">${realm.name}</b>`;
+    this.sealEl.textContent = String(c.level);
+    this.el.querySelector<HTMLElement>('.portrait')!.style.setProperty('--realm', REALM_TINT[realm.id]?.css ?? 'var(--jade)');
     // HP/MP thật đến từ server qua setVitals; trước snapshot đầu tiên hiện giá trị tối đa.
     if (this.lastVitals === '') this.setVitals(stats.maxHp, stats.maxMp, stats.maxHp, stats.maxMp);
     const need = expToNext(c.level);
     this.expBar.style.width = need ? `${Math.min(100, (c.exp / need) * 100)}%` : '100%';
-    this.expText.textContent = need ? `Kinh nghiệm ${c.exp} / ${need}` : 'Đạt cấp tối đa';
+    this.expText.textContent = isReady(c.level, c.exp) ? 'Tu vi viên mãn · nhấn P để đột phá' : need ? `Kinh nghiệm ${c.exp} / ${need}` : 'Đạt cấp tối đa';
   }
 
   private lastVitals = '';

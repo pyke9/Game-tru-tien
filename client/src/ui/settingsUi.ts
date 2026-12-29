@@ -1,4 +1,4 @@
-import type { GfxQuality } from '../world/environment';
+import { GFX, GFX_ORDER, type GfxPreset } from '../world/gfx';
 import type { Connection } from '../net';
 import { audio } from '../audio/audio';
 import { GameWindow } from './window';
@@ -92,8 +92,8 @@ export function mountPasswordForm(box: HTMLElement, conn: () => Connection | nul
 
 export interface SettingsActions {
   conn: () => Connection;
-  quality: () => GfxQuality;
-  setQuality: (q: GfxQuality) => void;
+  quality: () => GfxPreset;
+  setQuality: (q: GfxPreset) => void;
   /** Về màn hình chọn nhân vật; trả lời lỗi (đang giao chiến...) hoặc null nếu đã rời. */
   leave: () => Promise<string | null>;
 }
@@ -126,11 +126,11 @@ export class SettingsWindow extends GameWindow {
         <p class="hint">Âm thanh và nhạc được tổng hợp trực tiếp bằng Web Audio (không dùng file). ${audio.ready ? '' : 'Bấm vào game một lần để bật âm thanh.'}</p>
         <h4>Đồ họa</h4>
         <div class="set-row"><span>Chất lượng</span>
-          <span class="seg"><button data-q="high" class="${this.act.quality() === 'high' ? 'on' : ''}">Cao</button><button data-q="low" class="${this.act.quality() === 'low' ? 'on' : ''}">Thấp</button></span></div>
+          <span class="seg">${GFX_ORDER.map((q) => `<button data-q="${q}" class="${this.act.quality() === q ? 'on' : ''}">${GFX[q].name}</button>`).join('')}</span></div>
         <div class="set-row"><span>Hiệu ứng người khác</span>
           <span class="seg"><button data-fx="full" class="${getOthersFx() === 'full' ? 'on' : ''}">Đầy đủ</button><button data-fx="reduced" class="${getOthersFx() === 'reduced' ? 'on' : ''}">Giảm</button><button data-fx="minimal" class="${getOthersFx() === 'minimal' ? 'on' : ''}">Tối thiểu</button></span></div>
         <label class="set-row"><span>Rung camera</span><input type="checkbox" class="set-shake" ${isShakeOn() ? 'checked' : ''} /></label>
-        <p class="hint">F4 đổi nhanh. Thấp: tắt bóng mềm, hậu kỳ và giảm hạt hiệu ứng.</p>
+        <p class="hint">F4 đổi nhanh. Vừa: có bóng, bớt hạt và quầng sáng. Thấp: tắt bóng và hậu kỳ. Khi máy đuối, game tự giảm độ nét cảnh 3D, chữ vẫn giữ nguyên.</p>
       </div>
       <div class="set-page" ${this.tab === 'account' ? '' : 'hidden'}>
         <h4>Đổi mật khẩu</h4>
@@ -164,7 +164,7 @@ export class SettingsWindow extends GameWindow {
     });
     this.body.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) =>
       b.addEventListener('click', () => {
-        this.act.setQuality(b.dataset.q as GfxQuality);
+        this.act.setQuality(b.dataset.q as GfxPreset);
         audio.play('click');
         this.render();
       }),
