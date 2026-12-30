@@ -105,7 +105,16 @@ Clip: đứng, chào, nói chuyện, cử chỉ theo nghề. Xương H2.
 | Bà Tô | Chủ dược điếm | Bà lão búi tóc bạc, áo tím trầm | V: thân nữ và áo dài, đổi tóc, thêm nếp nhăn | Yếu |
 | Thanh Y | Thảo dược sư | Nữ trẻ, áo lụa hồng nhạt viền vàng | Dùng chung cách ghép với nữ Bích Thủy | Yếu |
 
-Nhân vật trong kỳ ngộ và nhiệm vụ mượn 5 NPC này và người chơi, không cần model riêng.
+Khách qua đường (đợt 11, **đã chạy trong game**, dựng bằng `tools/models/wayfarers.mjs`, ảnh `docs/dot-11-trong-game.png`):
+
+| Tên | File | Xuất hiện ở | Thiết kế |
+|---|---|---|---|
+| Lão ăn xin | `lao_an_xin.glb` | Kỳ ngộ gậy trúc | Râu tóc bạc rối, áo vải thô vá nhiều màu, gấu rách, gậy trúc sau lưng |
+| Hồ Phúc | `ho_phuc.glb` | Kỳ ngộ xe hàng | Thương nhân đẫy đà, ria mép, mũ chỏm viền vàng, áo gấm nâu khoác đỏ, túi và sổ |
+| Dân làng bị thương | `dan_lang.glb` | Cốt truyện riêng | Áo vải thô, khăn quấn đầu, băng chéo ngực và tay |
+| Thương nhân Ngọc Thảo | `ngoc_thao.glb` | Hành thương | Cô chủ trẻ, hai búi cài trâm, áo cộc gấm xanh ngọc, váy lụa vàng nhạt |
+
+Đệ tử lạc đường dùng model nam Lăng Tiêu; Vân Hạc dẫn đường dùng `van_hac.glb`.
 
 ### 3.3 Quái (31 mục)
 
@@ -147,7 +156,7 @@ Cột "Cách làm": **gốc** là dùng thẳng, **biến thể** là chung lư�
 
 Sói của V chỉ có Idle, Walk, Trot, Run, Sit, Bark: phải làm thêm `Attack` và `Death` trên xương có sẵn. Game vẫn giữ nguyên cỡ, tầm đánh và chỉ số của từng con.
 
-### 3.4 Triệu hồi và hình bóng (4 mục, không cần model mới)
+### 3.4 Triệu hồi và hình bóng (4 mục, **đã chạy trong game**, chất liệu ở `client/src/entities/spectre.ts`)
 
 | Tên | Cách làm |
 |---|---|
@@ -293,7 +302,7 @@ Kiểu tóc "trùm mũ" bật mảnh `Hood` (U Minh, Huyết Ảnh); phái khôn
 - 58 mục sinh vật: 12 người chơi, 5 NPC, 31 quái, 4 hình bóng, 6 thú. Thêm 7 vũ khí.
 - Quái dùng 23 model gốc, trong đó 10 boss mỗi con một model.
 - Chi phí 0 credit. Dung lượng tải về ước khoảng 200 MB, sau khi giảm lưới và nén mục tiêu dưới 40 MB cho cả game.
-- Đủ 12 người chơi. Còn vũ khí của năm phái, 4 hình bóng và người trong kỳ ngộ.
+- Đủ 12 người chơi. Vũ khí năm phái, 4 hình bóng và khách qua đường đã xong; còn búa rèn của Hàn Thiết.
 
 ## 4. Không cần file
 

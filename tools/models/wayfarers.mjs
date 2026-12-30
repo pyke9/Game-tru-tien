@@ -46,8 +46,8 @@ if (ID === 'lao_an_xin') {
   const arms = await face(man, { tone: tan, even: 0.6, lip: tan, lipK: 0, lipY: 1.6, blush: tan, blushK: 0, brow: { len: 0.01, y: 1.68, arch: 0, drop: 0, w: 0.001, c: tan, k: 0 }, lash: 0, lashY: 0, lashW: 0.001, iris: [84, 58, 38], fringe: 0, bump: 0.7, shape: (x, y, z) => [x, y, z] });
   items.push(['Hands', L.filterPart(L.joinParts(arms.arms), (m) => Math.abs(m[0]) > 0.42), arms.skin, 0.55]);
   // Râu tóc rối: lay từng lọn lệch nhau, tóc xõa hai bên
-  const hm = (await grayHair(wizard, 'Hair_c')).setBaseColorFactor([0.42, 0.4, 0.37, 1]);
-  items.push(['Hair', strands.map((s, i) => { const b = L.bounds(s), k = 1 + 0.12 * Math.sin(i * 2.1); return L.mapPos(L.clonePart(s), ([x, y, z]) => { const l = clamp((b.max[1] - y) / 0.16); return [x + 0.013 * l * Math.sin(i * 1.7 + y * 40), b.max[1] - (b.max[1] - y) * k, z + 0.01 * l * Math.cos(i * 2.9 + y * 34)]; }); }), hm, 1], await bunOf([0.015, 1.8, -0.06], [1.0, 1.05, 1.0], [0.34, 0.32, 0.3], -0.9));
+  const hm = (await grayHair(wizard, 'Hair_c')).setBaseColorFactor([1, 0.96, 0.9, 1]);
+  items.push(['Hair', strands.map((s, i) => { const b = L.bounds(s), k = 1 + 0.12 * Math.sin(i * 2.1); return L.mapPos(L.clonePart(s), ([x, y, z]) => { const l = clamp((b.max[1] - y) / 0.16); return [x + 0.013 * l * Math.sin(i * 1.7 + y * 40), b.max[1] - (b.max[1] - y) * k, z + 0.01 * l * Math.cos(i * 2.9 + y * 34)]; }); }), hm, 1], await bunOf([0.015, 1.8, -0.06], [1.0, 1.05, 1.0], [0.8, 0.77, 0.72], -0.9));
   items.push(['Band', headwear(f.head, (p) => 1.722 + 0.012 * smooth(0, 0.1, p[2]), 1.748, 0.021), plain('Band', [0.12, 0.085, 0.06], 0.95), 0.7]);
   // Gậy trúc giắt chéo sau lưng
   const bamboo = (await L.io.read('client/public/models/truong.glb')).getRoot(), sn = node(bamboo, 'Staff_T1'), M = sn.getWorldMatrix(), spine = REST[joints.indexOf('Spine2')];
