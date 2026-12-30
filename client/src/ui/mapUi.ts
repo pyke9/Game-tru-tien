@@ -8,6 +8,7 @@ import { hits, type Rect } from '../entities/tagRules';
 import { comfort, setComfort } from '../comfort';
 import { glyph, type Glyph } from './icons';
 import type { UiState } from './inventoryUi';
+import { beastAt, beastHtml, beastPage } from './bestiary';
 import { PLACES, windOf } from './places';
 import { isComplete, npcMarker, objectiveText, questDestination } from './questUi';
 import { GameWindow, esc } from './window';
@@ -70,6 +71,8 @@ export class MapWindow extends GameWindow {
   private next = 0;
   private listKey = '';
   private picked: string | null = null;
+  /** Trang sổ quái đang mở trong cột bên. */
+  private beast: string | null = null;
 
   constructor(
     root: HTMLElement,
@@ -89,8 +92,13 @@ export class MapWindow extends GameWindow {
     this.list = q('.map-list');
     q('.map-guide input').addEventListener('change', (e) => setComfort({ guide: (e.target as HTMLInputElement).checked }));
     this.body.addEventListener('click', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-goal]');
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-goal],[data-beast]');
       if (!el) return;
+      if (el.dataset.beast !== undefined) {
+        this.beast = el.dataset.beast || null;
+        this.list.scrollTop = 0;
+        return this.draw();
+      }
       const act = el.dataset.act;
       if (el.dataset.goal) this.look(el.dataset.goal);
       else if (act === 'me') [this.follow, this.scale] = [true, 1.6];
@@ -252,6 +260,8 @@ export class MapWindow extends GameWindow {
   }
 
   private drawList(goals: Goal[], me: { x: number; z: number }): void {
+    const page = this.beast && beastPage(this.beast);
+    if (page) return this.show(beastHtml(page));
     const near = PLACES.filter((p) => !p.levels || p.levels[0] <= this.st.level + 3)
       .map((p) => ({ p, d: Math.hypot(p.x - me.x, p.z - me.z) }))
       .sort((a, b) => a.d - b.d)
@@ -261,7 +271,11 @@ export class MapWindow extends GameWindow {
       return d < 10 ? 'ngay đây' : `${d} m về phía ${windOf(me, { x, z })}`;
     };
     const html = `<h4>Mục tiêu</h4>${goals.map((g) => `<button class="map-goal${this.picked === g.id ? ' on' : ''}" data-goal="${g.id}"><b>${esc(g.title)}</b><span>${esc(g.text)}</span><small>${far(g.x, g.z)}</small></button>`).join('') || '<p class="tip-meta">Chưa có mục tiêu. Người có dấu ! đang cần giúp.</p>'}
-      <h4>Gần đây</h4>${near.map(({ p }) => `<div class="map-near"><span>${glyph(p.icon)}</span><div><b>${esc(p.name)}</b> <small>${far(p.x, p.z)}</small><p>${esc(p.sign)}</p></div></div>`).join('')}`;
+      <h4>Gần đây</h4>${near.map(({ p }) => `<div class="map-near"><span>${glyph(p.icon)}</span><div><b>${esc(p.name)}</b> <small>${far(p.x, p.z)}</small><p>${esc(p.sign)}</p>${beastAt(p.id) ? `<button data-beast="${beastAt(p.id)}">Sổ quái: ${esc(beastPage(beastAt(p.id)!)!.name)}</button>` : ''}</div></div>`).join('')}`;
+    this.show(html);
+  }
+
+  private show(html: string): void {
     if (html === this.listKey) return;
     this.listKey = html;
     this.list.innerHTML = html;

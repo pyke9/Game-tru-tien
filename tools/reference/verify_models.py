@@ -39,7 +39,7 @@ def motion_table(block):
     if len(block)<92 or block[:8]!=b'MOXBDMSA':
         return None
     version,meshes,count=struct.unpack_from('<III',block,8)
-    if version not in (6,8,9) or meshes>128 or count>1024:
+    if version not in (5,6,8,9) or meshes>128 or count>1024:
         return None
     pos=88
     def string():
@@ -58,7 +58,8 @@ def motion_table(block):
         skins=[string() for _ in range(meshes)]
         extra=string()
         folder=string() if version>=8 and pos<len(block) else ''
-        if extra or not rig.lower().endswith('.bon') or not all(s.lower().endswith('.ski') for s in skins):
+        # `extra` is a physics file when present; a mesh slot may be left empty.
+        if extra and not extra.lower().endswith('.phy') or not rig.lower().endswith('.bon') or not all(not s or s.lower().endswith('.ski') for s in skins):
             return None
         actions=[]
         for _ in range(count):
@@ -74,7 +75,7 @@ def motion_table(block):
                 return None
             actions.append([name,start,end,fps,clip])
         if pos==len(block):
-            return dict(rig=rig,skins=skins,folder=folder,actions=actions)
+            return dict(rig=rig,skins=skins,folder=folder,actions=actions,**({'physics':extra} if extra else {}))
     except (ValueError,struct.error):
         return None
 

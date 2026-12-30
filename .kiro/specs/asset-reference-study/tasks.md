@@ -6,7 +6,7 @@
 
 ## Phạm vi và cách nghiệm thu
 
-- [Khảo sát sâu](deep-catalog.md) đã xác minh danh mục chung của models.pck và models.pkx, tên tệp liên kết và nhiều bảng khung hình. Chưa xác minh tư thế gốc, trọng số lưới, khả năng phát clip, thuật toán LOD hay hành vi chiến đấu của mẫu. Xem O để tra kết quả và P để tiếp tục nghiên cứu.
+- [Khảo sát sâu](deep-catalog.md) đã xác minh danh mục chung của models.pck và models.pkx, tên tệp liên kết và nhiều bảng khung hình. Tư thế gốc, trọng số lưới và khả năng phát clip đã xác minh trên năm mẫu, xem [kết quả P và Q](model-study.md). Chưa xác minh thuật toán LOD hay hành vi chiến đấu của mẫu.
 - Dùng mẫu trên máy để nghiên cứu. Với bản phát hành, dùng nội dung tự tạo hoặc có quyền phân phối, ghi nguồn vào CREDITS.md. Không đưa RAR, dữ liệu trích, ảnh tham chiếu của bên khác hoặc đường dẫn cá nhân vào build, Git hay báo cáo công khai. Không chạy chương trình trong RAR. Nếu gặp dữ liệu được bảo vệ, ghi rõ giới hạn và chuyển sang mẫu tự tạo.
 - **P0** làm trong đợt tiếp theo. **P1** chọn theo lỗi hoặc lợi ích đo được. **P2** chỉ triển khai khi có nhu cầu. Các ngưỡng dưới đây là mục tiêu thử nghiệm, chưa phải kết quả đo.
 - Thứ tự đề xuất cho bản chơi thử là A1 → B1 → C1 → D1 → D2 → E1 → E2 → F1 → J1. A2–A4 là nhánh nghiên cứu độc lập. B2 và I1 có thể làm sau B1. Game phải chạy được khi bỏ thư mục reference.
@@ -163,35 +163,35 @@ M1–M2 áp dụng cách tách phụ kiện và dùng chung xương ở [K1](obs
 [Tra cứu trên máy](../../../reference/reports/TruTienJade15/catalog/index.html) · [Báo cáo và lệnh dựng lại](deep-catalog.md). Các báo cáo JSON nằm trong `reference/reports/TruTienJade15/catalog/`. Số SMD bao gồm biến thể và đạo cụ.
 
 - [x] **O1 · P0** Kiểm kê 13 danh mục, 242.495 mục tệp → `catalog.py` đối chiếu số bản ghi và cuối gói. Bộ models.pck và models.pkx có chung 98.407 mục, một mục nằm qua ranh giới hai tệp.
-- [x] **O2 · P0** Kiểm tra 33.999 tệp thuộc bảy định dạng trong models/npcs → `verified.json` ghi chữ ký và tham chiếu. Đọc được bảng tên ảnh của 2.404/2.409 SKI và bảng động tác của 1.685/1.802 SMD.
+- [x] **O2 · P0** Kiểm tra 33.999 tệp thuộc bảy định dạng trong models/npcs → `verified.json` ghi chữ ký và tham chiếu. Đọc được bảng tên ảnh của 2.404/2.409 SKI và bảng động tác của 1.685/1.802 SMD. P8 đã đọc hết phần còn lại.
 - [x] **O3 · P0** Nối tên xương, lưới, ảnh và STCK theo đường dẫn → `index.json` có 1.091 mục đủ liên kết, gồm 380/668 mục quái. Trong nhóm quái có 95/148 mục boss đủ liên kết. Chưa xác minh phát được clip.
-- [x] **O4 · P0** Tách SMD v6 khỏi nhóm dùng STCK rời → 478 bảng có 4.292 mục động tác theo khoảng khung hình. Đã đọc tên và khoảng khung của sâu cát, nhện đen và rắn chín đuôi. Nơi lưu chuyển động xương còn phải kiểm tra ở P6.
+- [x] **O4 · P0** Tách SMD v6 khỏi nhóm dùng STCK rời → 478 bảng có 4.292 mục động tác theo khoảng khung hình. Đã đọc tên và khoảng khung của sâu cát, nhện đen và rắn chín đuôi. Chuyển động nằm trong BON v5, xem P6.
 - [x] **O5 · P1** Tạo 5.099 ảnh RGB thu nhỏ từ 5.116 DDS → `previews.json` và `thumb/`. Có 1.591 mục SMD có ảnh xem được. Bản xem trước bỏ alpha, chưa dùng để kết luận độ trong suốt.
 - [x] **O6 · P1** Đọc configs.pck → 150 mô tả tiếng Việt, 1.178 điểm trên 29 mã bản đồ, 45 dòng cấu hình động tác NPC, 155 dòng người chơi và 95 dòng kỹ năng. Có 125 SMD trùng tên vị trí, 94 trong số đó có tên duy nhất. Chưa nối theo ID.
 - [x] **O7 · P1** Kiểm tra trang tra cứu trong Chrome → tìm “ran cat”, mở bản đồ 53, lọc 478 bảng v6 và xem mô tả. Ba nhóm kiểm thử bản ghi tổng hợp trong `python -B tools/reference/test_catalog.py` đạt.
 
 ## P · Kiểm chứng một model và một chuyển động
 
-**Việc nghiên cứu tiếp theo là P1.** Đi theo P1 → P2 → P3 → P4 → P5, mỗi lượt một ô. Chỉ thử rắn cát trước. N5–N7 vẫn dùng Lôi Xà tự dựng và không phụ thuộc nhánh này.
+P1–P8 đã xong, xem [kết quả P và Q](model-study.md). N5–N7 vẫn dùng Lôi Xà tự dựng, không dùng dữ liệu của nhánh này.
 
-- [ ] **P1 · P0** Chốt bộ mẫu rắn cát (`风沙蛇`) trong nhánh quái bò sát → lưu bảng đường dẫn, offset, kích thước, phiên bản và quan hệ SMD → BON/SKI/STCK → DDS. Đối chiếu 14 mục gồm cả điểm gắn và một ảnh. Thử thiếu một tệp để bảo đảm báo đúng liên kết hỏng.
-- [ ] **P2 · P0** Đọc tư thế gốc BON → hiện cây xương trong trình xem cục bộ, kiểm tra chỉ số cha, chu trình, trục và biến đổi hữu hạn. Đối chiếu tên khớp mà SKI dùng và ghi riêng khớp chưa ghép được.
-- [ ] **P3 · P0** Dựng lưới tĩnh SKI → kiểm tra chỉ số tam giác, UV, pháp tuyến và tổng trọng số. So ảnh lưới dây, ảnh có vật liệu và tư thế gốc sau khi gắn xương. Không tự gán khớp còn thiếu vào gốc.
-- [ ] **P4 · P0** Phát một clip đi của rắn cát → đối chiếu khoảng 0–30 trong SMD với các khóa STCK. Xem từng khung đầu, giữa, cuối và điểm nối vòng. Chỉ đổi khung sang giây khi xác minh được tốc độ phát.
-- [ ] **P5 · P1** Thử hai đòn thường và một kỹ năng trên cùng model → ghi hướng ra đòn, khung vươn xa nhất và hồi thế. So với [N4](loi-xa.md) để đề xuất nhịp cho N8. Không suy ra thời điểm sát thương server từ khung hình.
-- [ ] **P6 · P1** Đối chứng v6 bằng sâu cát → tìm dữ liệu xương tương ứng đoạn chạy 51–63 và đi 72–88. Kiểm tra chuyển đoạn không lẫn khung. Nếu chưa xác định được, ghi phần còn thiếu và giữ nhãn khoảng khung hình.
-- [ ] **P7 · P1** Thử lại P1–P4 với nhện xanh → kiểm tra tám chân ở tư thế nghỉ, đi và quay. So tên khớp với nhện đen trước khi kết luận có thể dùng chung chuyển động. Ghi kết quả cho N9.
-- [ ] **P8 · P2** Phân loại ngoại lệ của O2 và O5 → chia 117 SMD, 5 SKI và 17 DDS theo phiên bản, thiếu dữ liệu hoặc dạng chưa hỗ trợ. Thêm mẫu kiểm thử cho từng lỗi đã xử lý, chạy lại thống kê và ghi chênh lệch.
+- [x] **P1 · P0** Chốt bộ mẫu rắn cát (`风沙蛇`) trong nhánh quái bò sát → lưu bảng đường dẫn, offset, kích thước, phiên bản và quan hệ SMD → BON/SKI/STCK → DDS. Đối chiếu 14 mục gồm cả điểm gắn và một ảnh. Thử thiếu một tệp để bảo đảm báo đúng liên kết hỏng.
+- [x] **P2 · P0** Đọc tư thế gốc BON → hiện cây xương trong trình xem cục bộ, kiểm tra chỉ số cha, chu trình, trục và biến đổi hữu hạn. Đối chiếu tên khớp mà SKI dùng và ghi riêng khớp chưa ghép được.
+- [x] **P3 · P0** Dựng lưới tĩnh SKI → kiểm tra chỉ số tam giác, UV, pháp tuyến và tổng trọng số. So ảnh lưới dây, ảnh có vật liệu và tư thế gốc sau khi gắn xương. Không tự gán khớp còn thiếu vào gốc.
+- [x] **P4 · P0** Phát một clip đi của rắn cát → đối chiếu khoảng 0–30 trong SMD với các khóa STCK. Xem từng khung đầu, giữa, cuối và điểm nối vòng. Chỉ đổi khung sang giây khi xác minh được tốc độ phát.
+- [x] **P5 · P1** Thử hai đòn thường và một kỹ năng trên cùng model → ghi hướng ra đòn, khung vươn xa nhất và hồi thế. So với [N4](loi-xa.md) để đề xuất nhịp cho N8. Không suy ra thời điểm sát thương server từ khung hình.
+- [x] **P6 · P1** Đối chứng v6 bằng sâu cát → tìm dữ liệu xương tương ứng đoạn chạy 51–63 và đi 72–88. Kiểm tra chuyển đoạn không lẫn khung. Nếu chưa xác định được, ghi phần còn thiếu và giữ nhãn khoảng khung hình.
+- [x] **P7 · P1** Thử lại P1–P4 với nhện xanh → kiểm tra tám chân ở tư thế nghỉ, đi và quay. So tên khớp với nhện đen trước khi kết luận có thể dùng chung chuyển động. Ghi kết quả cho N9.
+- [x] **P8 · P2** Phân loại ngoại lệ của O2 và O5 → chia 117 SMD, 5 SKI và 17 DDS theo phiên bản, thiếu dữ liệu hoặc dạng chưa hỗ trợ. Thêm mẫu kiểm thử cho từng lỗi đã xử lý, chạy lại thống kê và ghi chênh lệch.
 
 ## Q · Áp dụng kết quả vào Vân Tiêu Lục
 
 Chọn một nhánh theo mục tiêu đang làm. Mỗi thử nghiệm dùng một cảnh hoặc một nhân vật, ghi kết quả vào nhật ký trước khi nhân rộng.
 
-- [ ] **Q1 · P1** Hỗ trợ N5 bằng bảng vị trí → so mật độ và khoảng cách giữa các cụm trên map 53 và 353, tách tọa độ trùng và điểm chưa rõ loại. Đánh dấu rắn cát cùng tên tại (66, 288, −251) trên cả hai map. Chọn tọa độ mới theo địa hình Nham Ải.
-- [ ] **Q2 · P1** Đối chiếu cấu hình động tác với nhân vật → lập bảng trạng thái đã có và thiếu cho một người chơi và Vân Hạc. Kiểm tra vai trò của chỉ số mắt 10 trước khi đề xuất chỉnh rig. Thử một chuyển cảnh nghỉ → chào → hội thoại → nghỉ.
-- [ ] **Q3 · P1** Tìm cảnh vật cho phần L → chọn một cụm BMD trong litmodels.pck, một MOX trong building.pck và một mẫu nước hoặc trời trong textures.pck. Xác minh liên kết ảnh và ghi cách áp dụng ở cổng tây, không đếm từng BMD là một cây.
-- [ ] **Q4 · P2** So cách báo chiêu của boss → chọn hai trong ba động tác ngục băng, phản đòn, hơi thở của rồng băng nếu đọc được clip. Thử hai tư thế khác biệt trên boss của game, kiểm tra người chơi phân biệt được khi tắt tên và màu theo E1/J1.
-- [ ] **Q5 · P2** Thử sổ quái trong game → dùng 150 mô tả để khảo sát cách chia trường. Viết nội dung riêng cho Lôi Xà từ dữ liệu thực tế sau N6, kiểm tra tên vùng, dấu hiệu né và vật phẩm khớp server.
+- [x] **Q1 · P1** Hỗ trợ N5 bằng bảng vị trí → so mật độ và khoảng cách giữa các cụm trên map 53 và 353, tách tọa độ trùng và điểm chưa rõ loại. Đánh dấu rắn cát cùng tên tại (66, 288, −251) trên cả hai map. Chọn tọa độ mới theo địa hình Nham Ải.
+- [x] **Q2 · P1** Đối chiếu cấu hình động tác với nhân vật → lập bảng trạng thái đã có và thiếu cho một người chơi và Vân Hạc. Kiểm tra vai trò của chỉ số mắt 10 trước khi đề xuất chỉnh rig. Thử một chuyển cảnh nghỉ → chào → hội thoại → nghỉ.
+- [x] **Q3 · P1** Tìm cảnh vật cho phần L → chọn một cụm BMD trong litmodels.pck, một MOX trong building.pck và một mẫu nước hoặc trời trong textures.pck. Xác minh liên kết ảnh và ghi cách áp dụng ở cổng tây, không đếm từng BMD là một cây.
+- [x] **Q4 · P2** So cách báo chiêu của boss → chọn hai trong ba động tác ngục băng, phản đòn, hơi thở của rồng băng nếu đọc được clip. Thử hai tư thế khác biệt trên boss của game, kiểm tra người chơi phân biệt được khi tắt tên và màu theo E1/J1.
+- [x] **Q5 · P2** Thử sổ quái trong game → dùng 150 mô tả để khảo sát cách chia trường. Viết nội dung riêng cho Lôi Xà từ dữ liệu thực tế sau N6, kiểm tra tên vùng, dấu hiệu né và vật phẩm khớp server.
 
 ## Mẫu nhật ký
 
@@ -266,5 +266,11 @@ Chọn một nhánh theo mục tiêu đang làm. Mỗi thử nghiệm dùng mộ
 | N8 | Như trên, Iris Xe, 938 × 522, low | Chưa có boss rắn, Lôi Xà không há miệng | Xà Vương hai pha ở (-318, 20), hai đòn né khác nhau, cảnh đất cháy, Lôi Xà có hàm và lưỡi | [Bảng đòn và số đo](loi-xa.md#n8--xà-vương), `tests/xaVuong.test.ts`, [ảnh](../../../docs/xa-vuong-bai-thu.jpg) | Giữ bãi thử |
 | N9 | Như trên, bản build thử, Chrome cục bộ | Chưa có loài tám chân | Ngân Ti Chu ở (-208, -8), chân bám dốc, đặt lại chân khi xoay, tơ phóng thẳng né ngang. p95 lệch tối đa 0,1 ms | [Số đo](nhen-va-ca.md), `tests/nganTiChu.test.ts`, [ảnh](../../../docs/ngan-ti-chu.jpg) | Giữ bãi thử, chưa làm nhện vương và bọ cạp |
 | N10 | Như trên | Hồ không có sinh vật | Chín cá chép và hoa súng ở (-144, 102), ẩn ngoài 80 m, p95 không tăng | [Số đo](nhen-va-ca.md), `tests/koiPond.test.ts`, [ảnh](../../../docs/vung-ca.jpg) | Giữ |
+| P1–P7 | Python và trình xem cục bộ, năm mẫu | Chỉ đọc tên và chữ ký tệp | Ghép được xương, lưới, ảnh và phát clip. Xác minh 15 khung/giây cho rắn cát | [Số đo](model-study.md), `tools/reference/study.py` | Giữ công cụ, không đưa dữ liệu mẫu vào Git |
+| P8 | Toàn bộ models/npcs | SMD 1.685/1.802, SKI 2.404/2.409, DDS 5.099/5.116 | Đọc hết cả ba, thêm 4.909 BON và 17.389 STCK | `test_catalog.py` 6 nhóm, `dds.test.mjs` 5 nhóm đạt | Giữ |
+| Q1, Q3 | Bảng tọa độ map 53, 353; ba mẫu cảnh vật | Chưa tách điểm trùng, chưa xem ảnh cảnh vật | Map 353 là bản sao chỉ còn quái. Hai việc đề xuất cho cổng tây | [Kết quả](model-study.md) | Giữ tọa độ Khe Lôi Xà. Diềm ngói và dải hoa văn chưa làm |
+| Q2 | Vân Hạc, nam Lăng Tiêu, 60 FPS | Chưa đo cả lượt gặp | Chào một lần, chỗ nối dưới 9 rad/giây. Chỉ số 10 là khớp mắt | `tests/clipReuse.test.ts` | Không sửa rig |
+| Q4 | Nham Giác Vương, bản build thử, Chrome cục bộ | Bóng dáng húc và nứt giáp trùng 73%, cao nhất 84% | Hai thế mới, trùng 65%, cao nhất 70%. Đòn và thời gian giữ nguyên | `tests/bossPoses.test.ts`, [ảnh](../../../docs/nham-giac-vuong-ba-the.jpg) | Giữ |
+| Q5 | Bản đồ trong game | Chưa có sổ quái | Một trang Lôi Xà, đọc từ dữ liệu máy chủ dùng | `tests/bestiary.test.ts`, [ảnh](../../../docs/so-quai-loi-xa.jpg) | Giữ, chưa viết loài khác |
 | C1–C3 | Chrome, 960 × 540 | 16 ảnh hiện tại | Thử 3 cự ly, 3 thời điểm và KTX2 | [Kết quả](materials.md), 571 test đạt, 1 bỏ qua | Giữ AVIF/WebP |
 | C4–C6 | Chrome, 12 nhân vật | 144 lượt đổi | 144 đạt, người chơi nhận diện 6/6 | [Kết quả và cách chạy](stances.md) | Đạt ba mục |

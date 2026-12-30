@@ -10,10 +10,10 @@ Danh mục cuối models.pkx có 98.407 mục, dùng vị trí tính từ đầu
 
 | Định dạng | Số tệp | Đã kiểm tra |
 |---|---:|---|
-| SMD | 1.802 | 1.685 bảng đọc hết tới byte cuối theo cấu trúc v6, v8 và v9. Còn 117 mục chỉ tra được một phần hoặc chưa hiểu phiên bản |
-| BON | 4.909 | Chữ ký và trường đầu tệp. Chưa dựng hệ xương |
+| SMD | 1.802 | 1.685 bảng đọc hết tới byte cuối theo cấu trúc v6, v8 và v9. 117 mục còn lại đã đọc được ở [P8](model-study.md) |
+| BON | 4.909 | Chữ ký và trường đầu tệp. Hệ xương đã đọc ở [P8](model-study.md) |
 | SKI | 2.409 | 2.404 bảng tên ảnh đọc theo số lượng và độ dài, 5 tệp dùng cách dò cũ |
-| STCK | 17.389 | Chữ ký và liên kết theo tên, chưa nội suy khung hình |
+| STCK | 17.389 | Chữ ký và liên kết theo tên. Khóa chuyển động đã đọc ở [P8](model-study.md) |
 | DDS | 5.116 | 5.099 ảnh thu nhỏ RGB cục bộ, bỏ qua 17 ảnh ngoài khả năng trình đọc |
 | ECM và TGA | 2.355 và 19 | Kích thước và phần đầu tệp |
 
@@ -46,10 +46,32 @@ Trang tra cứu đếm theo **tệp SMD**, gồm cả biến thể và đạo c�
 
 **Sửa kết luận từ khảo sát mẫu.** Có 478 bảng v6 đọc được 4.292 mục có tên và khoảng khung hình, không cần tên STCK rời để biết danh sách động tác. Ví dụ sâu cát chạy ở 51–63, đi 72–88, hai đòn thường 224–236 và 237–249. Rắn chín đuôi có hai kỹ năng và hai đòn thường. Chưa xác định nơi chứa dữ liệu biến đổi xương chỉ bằng bảng này.
 
+## Tốc độ phát và bộ động tác quái
+
+Đọc lại báo cáo sẵn có bằng `python -B tools/reference/clip_times.py`, không mở lại RAR.
+
+**Tốc độ phát đã có trong dữ liệu.** Phần đầu STCK ghi số xương, khung đầu, khung cuối và số khung mỗi giây. 17.092 tệp ghi 15, 297 tệp ghi 30. Cả 2.140 mục của SMD v9 có ghi tốc độ đều khớp với STCK. Khung đầu và cuối khớp SMD ở 12.423 mục, lệch 8, thiếu tệp 78. Số xương khớp BON ở 12.415 trên 12.418 mục. Rắn cát là SMD v8 không ghi tốc độ, nhưng STCK của nó ghi 15.
+
+| Giây, giá trị giữa | Đánh thường | Kỹ năng | Trúng đòn | Chết | Nghỉ | Đứng thủ |
+|---|---:|---:|---:|---:|---:|---:|
+| Boss | 1,40 | 2,00 | 0,53 | 2,47 | 4,67 | 1,33 |
+| Dã thú | 1,20 | 1,53 | 0,53 | 1,67 | 4,33 | 1,33 |
+| Bò sát và côn trùng | 1,27 | 1,67 | 0,53 | 1,73 | 3,33 | 1,33 |
+
+Đây là độ dài clip, không phải thời điểm trúng đòn hay nhịp đánh trên server.
+
+**So với 36 quái trong game.** Tỷ lệ của gói tham khảo tính trên 510 quái có bảng động tác và có đòn đánh thường.
+
+| Loại clip | Gói tham khảo, theo nhóm | Vân Tiêu Lục |
+|---|---:|---:|
+| Trúng đòn riêng | 85 đến 100% | 5/36: Lôi Xà, Xà Vương, Ngân Ti Chu, Nham Lang, Nham Giác Vương |
+| Hai kiểu đánh thường | 95 đến 100% | 0/36 |
+| Đứng thủ riêng khi giao chiến | 97 đến 100% | 0/36 |
+
 ## Dữ liệu ngoài model
 
 - configs.pck có 150 mô tả tiếng Việt theo ID và 1.178 dòng tọa độ trên 29 mã bản đồ. Có 125 mục SMD trùng chính xác tên vị trí, trong đó 94 tên chỉ có một SMD. Đây là gợi ý, chưa nối được ID. Rắn cát nằm tại (66, 288, −251) trên cả 53 và 353. Không chuyển tọa độ trực tiếp sang Vân Tiêu Lục.
-- Sau khi bỏ chú thích và dòng trống còn 45 dòng động tác NPC, 155 dòng người chơi và 95 dòng kỹ năng. Bảng khớp mắt của cả hai giới ghi 10, bảng thân ghi 48 dòng. Chưa có bằng chứng số này tương ứng khớp GLB của game.
+- Sau khi bỏ chú thích và dòng trống còn 45 dòng động tác NPC, 155 dòng người chơi và 95 dòng kỹ năng. Bảng khớp mắt của cả hai giới ghi 10, bảng thân ghi 48 dòng. Số 10 là khớp `Bone_eye` của bộ xương mẫu, xem [Q2](model-study.md).
 - trees.pck và facedata.pck mỗi gói chỉ có hai mục trong danh mục cuối, dir và version.sw. Nên chuyển hướng nghiên cứu môi trường sang litmodels.pck (41.616 BMD), building.pck (507 MOX và 16.842 DDS), textures.pck (480 mục water và 284 mục sky). Không coi số BMD là số cây.
 
 ## Nhân vật và NPC

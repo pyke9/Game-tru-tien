@@ -306,7 +306,7 @@ Kiểu tóc "trùm mũ" bật mảnh `Hood` (U Minh, Huyết Ảnh); phái khôn
 | Tên | File | Thiết kế |
 |---|---|---|
 | Nham Lang | `nham_lang.glb`, 0,62 MB | Sói đá cùng họ Thanh Lang: vai gù phủ phiến đá, gai sống lưng, đuôi ngắn hình chùy |
-| Nham Giác Vương | `nham_giac_vuong.glb`, 0,80 MB | Boss hai pha: bốn sừng, mai đá liền; pha hai nứt giáp, lộ tinh thể hổ phách. Ảnh và video `docs/nham-giac-vuong-hai-pha.*` |
+| Nham Giác Vương | `nham_giac_vuong.glb`, 0,80 MB | Boss hai pha: bốn sừng, mai đá liền; pha hai nứt giáp, lộ tinh thể hổ phách. Ảnh và video hai pha `docs/nham-giac-vuong-hai-pha.*` (quay trước khi đổi thế húc và nứt giáp), ba thế báo đòn `docs/nham-giac-vuong-ba-the.jpg` |
 | Lò rèn Hàn Thiết | `de_ren.glb`, 0,03 MB | Gõ đe theo nhịp, tia lửa, dừng tay khi có người nói chuyện |
 | Bộ Vân Lộ | `trang_phuc_nam.glb`, `trang_phuc_nu.glb`, 0,41 MB mỗi file | Áo dài nhiều lớp, khăn vai thêu mây, tà nhọn. Hiện ở áo bậc 4 và 7 của Lăng Tiêu |
 | Bộ Huyền Nhạc | cùng hai file trên | Áo ngắn, giáp vai và giáp tà ghép phiến, hộ uyển da. Hiện ở áo bậc 5 và 6 của Lăng Tiêu |

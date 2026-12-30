@@ -82,6 +82,44 @@ describe('Dùng lại clip chào ôm quyền', () => {
     feet.forEach((n, i) => expect(at(n).distanceTo(stand[i]), `${n} sau khi chào`).toBeLessThan(0.02));
   }, 30_000);
 
+  // Q2: một lượt gặp đủ bốn chặng, đo từng khung để chỗ nối không giật.
+  it.each(['van_hac', 'nam_lang_tieu'] as const)('%s: nghỉ → chào → hội thoại → nghỉ liền mạch, chỉ chào một lần', async (id) => {
+    const c = await realPerson(id);
+    const bones: THREE.Bone[] = [];
+    c.root.traverse((o) => void (o instanceof THREE.Bone && /Spine|Neck|Head$|Shoulder|Arm|Hand$|Hips|Leg|Foot$/.test(o.name) && bones.push(o)));
+    const at = (n: string) => c.root.getObjectByName(n)!.getWorldPosition(new THREE.Vector3());
+    const last = new Map<THREE.Bone, THREE.Quaternion>();
+    const fps = 60, hands: number[] = [];
+    let t = 0, fastest = 0, who = '';
+    const run = (sec: number, talking: boolean) => {
+      for (let i = 0; i < sec * fps; i++, t += 1 / fps) {
+        c.update(1 / fps, { ...still, talking }, t);
+        c.root.updateMatrixWorld(true);
+        for (const b of bones) {
+          const q = last.get(b);
+          if (q && t > 1) {
+            const turn = q.angleTo(b.quaternion) * fps;
+            if (turn > fastest) [fastest, who] = [turn, `${b.name} lúc ${t.toFixed(2)}`];
+          }
+          last.set(b, b.quaternion.clone());
+        }
+        if (talking) hands.push(at('LeftHand').distanceTo(at('RightHand')));
+      }
+    };
+    run(2, false);
+    run(7, true);
+    run(2, false);
+    // Khớp nhanh nhất khi đưa tay lên chào; giật khung sẽ vọt lên vài chục rad/s.
+    expect(fastest, who).toBeLessThan(9);
+    const joined = hands.map((d) => d < 0.2);
+    expect(joined.some(Boolean)).toBe(true);
+    // Sau khi hạ tay để nói thì không ôm quyền lại trong cùng lượt.
+    const end = joined.lastIndexOf(true) / fps;
+    expect(end).toBeGreaterThan(0.8);
+    expect(end).toBeLessThan(SALUTE_TIME + 0.4);
+    c.dispose();
+  }, 30_000);
+
   it('quái và thú không dùng chung được: thiếu khớp tay, chân của người', async () => {
     const clip = saluteClip((await loadGlb('dong_tac_nguoi')).animations)!;
     const names = [...new Set(clip.tracks.map((t) => t.name.split('.')[0]))];

@@ -285,7 +285,11 @@ export const KINDS = {
       return [base.rock, ['Shell', S1, shellMat], ['Core', C1, coreMat], ['Horn', H1, hornMat]];
     },
     clips: {
-      Charge: ({ plant, both }) => KINDS.nham_lang.clips.Charge({ plant, both }),
+      // Húc: thân vươn dài thành một đường. Ngực hạ sát đất, mông nhổm cao, sừng chĩa thẳng tới, đuôi chùy dựng; chân trước cào hai lần
+      Charge: ({ plant, both }) => {
+        const aim = (k, up = 0) => plant({ at: [0, 0.02 * k, -0.1 * k], Hips: [0.4 * k], Neck1: [-0.02 * k], Neck2: [0.06 * k], Head: [0.12 * k, 0, up ? 0.12 : 0], Jaw: [0.3 * k], Tail1: [0.75 * k], Tail2: [0.3 * k], ...both('Ear', [-0.8 * k]), step: { Front_R: up ? [0.17, 0.2] : [0.004, 0.12 * k], Front_L: [0.004, 0.17 * k] } }, ['Front', 'Hind']);
+        return [[0, {}], [0.24, aim(0.9)], [0.4, aim(0.95, 1)], [0.54, aim(0.95)], [0.7, aim(1, 1)], [0.84, aim(1)], [1.0, aim(1.06)], [1.2, aim(1.12)]];
+      },
       Hit: (k) => KINDS.nham_lang.clips.Hit(k),
       // Giậm: dựng hai chân trước lên cao suốt lúc báo đòn, nện xuống đúng 50%
       Slam: ({ plant, both, crouch }) => {
@@ -297,9 +301,9 @@ export const KINDS = {
         const look = (side, lift) => plant({ at: [0.05 * side, -0.07, 0.05], Hips: [-0.12, 0.2 * side], Spine: [0, 0.25 * side], Neck1: [-0.1, 0.55 * side], Neck2: [0, 0.35 * side], Head: [0.1, 0.45 * side], Jaw: [0.35], Tail1: [1.5 * lift, side > 0 ? -0.4 * side : -1.05 * side], Tail2: [0.45 * lift, -0.45 * side], Tail3: [0.2, -0.35 * side], ...both('Ear', [-0.7]) }, ['Front', 'Hind']);
         return [[0, {}], [0.35, look(0.7, 0.8)], [0.7, look(1, 1)], [0.88, look(1.05, 1.05)], [1.0, look(-0.15, 0.25)], [1.14, look(-1, 0.25)], [1.4, look(-0.7, 0.3)], [2, {}]];
       },
-      // Chuyển pha: gục xuống, rùng mình cho giáp nứt, bật dậy ngửa cổ gầm
+      // Chuyển pha: cuộn tròn như tảng đá, đầu giấu vào ngực, lưng gồ, đuôi quấn sát sườn, rùng mình cho giáp nứt; rồi bung dậy ngửa cổ gầm
       Shift: ({ plant, both }) => {
-        const down = (i) => plant({ at: [i % 2 ? 0.022 : -0.022, -0.1, -0.03], Hips: [0.05, 0, i % 2 ? 0.07 : -0.07], Neck1: [0.6, i % 2 ? 0.1 : -0.1], Neck2: [0.2], Head: [0.1, 0, i % 2 ? 0.16 : -0.16], Jaw: [0.1], Tail1: [-0.45], ...both('Ear', [-0.8]) }, ['Front', 'Hind']);
+        const down = (i) => plant({ at: [i % 2 ? 0.016 : -0.016, -0.2, 0.02], Hips: [-0.42, 0, i % 2 ? 0.05 : -0.05], Spine: [0.3], Chest: [0.34], Neck1: [0.95, i % 2 ? 0.08 : -0.08], Neck2: [0.55], Head: [0.55, 0, i % 2 ? 0.1 : -0.1], Jaw: [0.05], Tail1: [-0.5, 1.0], Tail2: [-0.1, 0.8], Tail3: [0, 0.6], ...both('Front_Upper', [0.24]), ...both('Front_Lower', [-0.8]), ...both('Front_Pastern', [0.34]), ...both('Ear', [-0.8]) }, ['Hind']);
         const roar = (j) => plant({ at: [0, 0.03, -0.05], Hips: [-0.16], Neck1: [-0.5], Neck2: [-0.2], Head: [-0.15, j * 0.05, j * 0.05], Jaw: [0.95], Tail1: [1.1], ...both('Ear', [-0.8]) }, ['Front', 'Hind']);
         return [[0, {}], [0.3, down(0)], [0.42, down(1)], [0.54, down(2)], [0.66, down(3)], [0.78, down(4)], [0.9, down(5)], [1.0, roar(0)], [1.15, roar(1)], [1.3, roar(-1)], [1.45, roar(1)], [2, {}]];
       },

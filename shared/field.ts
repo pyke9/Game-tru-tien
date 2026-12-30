@@ -127,7 +127,7 @@ export const COUNTERS: Record<string, string> = {
   'Phong Lang Hống': 'Chạy ra khỏi vòng đỏ, hoặc đánh dồn để phá thế.',
   'Vồ': 'Né ngang khỏi vệt đỏ.',
   'Húc Đá': 'Thấy nó cào đất thì né ngang khỏi vệt đỏ.',
-  'Húc Vách': 'Thấy nó cào đất, hạ sừng thì né ngang khỏi vệt đỏ.',
+  'Húc Vách': 'Thấy nó ép ngực xuống đất, dựng đuôi thì né ngang khỏi vệt đỏ.',
   'Giậm Sườn': 'Thấy nó dựng hai chân trước thì vòng ra sau lưng.',
   'Quật Chùy': 'Thấy nó quay lưng, giơ chùy đuôi thì chạy vòng lên phía đầu.',
   'Ngân Ti Phóng': 'Thấy nó dựng bụng lên nhắm thì bước ngang khỏi vệt đỏ.',
@@ -136,5 +136,5 @@ export const COUNTERS: Record<string, string> = {
   'Quét Đuôi': 'Thấy đuôi rụt về bên nào thì chạy sang bên đó, hoặc lùi ra khỏi vùng đỏ.',
   'Quét Nghịch': 'Nó quét từ bên kia: vẫn chạy sang bên đuôi vừa rụt về.',
   'Thoát Xác': 'Thấy nó gục đầu rùng mình thì chạy ra khỏi vòng đỏ.',
-  'Nứt Giáp': 'Thấy nó gục xuống rùng mình thì chạy ra khỏi vòng đỏ.',
+  'Nứt Giáp': 'Thấy nó cuộn tròn, giấu đầu thì chạy ra khỏi vòng đỏ.',
 };

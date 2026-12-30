@@ -4,11 +4,20 @@ const loader = new DDSLoader();
 export function parse(bytes) {
   if (bytes.length < 128 || bytes.toString('ascii',0,4)!=='DDS ' || bytes.readUInt32LE(4)!==124)
     throw Error('Đầu DDS thiếu hoặc sai');
-  const format=bytes.toString('latin1',84,88);
-  if (!['DXT1','DXT3','DXT5'].includes(format)) throw Error('Định dạng DDS chưa hỗ trợ');
+  let format=bytes.toString('latin1',84,88);
+  const raw=!bytes.readUInt32LE(84) && (bytes.readUInt32LE(80)&64) ? bytes.readUInt32LE(88) : 0;
+  if (raw) format='BGR'+raw;
+  if (!['DXT1','DXT3','DXT5','BGR24','BGR32'].includes(format)) throw Error('Định dạng DDS chưa hỗ trợ');
   const w=bytes.readUInt32LE(16), h=bytes.readUInt32LE(12);
   if (!w || !h || Math.max(w,h)>2048 || bytes.readUInt32LE(28)>12 || bytes.readUInt32LE(112))
     throw Error('Ngoài giới hạn ảnh 2D');
+  if (raw) {
+    // Không nén: chỉ nhận thứ tự B, G, R (A) và lấy bậc lớn nhất.
+    if (bytes.readUInt32LE(92)!==0xff0000 || bytes.readUInt32LE(96)!==0xff00 || bytes.readUInt32LE(100)!==0xff) throw Error('Thứ tự màu chưa hỗ trợ');
+    const size=w*h*raw/8;
+    if (bytes.length<128+size) throw Error('Thiếu mipmap');
+    return {format, levels:[{data:new Uint8Array(bytes.subarray(128,128+size)),width:w,height:h}]};
+  }
   const dds=loader.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),true);
   if (!dds.mipmaps.length) throw Error('Thiếu mipmap');
   return {format, levels:dds.mipmaps};
@@ -17,6 +26,11 @@ export function parse(bytes) {
 // Decode BC1/2/3 in software so the gallery also works without GPU S3TC.
 export function rgba({data,width,height},format) {
   const out=Buffer.alloc(width*height*4);
+  if(format.startsWith('BGR')){
+    const n=format==='BGR32'?4:3;
+    for(let i=0;i<width*height;i++) out.set([data[i*n+2],data[i*n+1],data[i*n],n===4?data[i*n+3]:255],i*4);
+    return out;
+  }
   const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
   const color=n=>[(n>>11)*255/31,((n>>5)&63)*255/63,(n&31)*255/31].map(Math.round);
   let pos=0;
