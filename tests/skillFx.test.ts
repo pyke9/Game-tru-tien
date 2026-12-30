@@ -186,7 +186,7 @@ it('interrupt fades windup handles and stops the voice once', async () => {
   const stop = vi.fn(), stopVoice = vi.fn();
   const spy = vi.spyOn(audio,'cue').mockReturnValue({id:'test', stopped:false, fade:vi.fn(), stop:stopVoice});
   try {
-    const fx = {particles:0, particleScale:1, chargeGather:()=>({stop}), fizzle:vi.fn()};
+    const fx = {particles:0, count:0, layer:(_:unknown,build:()=>void)=>(build(),{stop}), chargeGather:vi.fn(), fizzle:vi.fn()};
     const player = new SkillFxPlayer({fx:fx as unknown as import('../client/src/fx/effects').FxManager,
       hf:getHeightfield(),scene:new Scene(),selfId:1,viewOf:()=>undefined,
       quality:()=>'high', othersFx:()=>'full', partyHas:()=>false});

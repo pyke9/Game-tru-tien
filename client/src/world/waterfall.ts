@@ -56,6 +56,7 @@ function ribbonGeometry(def: WaterfallDef): THREE.BufferGeometry {
   const across = 3;
   const pos: number[] = [];
   const uv: number[] = [];
+  const along: number[] = [];
   const idx: number[] = [];
   const dx = def.bottom.x - def.top.x;
   const dz = def.bottom.z - def.top.z;
@@ -78,6 +79,7 @@ function ribbonGeometry(def: WaterfallDef): THREE.BufferGeometry {
       const w = halfW * (0.75 + 0.35 * t);
       pos.push(cx + nx * s * 2 * w, y, cz + nz * s * 2 * w);
       uv.push(j / across, t * (len / 6));
+      along.push(t);
     }
   }
   const row = across + 1;
@@ -93,17 +95,21 @@ function ribbonGeometry(def: WaterfallDef): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
 }
 
 const VERT = /* glsl */ `
+  attribute float along;
+  varying float vAlong;
   varying vec2 vUv;
   varying vec3 vWorld;
   #include <fog_pars_vertex>
   void main() {
     vUv = uv;
+    vAlong = along;
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWorld = wp.xyz;
     vec4 mvPosition = viewMatrix * wp;
@@ -116,6 +122,7 @@ const FRAG = /* glsl */ `
   uniform float uTime;
   uniform vec3 uTint;
   varying vec2 vUv;
+  varying float vAlong;
   varying vec3 vWorld;
   ${GLSL_NOISE}
   #include <fog_pars_fragment>
@@ -123,12 +130,16 @@ const FRAG = /* glsl */ `
     // Cuộn texture xuống theo thời gian; hai lớp lệch pha cho dòng chảy không lặp.
     float a = texture2D(uFlow, vec2(vUv.x, vUv.y - uTime * 0.9)).a;
     float b = texture2D(uFlow, vec2(vUv.x * 1.7, vUv.y * 1.3 - uTime * 1.5)).a;
-    float flow = a * 0.65 + b * 0.45;
-    // Bọt trắng ở chân thác.
-    float foot = smoothstep(0.82, 1.0, vUv.y);
+    // Texture chỉ nằm trong khoảng 0,7..1 nên kéo giãn ra, không thì cả dải thành một mảng trắng.
+    float flow = smoothstep(0.74, 1.0, a) * 0.6 + smoothstep(0.74, 1.0, b) * 0.4;
+    flow *= 0.55 + 0.6 * vnoise(vec2(vUv.x * 9.0, vUv.y * 2.2 - uTime * 2.6));
+    // Bọt trắng ở chân thác. Dùng vAlong (0 đỉnh, 1 chân) vì vUv.y lặp nhiều vòng.
+    float foot = smoothstep(0.86, 1.0, vAlong);
     flow += foot * (0.35 + 0.35 * vnoise(vWorld.xz * 2.0 + uTime * 1.4));
-    vec3 col = mix(uTint * 0.7, vec3(1.0), clamp(flow, 0.0, 1.0));
-    float alpha = clamp(0.35 + flow * 0.7, 0.0, 0.96);
+    vec3 col = mix(uTint * 0.55, vec3(1.0), clamp(flow, 0.0, 1.0));
+    // Mép dải tơi ra thành sợi, không cắt thẳng.
+    float side = min(vUv.x, 1.0 - vUv.x) + 0.12 * (vnoise(vec2(vUv.x * 5.0, vUv.y * 3.0 - uTime * 2.0)) - 0.5);
+    float alpha = clamp(0.38 + flow * 0.5, 0.0, 0.9) * smoothstep(0.0, 0.16, side) * smoothstep(0.0, 0.05, vAlong);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -140,11 +151,13 @@ interface FallVisual {
   ribbon: THREE.Mesh;
   foam: THREE.Mesh;
   spray: THREE.Points;
+  mist: THREE.Points;
   sprayBase: Float32Array;
   spraySeed: number;
 }
 
 const SPRAY_COUNT = 90;
+const MIST_COUNT = 9;
 
 export class WaterfallRenderer {
   readonly group = new THREE.Group();
@@ -188,7 +201,7 @@ export class WaterfallRenderer {
     const foamGeo = new THREE.CircleGeometry(def.width * 0.9, 24).rotateX(-Math.PI / 2);
     const foam = new THREE.Mesh(
       foamGeo,
-      new THREE.MeshBasicMaterial({ map: this.foamTex, color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: this.foamTex, color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }),
     );
     foam.position.set(def.bottom.x, def.bottom.y + 0.06, def.bottom.z);
     foam.renderOrder = 4;
@@ -229,7 +242,25 @@ export class WaterfallRenderer {
     spray.userData.noReflect = true;
     this.group.add(spray);
 
-    return { def, ribbon, foam, spray, sprayBase: base, spraySeed: seed };
+    // Sương chân thác: ít đốm to, rất mờ, dạt chậm quanh chỗ nước đổ.
+    const mistAt = Array.from({ length: MIST_COUNT }, (_, i) => {
+      const a = (i / MIST_COUNT) * Math.PI * 2 + rnd();
+      return new THREE.Vector3(Math.cos(a) * def.width * (0.3 + rnd() * 0.6), 0.5 + rnd() * 1.5, Math.sin(a) * def.width * (0.3 + rnd() * 0.6));
+    });
+    const mistMat = new THREE.PointsMaterial({ color: 0xe6f1f6, size: def.width * 0.95, map: this.foamTex, transparent: true, opacity: 0.12, depthWrite: false });
+    // Lại gần thì sương tan, nếu không vài đốm to phủ trắng cả màn hình.
+    mistMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vNear;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\n  vNear = smoothstep(16.0, 42.0, -mvPosition.z);');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vNear;\nvoid main() {').replace('#include <opaque_fragment>', 'diffuseColor.a *= vNear;\n  #include <opaque_fragment>');
+    };
+    mistMat.customProgramCacheKey = () => 'fall-mist';
+    const mist = new THREE.Points(new THREE.BufferGeometry().setFromPoints(mistAt), mistMat);
+    mist.position.set(def.bottom.x, def.bottom.y, def.bottom.z);
+    mist.renderOrder = 5;
+    mist.userData.noReflect = true;
+    this.group.add(mist);
+
+    return { def, ribbon, foam, spray, mist, sprayBase: base, spraySeed: seed };
   }
 
   update(time: number): void {
@@ -245,6 +276,8 @@ export class WaterfallRenderer {
         arr[k + 2] = f.def.bottom.z + f.sprayBase[k + 2] * (1 + ph * 0.5);
       }
       attr.needsUpdate = true;
+      f.mist.rotation.y = time * 0.06 + f.spraySeed;
+      f.mist.position.y = f.def.bottom.y + Math.sin(time * 0.4 + f.spraySeed) * 0.25;
       // Bọt phập phồng nhẹ.
       const s = 1 + Math.sin(time * 2.1 + f.spraySeed) * 0.06;
       f.foam.scale.set(s, 1, s);
@@ -253,8 +286,8 @@ export class WaterfallRenderer {
 
   setQuality(q: 'high' | 'low'): void {
     for (const f of this.falls) {
-      f.spray.visible = q === 'high';
-      (f.foam.material as THREE.MeshBasicMaterial).opacity = q === 'high' ? 0.7 : 0.55;
+      f.spray.visible = f.mist.visible = q === 'high';
+      (f.foam.material as THREE.MeshBasicMaterial).opacity = q === 'high' ? 0.45 : 0.4;
     }
   }
 
@@ -263,6 +296,8 @@ export class WaterfallRenderer {
       f.ribbon.geometry.dispose();
       f.foam.geometry.dispose();
       (f.foam.material as THREE.Material).dispose();
+      f.mist.geometry.dispose();
+      (f.mist.material as THREE.Material).dispose();
       f.spray.geometry.dispose();
       (f.spray.material as THREE.Material).dispose();
     }

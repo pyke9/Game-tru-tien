@@ -21,17 +21,28 @@ function summonFactory(summonId: string, owner?: PersonLook): ModelFactory {
   return proceduralFactory;
 }
 
+/** Khóa hình dáng chủ nhân; chỉ phân thân mang hình chủ. */
+const looks = (summonId: string, o?: PersonLook): string => (summonId === 'phan_than' && o ? JSON.stringify([o.sect.id, o.appearance, o.gear]) : '');
+
 export class SummonView extends MonsterView {
+  private readonly worn: string;
   private aura: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 
   constructor(id: number, level: number, public info: SummonInfo, owner?: PersonLook) {
     const def = getSummon(info.summonId)!;
     super(id, { ...getMonster(def.model)!, noElement: true, name: info.name, color: def.color, scale: 0.85, aggressive: false }, level, summonFactory(info.summonId, owner));
+    this.worn = looks(info.summonId, owner);
     this.aura = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.64, 48),
       new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     this.aura.rotation.x = -Math.PI / 2;
     this.aura.position.y = 0.06;
     this.root.add(this.aura);
+  }
+
+  /** Chủ vừa hiện ra, đổi chủ hoặc đổi đồ: phân thân phải dựng lại. Chủ khuất tầm nhìn thì giữ hình đang có. */
+  outdated(owner?: PersonLook): boolean {
+    const want = looks(this.info.summonId, owner);
+    return want !== '' && want !== this.worn;
   }
 
   override setHp(pct: number): void {

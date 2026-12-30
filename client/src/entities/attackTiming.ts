@@ -50,6 +50,19 @@ export function attackDuration(ph: Readonly<AttackPhases>): number {
 }
 
 /**
+ * Khung lưỡi vũ khí quét qua trước mặt, tỉ lệ 0..1 của clip; đo bằng mũi vũ khí thật trong file GLB
+ * (`tests/attackContact.test.ts` đo lại mỗi lần chạy).
+ */
+export const CLIP_CONTACT: Readonly<Record<string, number>> = { 'Sword Slash': 0.392, 'Sword Thrust': 0.368, Punch: 0.48 };
+
+/** Lúc hiện kết quả một đòn: theo giờ máy (`at`, ms), hoặc theo tick đang vẽ (`tick`) khi phải khớp chỗ đứng của quái. */
+export type ImpactTime = { at: number } | { tick: number };
+
+export function impactDue(p: ImpactTime, now: number, renderTick: number): boolean {
+  return 'tick' in p ? renderTick >= p.tick : now >= p.at;
+}
+
+/**
  * Nhận `hit` lúc đòn đang ở `elapsed` (giây, thời gian của model): trả độ trễ hiển thị `delay ≤ maxDelay`
  * và hệ số tua `timeScale` sao cho `elapsed + delay · timeScale = impactAt(ph)`.
  * Đòn đã qua khung trúng (hit tới muộn): `delay = 0`, `timeScale = 1`.

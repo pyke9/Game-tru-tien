@@ -58,6 +58,7 @@ export class Ambient {
   private islands: Island[] = [];
   private fields: { points: THREE.Points; center: { value: THREE.Vector3 } }[] = [];
   private smoke: THREE.Points | null = null;
+  private clouds: THREE.SpriteMaterial[] = [];
 
   constructor(incense: THREE.Vector3) {
     this.buildIslands();
@@ -66,6 +67,11 @@ export class Ambient {
     this.fields.push(this.particleField('mote', 500, 70, 14));
     this.smoke = this.incenseSmoke(incense);
     this.group.name = 'ambient';
+  }
+
+  /** Mây tối theo giờ (0 đêm, 1 ngày), nếu không biển mây trắng loá giữa trời đêm. */
+  setDaylight(day: number): void {
+    for (const m of this.clouds) m.color.setRGB(0.12 + day * 0.88, 0.15 + day * 0.85, 0.24 + day * 0.76);
   }
 
   // ---------- Đảo bay ----------
@@ -160,6 +166,7 @@ export class Ambient {
     const rand = mulberry32(55);
     for (let i = 0; i < 70; i++) {
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55 + rand() * 0.35, fog: false });
+      this.clouds.push(mat);
       const s = new THREE.Sprite(mat);
       const a = rand() * Math.PI * 2;
       const r = 280 + rand() * 480;

@@ -1,10 +1,58 @@
 import * as THREE from 'three';
 
+/** Chiều cao dòng bang và dòng danh hiệu: đủ chỗ cho dấu chồng như Ẫ, Ổ. */
+const ROW = 26;
+const WIDTH = 256;
+/** Mét trên mỗi điểm vẽ của bảng tên. */
+const METRE = 0.8 / 64;
+/** Dòng tên cao chừng này điểm, tính từ mép trên của nó. */
+const NAME_ROW = 37;
+/** Chiều cao cỡ chữ tên (m) khi chưa thu phóng. */
+export const NAME_HEIGHT = 22 * METRE;
+/** Mép dưới bảng tên nằm dưới điểm neo chừng này (m). */
+const BELOW = 0.4;
+
+interface TagData {
+  top: number;
+  height: number;
+  /** Bề rộng chữ thật: dòng tên, và dòng rộng nhất. */
+  nameW: number;
+  fullW: number;
+}
+
+/** Kích thước phần có chữ (m), để biết bảng tên chiếm chỗ nào trên màn hình. */
+export function tagSize(s: THREE.Sprite, mode: 'full' | 'name'): { w: number; h: number; below: number } {
+  const d = s.userData.tag as TagData;
+  return { w: (mode === 'full' ? d.fullW : d.nameW) * METRE, h: (mode === 'full' ? d.height : NAME_ROW) * METRE, below: BELOW };
+}
+
+/** Hiện đủ bảng hoặc chỉ dòng tên, phóng theo `k`; mép dưới đứng yên. */
+export function cropTag(s: THREE.Sprite, mode: 'full' | 'name', k = 1): void {
+  const d = s.userData.tag as TagData;
+  const rows = mode === 'full' ? d.height : NAME_ROW;
+  const map = s.material.map!;
+  map.repeat.y = rows / d.height;
+  map.offset.y = mode === 'full' ? 0 : 1 - (d.top + NAME_ROW) / d.height;
+  s.scale.set(WIDTH * METRE * k, rows * METRE * k, 1);
+  s.center.set(0.5, BELOW / (rows * METRE * k));
+}
+
+/** Chữ dài quá khổ thì thu nhỏ vừa bảng, không để bị cắt. */
+function fit(ctx: CanvasRenderingContext2D, weight: string, size: number, text: string): number {
+  const face = '"Segoe UI", "Noto Sans", sans-serif';
+  ctx.font = `${weight}${size}px ${face}`;
+  const w = ctx.measureText(text).width;
+  const room = WIDTH - 10;
+  if (w <= room) return w;
+  ctx.font = `${weight}${(size * room) / w}px ${face}`;
+  return room;
+}
+
 /** Bảng tên nổi trên đầu, vẽ bằng canvas. */
 /** Bảng tên: dòng bang hội (nếu có) ở trên, tên ở giữa, môn phái/cấp ở dưới. Phần dưới cùng luôn ở cùng độ cao. */
 export function createNameTag(name: string, sub: string, color = '#ffffff', guild?: string | null, guildEnemy = false, title?: string, badge?: { text: string; color: string }): THREE.Sprite {
   const scale = 2;
-  const top = (guild ? 22 : 0) + (title ? 22 : 0);
+  const top = (guild ? ROW : 0) + (title ? ROW : 0);
   const canvas = document.createElement('canvas');
   canvas.width = 256 * scale;
   canvas.height = (64 + top) * scale;
@@ -12,36 +60,37 @@ export function createNameTag(name: string, sub: string, color = '#ffffff', guil
   ctx.scale(scale, scale);
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
+  let wide = 0;
   if (guild) {
-    ctx.font = '600 15px "Segoe UI", "Noto Sans", sans-serif';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
     // Bang đang bang chiến với bang mình: đỏ, có dấu kiếm.
     const label = guildEnemy ? `⚔ «${guild}» ⚔` : `«${guild}»`;
-    ctx.strokeText(label, 128, 16);
+    wide = Math.max(wide, fit(ctx, '600 ', 15, label));
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.strokeText(label, 128, 20);
     ctx.fillStyle = guildEnemy ? '#ff6a5a' : '#7fe3c4';
-    ctx.fillText(label, 128, 16);
-    ctx.translate(0, 22);
+    ctx.fillText(label, 128, 20);
+    ctx.translate(0, ROW);
   }
   if (title) {
-    ctx.font = '600 16px "Segoe UI", sans-serif';
+    wide = Math.max(wide, fit(ctx, '600 ', 16, title));
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#231509';
     ctx.fillStyle = '#ffe090';
-    ctx.strokeText(title,128,17);
-    ctx.fillText(title,128,17);
-    ctx.translate(0,22);
+    ctx.strokeText(title, 128, 21);
+    ctx.fillText(title, 128, 21);
+    ctx.translate(0, ROW);
   }
-  ctx.font = '600 22px "Segoe UI", "Noto Sans", sans-serif';
+  const nameW = fit(ctx, '600 ', 22, name);
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(0,0,0,0.75)';
   ctx.strokeText(name, 128, 28);
   ctx.fillStyle = color;
   ctx.fillText(name, 128, 28);
-  ctx.font = '15px "Segoe UI", "Noto Sans", sans-serif';
-  ctx.lineWidth = 3;
   // Dấu hệ ngũ hành đứng sau cấp: chữ có màu, cả cụm vẫn canh giữa.
   const tail = badge ? ' · ' + badge.text : '';
+  wide = Math.max(wide, nameW, fit(ctx, '', 15, sub + tail));
+  ctx.lineWidth = 3;
   const x = 128 - ctx.measureText(tail).width / 2;
   ctx.strokeText(sub, x, 50);
   ctx.fillStyle = '#e8d9a8';
@@ -55,10 +104,8 @@ export function createNameTag(name: string, sub: string, color = '#ffffff', guil
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  const h = (0.8 * (64 + top)) / 64;
-  sprite.scale.set(3.2, h, 1);
-  // Giữ mép dưới cố định: dịch tâm lên khi có thêm dòng bang.
-  sprite.center.set(0.5, 0.5 * (0.8 / h));
+  sprite.userData.tag = { top, height: 64 + top, nameW: nameW + 6, fullW: wide + 6 } satisfies TagData;
+  cropTag(sprite, 'full');
   sprite.renderOrder = 10;
   return sprite;
 }

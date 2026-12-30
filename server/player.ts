@@ -6,6 +6,7 @@ import { getSect, type Faction, type SectDef } from '../shared/data/sects';
 import { groundHeight, surfaceHeight, type MoveInput, type MoveState } from '../shared/movement';
 import { floorAt, resolveCollisions } from '../shared/structures';
 import { characterStats } from '../shared/inventory';
+import { PLAYER_BODY } from '../shared/telegraph';
 import { applyRoot, type ElementId } from '../shared/elements';
 import type { CharacterInfo } from '../shared/protocol';
 import { clamp } from '../shared/rng';
@@ -25,7 +26,7 @@ export interface CastState {
 /** Một người chơi đang kết nối: vừa là phiên mạng, vừa là đơn vị chiến đấu. */
 export class PlayerSession implements Unit {
   readonly kind = 'player' as const;
-  readonly bodyRadius = 0.4;
+  readonly bodyRadius = PLAYER_BODY;
   sect: SectDef;
   faction: Faction;
   stats!: UnitStats;

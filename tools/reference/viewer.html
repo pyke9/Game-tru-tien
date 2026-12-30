@@ -1,0 +1,76 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Vân Tiêu Lục · Thư viện DDS</title>
+<style>
+*{box-sizing:border-box}body{margin:3vw;background:#0c181c;color:#e2eee9;font:15px system-ui}
+h1{font:32px Georgia;color:#efce92;margin:10px 0}small,p{color:#aac2bb}
+nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
+select,button{color:inherit;background:#183038;border:1px solid #385359;border-radius:7px;padding:9px;cursor:pointer;font:inherit}
+button:hover,button:focus{border-color:#efce92}button:disabled{opacity:.4}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px}
+main button{display:grid;justify-items:center;gap:6px;font-size:14px}
+img,canvas{background:repeating-conic-gradient(#344449 0 25%,#243336 0 50%) 0/20px 20px}
+img{width:100%;height:130px;object-fit:contain}
+dialog{background:#112429;color:inherit;border:1px solid #567476;border-radius:12px;max-width:92vw}
+dialog::backdrop{background:#000c}canvas{display:block;width:min(65vh,75vw);height:auto;max-height:65vh;object-fit:contain;image-rendering:pixelated;margin:auto}
+</style>
+<body><svg width="0" height="0" style="position:absolute"><defs>
+<filter id="alphaView" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 1 0  0 0 0 1 0  0 0 0 1 0  0 0 0 0 1"/></filter>
+<filter id="rgbView"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1"/></filter>
+</defs></svg><small>VÂN TIÊU LỤC　/　NGHIÊN CỨU CỤC BỘ</small><h1>Thư viện texture</h1>
+<p>Mẫu từ tối đa 24 MB đầu mỗi gói · Chọn ảnh để xem kênh màu và mipmap. Địa chỉ # tính theo byte trong gói.</p>
+<nav><select id="pack" aria-label="Gói"><option value="">Tất cả gói</option></select>
+<select id="fmt" aria-label="Định dạng"><option value="">Tất cả định dạng</option><option>DXT1</option><option>DXT3</option><option>DXT5</option><option value="error">Lỗi / chưa hỗ trợ</option></select>
+<button id="prev">← Trước</button><span id="count"></span><button id="next">Sau →</button></nav>
+<main></main>
+<dialog><nav><strong id="label"></strong><select id="mode" aria-label="Kênh"><option>RGBA</option><option>RGB</option><option>Alpha</option></select>
+<select id="level" aria-label="Mipmap"></select><button id="exit">Đóng ×</button></nav><canvas></canvas><p id="info"></p></dialog>
+<script>
+const items=/*ITEMS*/;
+const $=s=>document.querySelector(s), grid=$('main'), modal=$('dialog'), canvas=$('canvas');
+const pack=$('#pack'), fmt=$('#fmt'), mode=$('#mode'), level=$('#level');
+let page=0,current,ticket=0;
+for(const key of new Set(items.map(i=>i.pack))) pack.add(new Option(key,key));
+function show(){
+  const results=items.filter(i=>(!pack.value||pack.value===i.pack)&&(!fmt.value||fmt.value===(i.error?'error':i.format)));
+  grid.replaceChildren();
+  const pages=Math.ceil(results.length/24);
+  $('#count').textContent=results.length+' mục · '+(pages?page+1:0)+' / '+pages;
+  $('#prev').disabled=!page; $('#next').disabled=page+1>=pages;
+  for(const i of results.slice(page*24,page*24+24)){
+    const b=document.createElement('button'), sub=document.createElement('small');
+    b.textContent=i.pack+' #'+i.offset;
+    sub.textContent=i.error||i.width+' × '+i.height+' · '+i.format+' · '+i.mips+' mip';
+    if(!i.error){
+      const img=new Image();img.src=i.id+'-thumb.png';img.alt=''; b.prepend(img);
+      b.onclick=()=>{
+        current=i;level.replaceChildren();
+        for(let n=0;n<i.mips;n++) level.add(new Option('Mip '+n,n));
+        $('#label').textContent=i.pack+' #'+i.offset+' · '+i.format;
+        modal.showModal();draw();
+      };
+    }else b.disabled=true;
+    b.append(sub);grid.append(b);
+  }
+}
+async function draw(){
+  const version=++ticket, img=new Image();
+  const separate=mode.value==='RGB' && current.rgb?.includes(Number(level.value));
+  img.src=current.id+'-'+level.value+(separate?'-rgb.png':'.png');
+  canvas.width=1;canvas.height=1;
+  try{
+    await img.decode();
+    if(ticket!==version)return;
+    const w=canvas.width=img.width,h=canvas.height=img.height;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+    canvas.style.filter=mode.value==='Alpha'?'url(#alphaView)':mode.value==='RGB'?'url(#rgbView)':'none';
+    $('#info').textContent=w+' × '+h+' px · '+mode.value;
+  }catch{if(ticket===version)$('#info').textContent='Không đọc được ảnh này.'}
+}
+modal.onclose=()=>{ticket++;canvas.width=canvas.height=1};
+$('#exit').onclick=()=>modal.close();
+mode.onchange=level.onchange=draw;
+pack.onchange=fmt.onchange=()=>{page=0;show()};
+$('#prev').onclick=()=>{page--;show()};
+$('#next').onclick=()=>{page++;show()};
+show();
+</script></body></html>

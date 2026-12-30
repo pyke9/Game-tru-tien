@@ -55,6 +55,7 @@ export interface BossScheduleView {
 
 export type ClientMessage =
   | { t: 'travel'; action: string }
+  | { t: 'field'; id: string; pick?: number }
   | { t: 'kin_talk'; topic: string; choice: string }
   | { t: 'kin_gift'; npc: string; slot: number }
   | { t: 'kin_pick'; npc: string }
@@ -158,6 +159,8 @@ export const FLAG_COMBAT = 64;
 /** Trung lập đang bật PK. */
 export const FLAG_PK = 128;
 export const FLAG_MEDITATE = 256;
+/** Quái đang ở thế đứng pha hai (chỉ dùng trong gói quái). */
+export const FLAG_STANCE = 512;
 /** Pháp tướng đang hiện: (cờ >> FORM_SHIFT) & 3 là thứ tự trong FORMS, 0 = không. */
 export const FORM_SHIFT = 9;
 
@@ -228,9 +231,11 @@ export type CombatEvent =
   /** Bắt đầu vận công; `x/z` là tâm hiệu ứng (mục tiêu vùng hoặc vị trí người thi triển). */
   | { k: 'cast'; s: number; sk: string; rank?: number; end: number; x: number; z: number }
   | { k: 'int'; s: number }
-  | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number }
+  | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number; p?: import('./data/monsters').BossPose }
   | { k: 'tgx'; s: number }
   | { k: 'swordBurst'; s: number; d: number }
+  /** Chiêu khống chế của `s` làm `d` lộ sơ hở. */
+  | { k: 'open'; s: number; d: number }
   | { k: 'relic'; s: number; relic: import('./journey').Relic }
   | { k: 'charge'; s: number; d: number | null; result: 'hit' | 'miss' | 'stun' | 'perfect' }
   | { k: 'hit'; s: number; d: number; a: number; h: HitKind; c?: 1; p?: 1; el?: import('./elements').ElementId; x?: 1 | -1 }
@@ -293,8 +298,13 @@ export type ServerMessage =
       ps: PlayerTuple[];
       ms: MonsterTuple[];
       encounters?: Record<number, {
-        guard: number; phase: number; action?: string; until?: number; resistant?: number;
+        guard: number; phase: number;
+        /** Tên pha riêng của boss; bỏ trống thì dùng tên pha chung. */
+        label?: string;
+        action?: string; until?: number; resistant?: number;
         combo?: number; covered?: boolean;
+        /** Sơ hở còn tới tick này; `mine` là do chính mình mở. */
+        open?: number; mine?: boolean;
       }>;
       ev: CombatEvent[];
       /** Thành viên tổ đội (kể cả ở xa ngoài tầm nhìn). */
@@ -309,6 +319,7 @@ export type ServerMessage =
   /** Thông báo chỉ gửi cho mình: không dùng được kỹ năng, nhận kinh nghiệm... */
   | { t: 'achievement'; id: string }
   | { t: 'travel'; view: import('./expeditions').TravelView }
+  | { t: 'field'; view: import('./field').FieldView }
   | { t: 'kin'; view: import('./kin').KinView }
   | { t: 'path'; view: import('./path').PathView }
   /** Lời đáp sau một món quà. */

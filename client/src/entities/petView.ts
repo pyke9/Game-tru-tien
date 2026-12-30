@@ -71,7 +71,9 @@ export class MountView extends Companion {
   private legs: THREE.Mesh[] = [];
   private phase = 0;
   private back?: THREE.Object3D;
-  private rest?: number;
+  private rest = 0;
+  private bob = 0;
+  private pitch = 0;
   constructor(id:string) {
     super(id);
     this.fit(id);
@@ -111,21 +113,27 @@ export class MountView extends Companion {
     }
     this.root.add(b.mesh());
   }
-  /** Trả độ nâng người cưỡi (mét). */
-  update(dt:number,speed:number) {
+  /**
+   * Trả độ nâng người cưỡi (mét). `slope`: độ dốc (tang) theo hướng đi, thú chúc hoặc ngửa theo để bốn chân
+   * bám đất; quay quanh gốc ngay dưới yên nên chỗ ngồi không xê dịch.
+   */
+  update(dt:number,speed:number,slope=0) {
     this.fit(this.id);
     if (this.live) {
       const { view, asset } = this.live;
-      view.update(dt,speed,false);
-      this.back ??= view.root.getObjectByName('Spine');
-      let bob = 0;
-      // Lưng nhấp nhô theo clip; chỉ đo khi thú đã hiện đủ cỡ.
-      if (this.back && this.root.scale.y > 0.99) {
-        const y = this.root.worldToLocal(this.back.getWorldPosition(new THREE.Vector3())).y;
-        this.rest ??= y;
-        bob = THREE.MathUtils.clamp(y-this.rest,-0.3,0.3);
+      const height = () => this.root.worldToLocal(this.back!.getWorldPosition(new THREE.Vector3())).y;
+      if (!this.back) {
+        // Mốc là lưng lúc thú đứng yên; đo ngay từ đầu để lên yên khi đang chạy không bị lệch chỗ ngồi.
+        this.back = view.root.getObjectByName('Spine');
+        view.update(0.001,0,false);
+        if (this.back) this.rest = height();
       }
-      return (asset.seat ?? SEAT)+bob;
+      view.update(dt,speed,false);
+      this.pitch = THREE.MathUtils.damp(this.pitch,-Math.atan(THREE.MathUtils.clamp(slope,-0.6,0.6)),10,dt);
+      this.root.rotation.x = this.pitch;
+      // Lưng nhấp nhô theo clip; khi thú đang hiện ra hay tan đi (cỡ gần 0) thì không đo được.
+      if (this.back && this.root.scale.y > 0.3) this.bob = THREE.MathUtils.clamp(height()-this.rest,-0.3,0.3);
+      return (asset.seat ?? SEAT)+this.bob;
     }
     this.phase += dt*speed*1.6;
     const swing = Math.min(1,speed/4)*Math.sin(this.phase)*0.55;
@@ -138,7 +146,7 @@ export class MountView extends Companion {
 export interface PetGround { x:number; y:number; z:number; yaw:number; heightAt?:(x:number,z:number)=>number }
 
 export class PetView extends Companion {
-  private tag: THREE.Sprite;
+  readonly tag: THREE.Sprite;
   private at?: THREE.Vector3;
   private yaw = 0;
   private lift = 0;

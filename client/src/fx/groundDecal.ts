@@ -113,6 +113,13 @@ export function decalVertices(
   return { pos: new Float32Array(vertices), bounds: { min: { x: minX, y: minZ }, max: { x: maxX, y: maxZ } } };
 }
 
+/** Lưới phủ đủ vùng đã nới `pad` mét mỗi phía; phần thừa do shader cắt theo đúng mép. */
+export function paddedCover(shape: DecalShape, pad: number): { shape: DecalShape; back: number } {
+  if (shape.kind === 'line') return { shape: { kind: 'line', len: shape.len + pad * 2, width: shape.width + pad * 2 }, back: pad };
+  // Mép quạt nới song song chứ không nới góc, nên phủ bằng hình tròn.
+  return { shape: { kind: 'circle', r: shape.r + pad }, back: 0 };
+}
+
 export function decalFill(nowMs: number, startMs: number, atMs: number): number {
   if (!Number.isFinite(nowMs) || !Number.isFinite(startMs) || !Number.isFinite(atMs)) return 0;
   if (atMs <= startMs) return nowMs >= atMs ? 1 : 0;

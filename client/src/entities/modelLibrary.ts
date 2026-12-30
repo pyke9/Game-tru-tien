@@ -4,7 +4,8 @@ import type { MonsterDef } from '../../../shared/data/monsters';
 import { GltfMonster, modelProblems, type LoadedModel } from './gltfMonster';
 import { unifyRig } from './rig';
 import { registerWeaponModel } from './handWeapon';
-import { HUMAN_CLIPS_URL, HUMAN_MODELS, SWORD_URL, WEAPON_MODELS, type HumanModelId, type HumanSource } from './humanModels';
+import { saluteClip } from './motion/salute';
+import { HUMAN_CLIPS_URL, HUMAN_MODELS, SWORD_URL, FORGE_URL, OUTFIT_FILES, OUTFIT_SWORDS_URL, WEAPON_MODELS, type HumanModelId, type HumanSource } from './humanModels';
 
 const loaded = new Map<string, { asset: MonsterModelAsset; model: LoadedModel }>();
 
@@ -109,9 +110,18 @@ export async function preloadModels(list: Readonly<Record<string, MonsterModelAs
           console.warn('[model] Không tải được vũ khí, dùng hình dựng bằng code', { url, error: String(e) });
         }
       });
+      // Thiếu đe thì thợ rèn vẫn đứng cầm búa cũ, không ảnh hưởng ai khác.
+      const forge = loader.loadAsync(FORGE_URL).then((f) => f.scene, (e: unknown) => (console.warn('[model] Không tải được đe rèn', { url: FORGE_URL, error: String(e) }), null));
+      const extra = (url: string) => loader.loadAsync(url).then((f) => (unifyRig(f.scene), f.scene), (e: unknown) => (console.warn('[model] Không tải được trang phục, dùng đồ gốc', { url, error: String(e) }), null));
+      const outfits = new Map(Object.entries(OUTFIT_FILES).map(([id, url]) => [id, extra(url!)]));
+      const swords = extra(OUTFIT_SWORDS_URL);
       const [clips, sword] = await Promise.all([HUMAN_CLIPS_URL, SWORD_URL].map((url) => loader.loadAsync(url)));
       await Promise.all(arms);
-      for (const p of await Promise.all(people)) if (p) humans.ready.set(p.id, { scene: p.scene, clips: clips.animations, sword: sword.scene });
+      const anvil = await forge;
+      const outfitSwords = await swords;
+      const salute = saluteClip(clips.animations);
+      const moves = salute ? [...clips.animations, salute] : clips.animations;
+      for (const p of await Promise.all(people)) if (p) humans.ready.set(p.id, { scene: p.scene, clips: moves, sword: sword.scene, forge: p.id === 'han_thiet' ? anvil : null, outfits: (await outfits.get(p.id)) ?? null, outfitSwords: outfits.has(p.id) ? outfitSwords : null });
     } catch (e) {
       console.warn('[model] Không tải được model người, dùng model dựng bằng code', { error: String(e) });
     }

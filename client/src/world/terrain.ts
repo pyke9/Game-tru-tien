@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../../../shared/constants';
-import { hash2 } from '../../../shared/rng';
+import { hash2, mulberry32 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
 import type { LayerId } from '../../../shared/world/terrainLayers';
-import { GLSL_NOISE, GLSL_TERRAIN, PLAZA_RADIUS, terrainUniforms } from './shared';
+import { coverTexture, GLSL_COVER } from './groundCover';
+import { GLSL_NOISE, GLSL_TERRAIN, PLAZA_RADIUS, terrainUniforms, treeFade } from './shared';
 
 /**
  * Shader trộn 5 lớp địa hình theo điểm ảnh, đồng bộ công thức `layerWeights` trong
@@ -124,13 +125,17 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
     shader.uniforms.uLayerRock = { value: layerTex.rock };
     shader.uniforms.uLayerSand = { value: layerTex.sand };
     shader.uniforms.uLayerSnow = { value: layerTex.snow };
+    shader.uniforms.uCover = { value: coverTexture(hf) };
+    shader.uniforms.uSeeFar = treeFade;
+    shader.uniforms.uGravel = { value: scatterTextures().gravel };
+    shader.uniforms.uLitter = { value: scatterTextures().litter };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNor = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uWetness; uniform float uSnowCover;\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${GLSL_NOISE}\n${GLSL_TERRAIN}\n${GLSL_LAYERS}`,
+        `#include <common>\nuniform float uWetness; uniform float uSnowCover;\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${GLSL_NOISE}\n${GLSL_TERRAIN}\n${GLSL_LAYERS}\n${GLSL_COVER}\nuniform sampler2D uGravel; uniform sampler2D uLitter; uniform float uSeeFar;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -139,13 +144,36 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
           vec2 p = vWPos.xz;
           vec4 ts = terrainSample(p);
           float slopeDeg = degrees(acos(clamp(normalize(vWNor).y, 0.0, 1.0)));
-          LayerW w = terrainLayerWeights(vWPos.y, slopeDeg, ts.g, uSnowCover);
+          // Cây và đá ngoài tầm vẽ không để lại vệt bóng trên đất trống.
+          vec3 cover = groundCover(p);
+          cover.rb *= 1.0 - smoothstep(uSeeFar - 40.0, uSeeFar - 4.0, distance(p, cameraPosition.xz));
+          float rough = vnoise(p * 1.3) * 0.65 + vnoise(p * 3.7) * 0.35;
+          // Mép đường ăn vào cỏ không đều thay vì một dải mờ thẳng.
+          float trail = ts.g <= 0.0 ? 0.0 : smoothstep(0.28, 0.72, ts.g + (rough - 0.5) * 0.9 * (1.0 - ts.g));
+          LayerW w = terrainLayerWeights(vWPos.y, slopeDeg, trail, uSnowCover);
           vec3 col = terrainLayerColor(w, p);
           // Mảng màu lớn: đồng cỏ sáng / rừng tối thay đổi theo vùng.
           col *= 0.92 + 0.16 * vnoise(p * 0.021);
           // Cỏ ngả lam và bớt gắt cho hợp nền thủy mặc.
           float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
           col = mix(col, mix(vec3(lum), col, 0.66) * vec3(0.94, 0.98, 1.1), w.grass);
+          float bare = 1.0 - w.snow;
+          // Đất lẫn cỏ ven đường, rồi sỏi dồn ở hai mép; giữa đường nén chặt nên ít sỏi.
+          float band = smoothstep(0.5, 0.95, cover.g);
+          col = mix(col, vec3(0.2, 0.15, 0.09), band * w.grass * smoothstep(0.3, 0.7, rough) * 0.6);
+          vec4 stones = texture2D(uGravel, p * 0.42);
+          float edge = band * (1.0 - smoothstep(0.55, 1.0, trail) * 0.72);
+          float strew = smoothstep(0.42, 0.78, edge * 0.75 + vnoise(p * 0.55 + 9.0) * 0.5 + cover.b * 0.35);
+          col = mix(col, stones.rgb, stones.a * strew * bare * step(0.02, band + cover.b));
+          // Lá rụng quanh gốc và chân bụi, dồn thành đám.
+          vec4 leaves = texture2D(uLitter, p * 0.31);
+          float fallen = smoothstep(0.3, 0.8, cover.r * 0.95 + (rough - 0.5) * 0.7) * (1.0 - w.rock) * (1.0 - trail * 0.55);
+          col = mix(col, col * vec3(0.72, 0.62, 0.5), fallen * 0.6 * bare);
+          col = mix(col, leaves.rgb, leaves.a * fallen * bare * 0.92);
+          // Rêu ẩm ở chân đá.
+          col = mix(col, vec3(0.1, 0.17, 0.05) * (0.7 + rough * 0.8), smoothstep(0.35, 0.9, cover.b + (rough - 0.5) * 0.5) * 0.75 * bare * (1.0 - trail));
+          // Bóng tiếp xúc dưới tán, bụi và đá: có cả khi tắt bóng đổ.
+          col *= 1.0 - 0.34 * smoothstep(0.1, 1.0, cover.r) - 0.22 * smoothstep(0.5, 1.0, cover.b);
           // Đáy nước sâu ngả xanh rêu.
           col = mix(vec3(0.24, 0.28, 0.22), col, smoothstep(WATER_LEVEL - 4.0, WATER_LEVEL - 0.4, vWPos.y));
           // Sàn đá quảng trường.
@@ -156,6 +184,24 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
           // Ẩm ướt khi mưa (không bao gồm thay đổi màu do uSnowCover — đã nằm trong trọng số tuyết).
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.66, 0.72), uWetness);
         }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        #ifndef LAYER_TOPK
+        {
+          // Gồ ghề suy từ độ sáng của nền: sỏi, vết đất và phiến đá nổi khối dưới nắng xiên. Xa thì tắt để khỏi lấm tấm.
+          float near = 1.0 - smoothstep(14.0, 34.0, length(vViewPosition));
+          if (near > 0.0) {
+            float bump = dot(diffuseColor.rgb, vec3(0.33)) * 0.055;
+            vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition);
+            vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
+            float det = dot(dx, r1);
+            vec3 slopeV = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
+            normal = normalize(mix(normal, normalize(abs(det) * normal + slopeV), near));
+          }
+        }
+        #endif`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -323,12 +369,36 @@ function samplersFor(kind: LayerId): LayerSamplers {
     case 'dirt':
       return { fbm: fbm([23, 124, 225, 326]), extra: [tileSampler(96, 41), tileSampler(32, 7)] };
     case 'rock':
-      return { fbm: fbm([53, 154, 255, 356]), extra: [tileSampler(16, 61)] };
+      return { fbm: fbm([53, 154, 255, 356]), extra: [tileSampler(16, 61), tileSampler(128, 73)] };
     case 'sand':
       return { fbm: fbm([31, 132, 233]), extra: [tileSampler(128, 71)] };
     default:
       return { fbm: fbm([43, 144, 245, 346]), extra: [tileSampler(96, 83), tileSampler(160, 17)] };
   }
+}
+
+/**
+ * Mảnh vỡ ghép kín (lưới Voronoi `n` ô mỗi cạnh): `gap` là khoảng cách tới khe, `tilt` (-1..1) là độ nghiêng của mặt mảnh
+ * tính theo vị trí trong mảnh, để mỗi mảnh chuyển sáng như một mặt phẳng.
+ */
+function shards(n: number, seed: number, px: number, py: number): { gap: number; tilt: number } {
+  const u = (px / LAYER_TEX_SIZE) * n;
+  const v = (py / LAYER_TEX_SIZE) * n;
+  const [cx, cy] = [Math.floor(u), Math.floor(v)];
+  let [d1, d2, tilt] = [9, 9, 0];
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const [gx, gy] = [(((cx + i) % n) + n) % n, (((cy + j) % n) + n) % n];
+    const dx = cx + i + hash2(gx, gy, seed) - u;
+    const dy = cy + j + hash2(gx, gy, seed + 1) - v;
+    const d = Math.hypot(dx, dy);
+    if (d < d1) {
+      d2 = d1;
+      d1 = d;
+      const a = hash2(gx, gy, seed + 2) * 6.283;
+      tilt = (Math.cos(a) * dx + Math.sin(a) * dy) * 0.9 + (hash2(gx, gy, seed + 3) - 0.5) * 0.7;
+    } else if (d < d2) d2 = d;
+  }
+  return { gap: d2 - d1, tilt };
 }
 
 function layerColor(kind: LayerId, s: LayerSamplers, x: number, y: number, v: number, out: Float32Array): void {
@@ -357,18 +427,18 @@ function layerColor(kind: LayerId, s: LayerSamplers, x: number, y: number, v: nu
       const pebble = sampleAt(s.extra[0], x, y);
       const n2 = sampleAt(s.extra[1], x, y);
       const k = sstep(0.3, 0.75, n);
-      let r = mix(168, 132, k);
-      let g = mix(140, 108, k);
-      let b = mix(98, 72, k);
-      const d = 0.88 + n2 * 0.24;
+      let r = mix(150, 112, k);
+      let g = mix(129, 95, k);
+      let b = mix(101, 72, k);
+      const d = 0.86 + n2 * 0.28;
       r *= d;
       g *= d;
       b *= d;
       if (pebble > 0.8) {
         const p = sstep(0.8, 0.86, pebble);
-        r = mix(r, 190, p);
-        g = mix(g, 174, p);
-        b = mix(b, 138, p);
+        r = mix(r, 172, p * 0.7);
+        g = mix(g, 154, p * 0.7);
+        b = mix(b, 124, p * 0.7);
       }
       out[0] = Math.min(255, r);
       out[1] = Math.min(255, g);
@@ -377,15 +447,17 @@ function layerColor(kind: LayerId, s: LayerSamplers, x: number, y: number, v: nu
     }
     case 'rock': {
       const n = sampleFbm(s.fbm, x, y);
-      const crackN = sampleAt(s.extra[0], x, y);
-      const ridged = 1 - Math.abs(crackN * 2 - 1);
-      const crack = sstep(0.86, 0.96, ridged);
-      const strata = 0.5 + 0.5 * Math.sin((v * 14 + n * 0.6) * Math.PI * 2);
-      const k = sstep(0.35, 0.7, n);
-      const d = 0.86 + strata * 0.2;
-      out[0] = Math.min(255, mix(mix(150, 112, k) * d, 76, crack * 0.8));
-      out[1] = Math.min(255, mix(mix(143, 107, k) * d, 71, crack * 0.8));
-      out[2] = Math.min(255, mix(mix(131, 99, k) * d, 66, crack * 0.8));
+      // Mặt đá vỡ thành mảnh góc cạnh hai cỡ; mỗi mảnh nghiêng một hướng nên sáng tối khác nhau, khe giữa các mảnh tối.
+      const bend = (sampleAt(s.extra[0], x, y) - 0.5) * 34;
+      const big = shards(5, 61, x + bend, y - bend);
+      const small = shards(13, 67, x - bend, y + bend);
+      const crack = Math.max((1 - sstep(0.01, 0.07, big.gap)) * 0.75, (1 - sstep(0.01, 0.09, small.gap)) * 0.34);
+      const grain = sampleAt(s.extra[1], x, y);
+      const lit = 0.92 + big.tilt * 0.3 + small.tilt * 0.16 + (n - 0.5) * 0.5 + (grain - 0.5) * 0.2;
+      const warm = sstep(0.45, 0.75, sampleAt(s.fbm[0], x, y));
+      out[0] = Math.min(255, mix(mix(128, 140, warm) * lit, 58, crack));
+      out[1] = Math.min(255, mix(mix(129, 132, warm) * lit, 56, crack));
+      out[2] = Math.min(255, mix(mix(126, 118, warm) * lit, 54, crack));
       break;
     }
     case 'sand': {
@@ -455,6 +527,81 @@ function makeLayerTexture(kind: LayerId): THREE.CanvasTexture {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** Vân đá của mặt đất, đá rải và vách đá dùng lại. */
+export const rockLayerTexture = (): THREE.Texture => ensureLayerTextures().rock;
+
+/** Vẽ lặp qua mép để ảnh ghép kín. */
+function tiled(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, draw: () => void): void {
+  const S = LAYER_TEX_SIZE;
+  for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+    if (x + ox < -r || x + ox > S + r || y + oy < -r || y + oy > S + r) continue;
+    ctx.save();
+    ctx.translate(x + ox, y + oy);
+    draw();
+    ctx.restore();
+  }
+}
+
+/** Lớp rải trên nền: alpha là chỗ có sỏi hoặc lá, phần hở để lộ đất và cỏ bên dưới. */
+function scatterTexture(paint: (ctx: CanvasRenderingContext2D, r: () => number) => void, clear: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = LAYER_TEX_SIZE;
+  const ctx = c.getContext('2d')!;
+  // Nền gần trong suốt nhưng có màu, để ảnh thu nhỏ không bị viền đen.
+  ctx.fillStyle = clear;
+  ctx.fillRect(0, 0, LAYER_TEX_SIZE, LAYER_TEX_SIZE);
+  paint(ctx, mulberry32(0x6ea));
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+let scatter: { gravel: THREE.CanvasTexture; litter: THREE.CanvasTexture } | null = null;
+function scatterTextures(): { gravel: THREE.CanvasTexture; litter: THREE.CanvasTexture } {
+  return (scatter ??= {
+    gravel: scatterTexture((x, r) => {
+      for (let i = 0; i < 900; i++) {
+        const s = 2.5 + r() * r() * 11;
+        const [px, py, a, sq, tone] = [r() * 512, r() * 512, r() * 6.3, 0.6 + r() * 0.35, 112 + r() * 66];
+        tiled(x, px, py, s * 2, () => {
+          x.rotate(a);
+          const oval = (dx: number, dy: number, k: number, fill: string) => {
+            x.beginPath();
+            x.ellipse(dx, dy, s * k, s * k * sq, 0, 0, 6.3);
+            x.fillStyle = fill;
+            x.fill();
+          };
+          oval(1, 1.6, 1.06, 'rgba(70,60,46,0.6)');
+          oval(0, 0, 1, `rgb(${tone * 0.98},${tone * 0.93},${tone * 0.85})`);
+          oval(-s * 0.14, -s * 0.16, 0.72, `rgba(${tone * 1.16},${tone * 1.12},${tone * 1.04},0.6)`);
+        });
+      }
+    }, 'rgba(120,112,100,0.02)'),
+    litter: scatterTexture((x, r) => {
+      for (let i = 0; i < 520; i++) {
+        const s = 9 + r() * 11;
+        const [px, py, a, t] = [r() * 512, r() * 512, r() * 6.3, r()];
+        const c = [mix(104, 164, t), mix(80, 128, t * (0.6 + r() * 0.5)), mix(50, 70, t)];
+        tiled(x, px, py, s * 2, () => {
+          x.rotate(a);
+          for (const [side, k] of [[0, 0.3], [-1, 1.12], [1, 0.82]]) {
+            x.beginPath();
+            x.moveTo(0, -s);
+            x.quadraticCurveTo((side || 1) * s * 0.62, 0, 0, s);
+            if (!side) x.quadraticCurveTo(-s * 0.62, 0, 0, -s);
+            x.fillStyle = `rgb(${c.map((v) => Math.round(v * k)).join(',')})`;
+            if (!side) x.translate(1.4, 1.8);
+            x.fill();
+            if (!side) x.translate(-1.4, -1.8);
+          }
+        });
+      }
+    }, 'rgba(120,84,46,0.02)'),
+  });
 }
 
 function ensureLayerTextures(): LayerTextures {

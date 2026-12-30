@@ -126,7 +126,7 @@ export function validateData(overrides: Partial<GameData> = {}): string[] {
     if (q.zoneId !== undefined) ref(q.id,'zones',q.zoneId);
     for (const o of q.objectives) {
       if (o.type==='kill') ref(q.id,'monsters',o.monster);
-      if (o.type==='collect') ref(q.id,'items',o.item);
+      if (o.type==='collect' || o.type==='field') ref(q.id,'items',o.item);
       if (o.type==='talk') ref(q.id,'npcs',o.npc);
     }
     for (const i of q.rewards.items ?? []) ref(q.id,'items',i.id);

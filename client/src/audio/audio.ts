@@ -1,4 +1,5 @@
-import { MAX_VOICES, pickVoiceToSteal } from './voices';
+import { place, type Listener } from './spatial';
+import { MAX_VOICES, pickVoiceToSteal, skillVolume, THREAT_PRIORITY } from './voices';
 
 /**
  * Âm thanh tổng hợp hoàn toàn bằng Web Audio (không file âm thanh ngoài):
@@ -23,9 +24,14 @@ export type CueWhen = number | { relative: number } | { absolute: number };
 export interface CueOptions {
   vol: number;
   pan: number;
-  priority: 0 | 1 | 2 | 3;
+  /** 0..1, độ lệch về sau lưng; càng lớn tiếng càng đục. */
+  behind?: number;
+  /** 0 và 1 (người khác, đồng đội) đi qua kênh nhỏ lại khi có tiếng báo đòn. */
+  priority: 0 | 1 | 2 | 3 | 4;
   /** A number is an absolute AudioContext time; object forms make the clock explicit. */
   when?: CueWhen;
+  /** Tự dựng âm thay cho bảng âm theo tên. */
+  build?(t: number, out: AudioNode): AudioScheduledSourceNode[];
 }
 
 export interface VoiceHandle {
@@ -48,9 +54,20 @@ interface VoiceState {
 const KEY = 'vtl.audio';
 const DEFAULTS: AudioSettings = { master: 0.8, music: 0.45, sfx: 0.8, muted: false };
 
+export interface PlayOptions {
+  /** Chỗ phát tiếng; bỏ trống là tiếng giao diện, ở giữa. */
+  at?: { x: number; z: number };
+  /** Việc của người khác: nhỏ hơn, nhường tiếng báo đòn và không chặn tiếng của mình. */
+  other?: boolean;
+}
+
+/** Kiểu tiếng báo đòn: lao thẳng hay nổ vùng. */
+export type ThreatKind = 'dash' | 'zone';
+
 export type Sfx =
   | 'swing'
   | 'hit'
+  | 'anvil'
   | 'crit'
   | 'magic'
   | 'heal'
@@ -63,6 +80,8 @@ export type Sfx =
   | 'death'
   | 'quest'
   | 'step'
+  | 'whiff'
+  | 'block'
   | 'glowUp'
   | 'thunder'
   | 'thunderBig'
@@ -90,6 +109,10 @@ export class AudioEngine {
   private master!: GainNode;
   private musicBus!: GainNode;
   private sfxBus!: GainNode;
+  /** Tiếng của người khác, tự nhỏ lại trong lúc có báo đòn. */
+  private crowdBus!: GainNode;
+  private duckUntil = 0;
+  private ear: Listener = { x: 0, z: 0, yaw: 0 };
   private reverb!: ConvolverNode;
   private noiseBuf!: AudioBuffer;
   private musicOn = false;
@@ -216,6 +239,8 @@ export class AudioEngine {
     this.sfxBus = ctx.createGain();
     this.musicBus.connect(this.master);
     this.sfxBus.connect(this.master);
+    this.crowdBus = ctx.createGain();
+    this.crowdBus.connect(this.sfxBus);
     // Vang (reverb) dựng từ nhiễu tắt dần: hợp với không khí núi non
     this.reverb = ctx.createConvolver();
     const len = ctx.sampleRate * 2.8;
@@ -363,13 +388,7 @@ export class AudioEngine {
     const t = this.cueTime(opts.when, ctx.currentTime);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(Math.max(0, Math.min(1, opts.vol)), ctx.currentTime);
-    if (typeof ctx.createStereoPanner === 'function') {
-      const panner = ctx.createStereoPanner();
-      panner.pan.value = Math.max(-1, Math.min(1, opts.pan));
-      gain.connect(panner).connect(this.sfxBus);
-    } else {
-      gain.connect(this.sfxBus);
-    }
+    gain.connect(this.placed(opts.pan, opts.behind ?? 0, opts.priority < 2 ? this.crowdBus : this.sfxBus));
 
     const state = {} as VoiceState;
     const handle: VoiceHandle = {
@@ -389,7 +408,7 @@ export class AudioEngine {
     });
     this.voices.push(state);
 
-    for (const source of this.synthesizeCue(id, t, gain)) {
+    for (const source of opts.build?.(t, gain) ?? this.synthesizeCue(id, t, gain)) {
       state.sources.add(source);
       source.onended = () => {
         source.onended = null;
@@ -402,6 +421,92 @@ export class AudioEngine {
       return null;
     }
     return handle;
+  }
+
+  /** Cập nhật mỗi khung: tai theo nhân vật và camera. */
+  listen(ear: Listener): void {
+    this.ear = ear;
+  }
+
+  /** Cửa vào có hướng: lọc đục khi ở sau lưng, rồi chia trái phải. */
+  private placed(pan: number, behind: number, bus: GainNode): AudioNode {
+    const ctx = this.ctx!;
+    let out: AudioNode = bus;
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      panner.connect(out);
+      out = panner;
+    }
+    if (behind > 0.05) {
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 9000 * (600 / 9000) ** behind;
+      low.connect(out);
+      out = low;
+    }
+    return out;
+  }
+
+  /**
+   * Quái báo đòn: tiếng dâng lên trong `seconds` giây rồi chốt đúng lúc đòn ra. Trong lúc đó tiếng của người khác nhỏ lại.
+   * Cú lao gầm rung và dồn nhịp; đòn vùng là tiếng ngân leo cao, để phân biệt mà không cần nhìn.
+   */
+  threat(kind: ThreatKind, at: { x: number; z: number }, seconds: number): VoiceHandle | null {
+    const p = place(at, this.ear);
+    const dur = Math.max(0.15, seconds);
+    const voice = this.cue(`threat:${kind}`, {
+      vol: skillVolume(p.dist, 'targetsSelf'), pan: p.pan, behind: p.behind, priority: THREAT_PRIORITY,
+      build: (t, out) => this.threatSound(kind, t, dur, out),
+    });
+    if (voice) this.duck(dur + 0.15);
+    return voice;
+  }
+
+  private threatSound(kind: ThreatKind, t: number, dur: number, out: AudioNode): AudioScheduledSourceNode[] {
+    const ctx = this.ctx!;
+    const dash = kind === 'dash';
+    const list: AudioScheduledSourceNode[] = [];
+    const swell = (src: AudioScheduledSourceNode, via: AudioNode, peak: number) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(peak * 0.25, t);
+      g.gain.linearRampToValueAtTime(peak, t + dur);
+      g.gain.linearRampToValueAtTime(0, t + dur + 0.06);
+      via.connect(g).connect(out);
+      src.start(t);
+      src.stop(t + dur + 0.08);
+      list.push(src);
+    };
+    // Thân tiếng nằm ở 300 đến 1200 Hz để loa nhỏ cũng nghe được.
+    const body = ctx.createOscillator();
+    body.type = 'sawtooth';
+    body.frequency.setValueAtTime(dash ? 92 : 220, t);
+    body.frequency.exponentialRampToValueAtTime(dash ? 150 : 520, t + dur);
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.Q.value = 2;
+    low.frequency.setValueAtTime(dash ? 420 : 700, t);
+    low.frequency.exponentialRampToValueAtTime(dash ? 1300 : 2200, t + dur);
+    body.connect(low);
+    swell(body, low, dash ? 0.55 : 0.32);
+    // Nhịp gấp dần: đếm ngược bằng tai.
+    let at = 0;
+    for (let i = 0; i < 12 && at < dur - 0.05; i++) {
+      const left = 1 - at / dur;
+      list.push(this.tone(dash ? 190 : 660, dash ? 'triangle' : 'sine', t + at, dash ? 0.5 : 0.22, 0.004, 0.09, out, dash ? 90 : 700));
+      at += Math.max(0.07, 0.3 * left);
+    }
+    list.push(this.burstNoise(t + dur, 0.12, 0.4, 'bandpass', dash ? 700 : 1500, dash ? 2400 : 500, 1.2, out));
+    return list;
+  }
+
+  private duck(seconds: number): void {
+    const now = this.ctx!.currentTime;
+    this.duckUntil = Math.max(this.duckUntil, now + seconds);
+    const g = this.crowdBus.gain;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(0.3, now, 0.03);
+    g.setTargetAtTime(1, this.duckUntil, 0.2);
   }
 
   private cueTime(when: CueWhen | undefined, now: number): number {
@@ -472,13 +577,17 @@ export class AudioEngine {
   }
 
   /** Phát hiệu ứng; `vol` 0..1 (giảm theo khoảng cách), có chống phát chồng quá dày. */
-  play(name: Sfx, vol = 1): void {
+  play(name: Sfx, vol = 1, opts: PlayOptions = {}): void {
+    const p = opts.at ? place(opts.at, this.ear) : null;
+    if (p) vol *= skillVolume(p.dist, opts.other ? 'other' : 'self');
     if (!this.ready || vol <= 0.01) return;
     const now = this.ctx!.currentTime;
-    const last = this.lastPlay.get(name) ?? -1;
+    const key = opts.other ? `${name}~` : name;
+    const last = this.lastPlay.get(key) ?? -1;
     if (now - last < 0.035) return;
-    this.lastPlay.set(name, now);
-    const out = this.sfxBus;
+    this.lastPlay.set(key, now);
+    const bus = opts.other ? this.crowdBus : this.sfxBus;
+    const out = p ? this.placed(p.pan, p.behind, bus) : bus;
     const t = now + 0.005;
     const v = vol;
     switch (name) {
@@ -488,6 +597,13 @@ export class AudioEngine {
       case 'hit':
         this.tone(140, 'sine', t, 0.7 * v, 0.004, 0.16, out, 55);
         this.burstNoise(t, 0.08, 0.45 * v, 'lowpass', 2500, 400, 0.7, out);
+        break;
+      case 'anvil':
+        // Búa gõ sắt nung: thân đe ngân cao, tắt nhanh vì có phôi mềm ở giữa.
+        this.tone(1480, 'sine', t, 0.2 * v, 0.001, 0.42, out, 1470, 0.25);
+        this.tone(2310, 'sine', t, 0.12 * v, 0.001, 0.26, out, undefined, 0.2);
+        this.tone(190, 'sine', t, 0.3 * v, 0.002, 0.07, out, 120);
+        this.burstNoise(t, 0.03, 0.22 * v, 'highpass', 3200, 2200, 0.8, out);
         break;
       case 'crit':
         this.tone(110, 'sine', t, 0.9 * v, 0.004, 0.25, out, 40);
@@ -502,7 +618,7 @@ export class AudioEngine {
         [0, 2, 4, 7].forEach((k, i) => this.tone(midi(72 + PENTA[k % 5] + (k >= 5 ? 12 : 0)), 'sine', t + i * 0.08, 0.14 * v, 0.01, 0.7, out, undefined, 0.6));
         break;
       case 'levelup':
-        this.gong(t, 0.5 * v, 98);
+        this.gong(t, 0.5 * v, 98, out);
         [0, 1, 2, 3, 4].forEach((k, i) => this.tone(midi(67 + PENTA[k] + 12), 'triangle', t + 0.1 + i * 0.09, 0.15 * v, 0.01, 0.8, out, undefined, 0.6));
         break;
       case 'loot':
@@ -525,8 +641,8 @@ export class AudioEngine {
         this.burstNoise(t, 2.8, 0.16 * v, 'bandpass', 300, 2400, 0.9, out, 0.5);
         break;
       case 'ascend':
-        this.gong(t, 0.7 * v, 65);
-        this.gong(t + 0.9, 0.45 * v, 98);
+        this.gong(t, 0.7 * v, 65, out);
+        this.gong(t + 0.9, 0.45 * v, 98, out);
         [0, 1, 2, 3, 4, 5, 6, 7].forEach((k, i) =>
           this.tone(midi(62 + PENTA[k % 5] + (k >= 5 ? 12 : 0)), 'triangle', t + 0.2 + i * 0.14, 0.17 * v, 0.02, 2, out, undefined, 0.7));
         break;
@@ -550,6 +666,15 @@ export class AudioEngine {
       case 'step':
         this.burstNoise(t, 0.06, 0.08 * v, 'lowpass', 900, 300, 0.7, out);
         break;
+      case 'whiff':
+        // Trượt, né: tiếng gió lướt đi, không có tiếng trầm của đòn trúng.
+        this.burstNoise(t, 0.2, 0.3 * v, 'bandpass', 2600, 700, 1.4, out);
+        break;
+      case 'block':
+        // Khiên đỡ: tiếng ngân cao, ngắn.
+        this.tone(880, 'triangle', t, 0.28 * v, 0.002, 0.28, out, 840, 0.3);
+        this.tone(1320, 'sine', t, 0.14 * v, 0.002, 0.35, out, undefined, 0.3);
+        break;
       case 'glowUp':
         // Vũ khí lên mốc Enhance_Glow: tiếng ngân kim loại, chuỗi nốt ngũ cung đi lên, lấp lánh cao.
         this.tone(1175, 'sine', t, 0.16 * v, 0.004, 1.4, out, 1165, 0.6);
@@ -562,8 +687,7 @@ export class AudioEngine {
     }
   }
 
-  private gong(t: number, peak: number, f: number): void {
-    const out = this.sfxBus;
+  private gong(t: number, peak: number, f: number, out: AudioNode): void {
     for (const [mul, k] of [[1, 1], [2.41, 0.5], [3.9, 0.3], [5.4, 0.15]] as const) this.tone(f * mul, 'sine', t, peak * k, 0.005, 2.4 / mul + 0.6, out, f * mul * 0.985, 0.5);
     this.burstNoise(t, 0.05, peak * 0.6, 'lowpass', 2000, 300, 0.7, out);
   }
@@ -586,7 +710,7 @@ export class AudioEngine {
         this.tone(3520, 'sine', t + 0.03, 0.05 * v, 0.003, 0.4, out, undefined, 0.3);
         break;
       case 'gong':
-        this.gong(t, 0.35 * v, 82);
+        this.gong(t, 0.35 * v, 82, out);
         break;
       case 'talisman':
         // Giấy phần phật + lửa bùng

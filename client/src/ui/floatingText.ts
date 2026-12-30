@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /** Số sát thương / hồi máu bay lên trên đầu đơn vị (DOM, chiếu từ tọa độ 3D). */
 
-export type FloatKind = 'dealt' | 'taken' | 'heal' | 'miss' | 'absorb' | 'immune' | 'exp';
+export type FloatKind = 'dealt' | 'taken' | 'heal' | 'miss' | 'absorb' | 'immune' | 'dodge' | 'exp';
 
 interface Item {
   el: HTMLElement;
@@ -30,7 +30,7 @@ export class FloatingText {
     if (el?.color) node.style.color = el.color;
     if (el?.note) node.appendChild(document.createElement('small')).textContent = el.note;
     this.layer.appendChild(node);
-    this.items.push({ el: node, anchor, age: 0, life: crit ? 1.4 : 1.1, dx: (Math.random() - 0.5) * 40 });
+    this.items.push({ el: node, anchor, age: 0, life: crit ? 1.4 : 1.1, dx: kind === 'miss' || kind === 'dodge' ? 70 : (Math.random() - 0.5) * 40 });
     if (this.items.length > 60) this.remove(0);
   }
 

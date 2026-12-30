@@ -14,7 +14,12 @@ export interface MonsterSpecial {
   angle?: number;
   width?: number;
   windup?: number;
+  /** Clip riêng cho đòn này; bỏ trống thì dùng `Charge` rồi `Attack`. */
+  pose?: BossPose;
+  /** Hướng vùng nguy hiểm so với hướng thân (radian): đòn đánh ra sau lưng là π. */
+  turn?: number;
 }
+export type BossPose = 'Slam' | 'Sweep' | 'Shift';
 
 export interface MonsterDef {
   id: string;
@@ -109,6 +114,13 @@ export const HUNTING_GROUNDS: readonly HuntingGround[] = [
   ground('quy_khu', 'Vực Quy Khư', -364, -388, 73, 75, 'quy_khu_chu', 'Quy Khư Chủ', 'spirit', 0x2fa4c8, 'Mảnh Hư Không', 'Tịch Diệt Triều'),
 ];
 
+/** Bầy sói đá ở Nham Ải và con đầu đàn; chiêu của con đầu đàn ở `rockKing.ts`. */
+const ROCK_PACK: readonly MonsterDef[] = [
+  { id: 'nham_lang', name: 'Nham Lang', shape: 'wolf', color: 0x8a7a5e, scale: 1.1, aggressive: true, damageType: 'physical', hpMul: 1.15, atkMul: 1.05, defMul: 1.45, attackRange: 2.4, attackCooldown: 2.1, moveSpeed: 5.6, aggroRange: 11, leashRange: 40, expBase: 42,
+    special: { name: 'Húc Đá', shape: 'line', radius: 7, width: 2.4, cooldown: 8, windup: 1.1, coef: 1.25 } },
+  { id: 'nham_giac_vuong', name: 'Nham Giác Vương', shape: 'wolf', color: 0x5a4a38, scale: 2, aggressive: true, damageType: 'physical', hpMul: 6, atkMul: 1.15, defMul: 1.6, attackRange: 3.4, attackCooldown: 2.2, moveSpeed: 6.2, aggroRange: 15, leashRange: 45, expBase: 300, boss: true },
+];
+
 function worldBoss(id: string, name: string, shape: MonsterShape, color: number, attack: string): MonsterDef {
   return {
     ...STARTER_MONSTERS.find(m => m.shape === shape)!, id, name, color, boss: true, worldBoss: true,
@@ -123,6 +135,8 @@ export const MONSTERS: readonly MonsterDef[] = [
   worldBoss('liet_diem', 'Liệt Diệm Thú', 'boar', 0xe37225, 'Hỏa Chấn'),
   worldBoss('ngan_ha', 'Ngân Hà Tinh Chủ', 'spirit', 0x8976ed, 'Tinh Lạc'),
   worldBoss('tran_thien', 'Trấn Thiên Cự Linh', 'golem', 0xc89349, 'Liệt Địa'),
+  // Thêm loài mới ở cuối: gói trạng thái gửi thứ tự trong mảng này.
+  ...ROCK_PACK,
 ];
 
 const byId = new Map(MONSTERS.map((m) => [m.id, m]));
@@ -186,5 +200,7 @@ export const SPAWN_ZONES: readonly SpawnZone[] = [
   { id: 'thach_coc', monsterId: 'thach_khoi', minLevel: 8, maxLevel: 10, x: -222, z: 60, radius: 25, count: 7, respawnSec: 25 },
   { id: 'hac_phong_coc', monsterId: 'hac_lang', minLevel: 9, maxLevel: 11, x: -234, z: -135, radius: 20, count: 5, respawnSec: 25 },
   { id: 'lang_vuong', monsterId: 'hac_phong_vuong', minLevel: 12, maxLevel: 12, x: -234, z: -135, radius: 4, count: 1, respawnSec: 120 },
+  { id: 'nham_ai', monsterId: 'nham_lang', minLevel: 10, maxLevel: 12, x: -278, z: 68, radius: 16, count: 5, respawnSec: 25 },
+  { id: 'dai_nham_giac', monsterId: 'nham_giac_vuong', minLevel: 12, maxLevel: 12, x: -322, z: 72, radius: 3, count: 1, respawnSec: 120 },
   ...HUNTING_GROUNDS,
 ];

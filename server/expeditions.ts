@@ -30,7 +30,7 @@ export class Expeditions {
     const phase=Math.floor(this.w.tick/SIM_HZ/60)%2;
     return phase ? [-21,4] : [-4,-14];
   }
-  private award(p:Player,key:Award) {
+  award(p:Player,key:Award) {
     const t=data(p);
     if(t.won.includes(key)) return;
     t.won.push(key);
@@ -41,7 +41,7 @@ export class Expeditions {
   view(p:Player):TravelView {
     const run=this.active.get(p.record.id);
     const home=near(p,sites.home);
-    return {...data(p),wet:this.wet,merchant:this.merchant,
+    return {...data(p),wet:this.wet,...(this.w.escort.busy(p)?{escort:true}:{}),merchant:this.merchant,
       seconds:Math.max(0,Math.ceil(((this.w.environment.climate?.endMs ?? 0)-Date.now())/1000)),
       clue:p.record.quests.done.includes('lang_vuong') || !!p.record.achievements?.earned.includes('wolf_1'),
       hall:home?hall(p):undefined,
@@ -53,7 +53,7 @@ export class Expeditions {
   action(p:Player,a:unknown) {
     const id=p.record.id, t=data(p), run=this.active.get(id);
     const fail=(s:string)=>this.w.notice(p,s);
-    if(typeof a!=='string'||!p.alive||p.state.flying||this.w.quests.journey.view(p)?.trial||this.w.cultivation.active(p)||this.w.kin.fighting(p)) return fail('Cần đứng trên đất ngoài thử thách.');
+    if(typeof a!=='string'||!p.alive||p.state.flying||this.w.quests.journey.view(p)?.trial||this.w.cultivation.active(p)||this.w.kin.fighting(p)||(this.w.escort.busy(p)&&a!=='leave')) return fail('Cần đứng trên đất ngoài thử thách.');
     if(run) {
       if(a==='leave') return this.finish(run,'Đã rút lui');
       const role=a as Role;
@@ -76,6 +76,8 @@ export class Expeditions {
       run.mob.expedition!.locked=!!run.tasks.size;
       return;
     }
+    if(a==='escort') return this.w.escort.start(p);
+    if(a==='leave') return this.w.escort.leave(p);
     if(a==='layout'&&near(p,sites.home)) {
       t.layout=(t.layout+1)%3;
       this.w.persist(p);
@@ -101,7 +103,7 @@ export class Expeditions {
     const group=[p,...pool.filter(q=>{
       const ready=this.ready.get(q);
       return q!==p&&ready?.mode===k&&ready.until>this.w.tick&&q.alive&&near(q,center(k),7)
-        && !this.active.has(q.record.id)&&!this.w.quests.journey.view(q)?.trial&&!this.w.cultivation.active(q)&&!this.w.kin.fighting(q);
+        && !this.active.has(q.record.id)&&!this.w.quests.journey.view(q)?.trial&&!this.w.cultivation.active(q)&&!this.w.kin.fighting(q)&&!this.w.escort.busy(q);
     })].slice(0,k==='pair'?2:k==='tower'||k==='mist'?1:5);
     const waiting=this.ready.get(p);
     const confirmed=waiting?.mode===k&&waiting.until>this.w.tick;

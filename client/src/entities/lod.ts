@@ -16,6 +16,8 @@ export const LOD_LIMITS = {
   /** Trong tầm này mà không được `full` thì là `reduced`; xa hơn là `proxy`. */
   reducedDist: 120,
   hideDist: 200,
+  /** Phần nới cho mức đang giữ, để không nhấp nháy ở ranh giới. */
+  keep: 1.12,
 } as const;
 
 /** Game gán lại LOD mỗi 0,25 giây (đổi Gfx_Quality áp ở lần gán kế tiếp). */
@@ -53,19 +55,21 @@ export function assignMonsterLod(dists: readonly number[], was: readonly boolean
  * Gần trước: tối đa `full` nhân vật trong `fullDist` được mức đầy đủ, còn lại trong `reducedDist` là giản lược,
  * xa hơn là khối đơn giản, ngoài `hideDist` (hoặc khoảng cách không hợp lệ) thì ẩn.
  */
-export function assignLod(dists: readonly number[], q: GfxQuality): Lod[] {
+export function assignLod(dists: readonly number[], q: GfxQuality, was: readonly Lod[] = []): Lod[] {
   const lim = q === 'high' ? LOD_LIMITS.high : LOD_LIMITS.low;
   const out: Lod[] = new Array(dists.length);
-  const key = dists.map((d) => (d >= 0 ? d : Infinity));
+  const key = dists.map((d, i) => (d >= 0 ? (was[i] === 'full' ? d / LOD_LIMITS.keep : d) : Infinity));
+  const rank = (l?: Lod) => (l ? ['full', 'reduced', 'proxy', 'hidden'].indexOf(l) : 9);
+  const within = (i: number, limit: number, level: number) => dists[i] <= limit * (was[i] && rank(was[i]) <= level ? LOD_LIMITS.keep : 1);
   const order = key.map((_, i) => i).sort((a, b) => key[a] - key[b] || a - b);
   let full = 0;
   for (const i of order) {
     const d = dists[i];
-    if (!(d >= 0) || d > LOD_LIMITS.hideDist) out[i] = 'hidden';
-    else if (d <= lim.fullDist && full < lim.full) {
+    if (!(d >= 0) || !within(i, LOD_LIMITS.hideDist, 2)) out[i] = 'hidden';
+    else if (within(i, lim.fullDist, 0) && full < lim.full) {
       out[i] = 'full';
       full++;
-    } else if (d <= LOD_LIMITS.reducedDist) out[i] = 'reduced';
+    } else if (within(i, LOD_LIMITS.reducedDist, 1)) out[i] = 'reduced';
     else out[i] = 'proxy';
   }
   return out;

@@ -58,7 +58,30 @@ export function faceShape(ap: Appearance): { jaw: number; eye: number; brow: num
   return { jaw: (f.jaw - 0.6) * 2.4, eye: (f.eyeShape - 0.6) * 2.2, brow: (f.brow - 0.7) * 2.2, nose: (f.jaw - 0.6) * 1.6 + (f.soft ? -0.5 : 0) };
 }
 
+/** Hai bộ trang phục nguyên bản; phần nào để null thì dùng món gốc của phái. */
+export type OutfitSet = 'Van' | 'Nhac';
+export const OUTFIT_SLOTS = ['ao', 'vai', 'dai', 'ta', 'kiem'] as const;
+export type OutfitSlot = (typeof OUTFIT_SLOTS)[number];
+export type OutfitPick = Readonly<Record<OutfitSlot, OutfitSet | null>>;
+export const PLAIN: OutfitPick = { ao: null, vai: null, dai: null, ta: null, kiem: null };
+export const wholeOutfit = (s: OutfitSet): OutfitPick => ({ ao: s, vai: s, dai: s, ta: s, kiem: s });
+/** Bậc áo nào mặc bộ nào (chỉ phái có file trang phục). */
+const OUTFIT_BY_TIER: Readonly<Partial<Record<number, OutfitSet>>> = { 4: 'Van', 5: 'Nhac', 6: 'Nhac', 7: 'Van' };
+/** Món gốc phải cất đi khi phần tương ứng đã thay. */
+const REPLACES: Readonly<Record<string, readonly OutfitSlot[]>> = {
+  Robe: ['ao'], Skirt: ['ao'], Over: ['ao'], Cape: ['ao', 'vai'], Belt: ['dai'], Buckle: ['dai'], Sash: ['dai'], Rope: ['dai'], Armor_Chest: ['ao', 'vai'], Armor_Shoulder: ['vai'],
+};
+/** Mảnh `name` (không đuôi LOD) có được hiện với lựa chọn `pick` không; null nếu không liên quan. */
+export function outfitShows(name: string, pick: OutfitPick): boolean | null {
+  const m = /^(Van|Nhac)_(ao|vai|dai|ta)(_|$)/.exec(name);
+  if (m) return pick[m[2] as OutfitSlot] === m[1];
+  // Áo ngắn có quần riêng; áo dài vẫn dùng quần gốc.
+  if (name === 'Pants' && pick.ao === 'Nhac') return false;
+  return REPLACES[name]?.some((s) => pick[s]) ? false : null;
+}
+
 export interface Outfit {
+  set: OutfitSet | null;
   /** Mảnh giáp, băng trán đang hiện. */
   parts: string[];
   robe: { base: number; trim: number; amount: number } | null;
@@ -85,6 +108,7 @@ export function outfitOf(v: GearVis | null, sectId: string): Outfit {
   if (head && head.tier < 3) parts.push('Headband');
   const two = (d: VisualDef | null) => ({ base: d?.palette[0] ?? 0x8a929c, trim: d?.palette[2] ?? 0xd8b060 });
   return {
+    set: (body && OUTFIT_BY_TIER[body.tier]) ?? null,
     parts,
     robe: body ? { base: body.palette[0], trim: body.tier >= 4 ? body.palette[1] : body.palette[2], amount: body.tier >= 4 ? 1 : 0.22 } : null,
     armor: body && body.tier >= 4 ? { base: body.palette[1], trim: body.palette[2] } : two(body),

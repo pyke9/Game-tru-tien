@@ -5,6 +5,7 @@ import { destination, episodes, interactions, hasRelic, relics, type JourneyView
 import { sectSkills } from '../../../shared/data/skills';
 import type { Heightfield } from '../../../shared/terrain';
 import { esc } from './window';
+import { comfort } from '../comfort';
 
 export function chapterText(j: JourneyView, sect: string) {
   if (j.trial === 'flight') return 'Vân Hạc · Nhấn F để bay, W theo kiếm quang, Space để lên cao. Tới cửa động sẽ tự đáp.';
@@ -62,7 +63,7 @@ export class JourneyUi {
     const dx = dest.x-pos.x, dz = dest.z-pos.z;
     const distance = Math.hypot(dx,dz);
     const trial = j.trial;
-    const hidden = j.paused || this.collapsed;
+    const hidden = j.paused || !comfort.guide;
     this.marker.visible = !hidden && (j.stage !== 'done' || !!trial);
     const guide = trial === 'flight' ? Math.min(1,9/Math.max(1,distance)) : 1;
     const x = pos.x + dx*guide, z = pos.z + dz*guide;
@@ -82,7 +83,7 @@ export class JourneyUi {
     this.key = key;
     const button = (a:string,label:string) => '<button data-action="'+a+'">'+esc(label)+'</button>';
     let html = '';
-    if (j.paused) html = button('resume','Tiếp tục ngoại truyện');
+    if (j.paused) html = (this.collapsed ? '' : '<p class="tip-meta">'+esc(chapterText(j,sect))+'</p>')+button('resume','Tiếp tục ngoại truyện');
     else if (!this.collapsed) {
       html += '<p>'+esc(chapterText(j,sect))+'</p>';
       if (j.stage === 'seal') html += '<small>Ấn đã mở · '+(j.seal ?? 0)+'/3</small>';

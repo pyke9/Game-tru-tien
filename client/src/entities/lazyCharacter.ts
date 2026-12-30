@@ -21,6 +21,7 @@ export class LazyCharacter implements CharacterView {
       this.pending.clear();
     });
   }
+  get work() { return this.view?.work ?? null; }
   /** Lệnh đặt trạng thái: chạy ngay, hoặc nhớ lần gọi cuối cùng của từng loại. */
   private set(key: string, f: (v: CharacterView) => void): void {
     if (this.view) f(this.view);

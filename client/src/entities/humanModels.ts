@@ -47,6 +47,11 @@ export interface HumanSpec {
 export type HumanModelId = keyof typeof HUMAN_MODELS;
 export const HUMAN_CLIPS_URL = '/models/dong_tac_nguoi.glb';
 export const SWORD_URL = '/models/kiem.glb';
+/** Trang phục tách phần: mỗi dáng người một file, chung bộ xương 65 khớp. */
+export const OUTFIT_FILES: Readonly<Partial<Record<string, string>>> = { nam_lang_tieu: '/models/trang_phuc_nam.glb', nu_lang_tieu: '/models/trang_phuc_nu.glb' };
+export const OUTFIT_SWORDS_URL = '/models/kiem_bo.glb';
+/** Đe, kìm, phôi và búa của thợ rèn. */
+export const FORGE_URL = '/models/de_ren.glb';
 /** Vũ khí GLB của phái khác kiếm: kiểu dựng trong `shared/data/visuals.ts` → tên mảnh trong file. `worn`: món đeo lưng riêng (đàn), luôn hiện. */
 export const WEAPON_MODELS: readonly { url: string; parts: Readonly<Record<string, string>>; worn?: Readonly<Record<string, string>> }[] = [
   { url: '/models/truong.glb', parts: { staffBamboo: 'Staff_T1', staffRings: 'Staff_T2', staffVajra: 'Staff_T3' } },
@@ -72,4 +77,8 @@ export interface HumanSource {
   scene: THREE.Object3D;
   clips: readonly THREE.AnimationClip[];
   sword: THREE.Object3D | null;
+  forge?: THREE.Object3D | null;
+  /** Các bộ trang phục tách phần theo dáng người này, và kiếm đi cùng. */
+  outfits?: THREE.Object3D | null;
+  outfitSwords?: THREE.Object3D | null;
 }

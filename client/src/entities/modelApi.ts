@@ -1,6 +1,7 @@
+import type { ForgeWork } from './motion/forge';
 import type * as THREE from 'three';
 import type { Appearance } from '../../../shared/appearance';
-import type { MonsterDef } from '../../../shared/data/monsters';
+import type { BossPose, MonsterDef } from '../../../shared/data/monsters';
 import type { SectDef } from '../../../shared/data/sects';
 import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
@@ -45,6 +46,8 @@ export type AttackState = { elapsed: number; phases: Readonly<AttackPhases> } | 
 
 export interface CharacterView extends HitReceiver {
   readonly root: THREE.Object3D;
+  /** Việc đang làm tại chỗ (thợ rèn): đồ nghề đứng yên trong cảnh, độ bận tay 0..1, số nhát đã gõ. Không có việc thì null. */
+  readonly work?: ForgeWork | null;
   update(dt: number, a: AnimInput, time: number): void;
   /** Bắt đầu đòn: lấy đà → ra đòn → thu đòn (4.3). */
   playAttack(variant?: 1 | 2): void;
@@ -85,8 +88,12 @@ export interface MonsterView extends HitReceiver {
   readonly height: number;
   update(dt: number, speed: number, dead: boolean, time: number): void;
   playAttack(): void;
-  /** Telegraph: phát tư thế tụ lực trong số giây còn lại; 0 để hủy. */
-  charge(duration: number): void;
+  /** Telegraph: phát tư thế tụ lực trong số giây còn lại; 0 để hủy. `pose` là clip riêng của chiêu, model không có thì dùng thế chung. */
+  charge(duration: number, pose?: BossPose): void;
+  /** Boss vào pha hai: đổi thế đứng và ngoại hình; model một pha thì bỏ qua. */
+  setStance?(on: boolean): void;
+  /** Báo đòn xong, lao đi: chạy hoặc vồ cho tới khi thân dừng dời chỗ. Model không có thì dùng `playAttack`. */
+  dash?(): void;
   /** Đổi giữa lưới đầy đủ và lưới nhẹ; model không có bản nhẹ thì bỏ qua. */
   setLod?(l: Lod): void;
   attackTiming(): AttackState;

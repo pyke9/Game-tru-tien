@@ -5,3 +5,6 @@ server-data/
 *.tmp
 .env
 .env.*
+
+# Local reference archives, reports and temporary previews
+/reference/

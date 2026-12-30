@@ -1,0 +1,49 @@
+﻿<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Vân Tiêu Lục · Sáu môn phái</title>
+<style>
+body{background:#11242b;color:#fff3da;margin:2rem auto;padding:0 20px;max-width:980px;font:16px system-ui}
+h1{font:32px Georgia;color:#f0ca8c}main{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+article{text-align:center;background:#f5eddc;color:#14292f;padding-bottom:14px;border-radius:10px;overflow:hidden}
+img{display:block;width:100%;aspect-ratio:1}button,select{font:inherit;border-radius:6px;padding:8px;border:1px solid #566f70;max-width:96%}
+button{background:#eec886;color:#11242b;margin-top:1em;cursor:pointer}strong{display:block;margin-top:4px}
+@media(max-width:680px){main{grid-template-columns:repeat(2,1fr)}select{font-size:13px}}
+</style>
+<h1>Vân Tiêu Lục · Sáu môn phái</h1>
+<p id="note" role="status"></p><main></main><button></button>
+<script>
+const names={lang_tieu:'Lăng Tiêu Kiếm Tông',huyen_nham:'Huyền Nham Tự',thien_co:'Thiên Cơ Các',bich_thuy:'Bích Thủy Cung',u_minh:'U Minh Điện',huyet_anh:'Huyết Ảnh Môn'};
+const note=document.querySelector('#note'),board=document.querySelector('main'),btn=document.querySelector('button');
+function round(test){
+ const keys=Object.keys(names);
+ if(test)for(let i=keys.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[keys[i],keys[j]]=[keys[j],keys[i]]}
+ board.replaceChildren();
+ note.textContent=test?'Chọn phái cho từng bóng người. Mục tiêu là 5/6.':'Quan sát dáng đứng và hướng vũ khí, sau đó thử nhận diện khi thứ tự thay đổi.';
+ const answers=[];
+ keys.forEach((key,i)=>{
+   const card=document.createElement('article'),image=new Image(),label=document.createElement('strong');
+   image.src=key+'.png';image.alt='Tư thế '+(i+1);card.append(image);
+   if(test){
+     const select=document.createElement('select');select.setAttribute('aria-label',image.alt);
+     select.add(new Option('Chọn môn phái',''));
+     for(const [id,name] of Object.entries(names))select.add(new Option(name,id));
+     card.append(select);answers.push({select,key,label});
+   }else label.textContent=names[key];
+   card.append(label);board.append(card);
+ });
+ btn.textContent=test?'Chấm điểm':'Bắt đầu nhận diện';
+ btn.onclick=()=>{
+   if(!test)return round(true);
+   if(answers.some(a=>!a.select.value)){note.textContent='Hãy chọn đủ sáu hình.';return}
+   let score=0;
+   for(const {select,key,label} of answers){
+     select.disabled=true;
+     if(select.value===key){score++;label.textContent='Đúng'}
+     else label.textContent='Đáp án đúng là '+names[key];
+   }
+   note.textContent=score+'/6 · '+(score>=5?'Đạt mục tiêu':'Cần phân biệt rõ hơn');
+   btn.textContent='Xem lại chú giải';btn.onclick=()=>round(false);
+ };
+ window.scrollTo(0,0);
+}
+round(false);
+</script></html>

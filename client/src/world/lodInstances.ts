@@ -10,13 +10,21 @@ export interface LodRange {
   shadow: number;
 }
 
+/** Vật đang dùng hình thưa phải vào gần hơn mức này mới đổi lại, nên đứng sát ranh giới không bị đổi qua đổi lại. */
+export const LOD_BACK = 0.85;
+
 export class LodInstances {
+  /** 1 = đang dùng hình thưa. */
+  private readonly thin: Uint8Array;
+  /** Số lần đổi hình từ đầu, để đo nhấp nháy. */
+  swaps = 0;
   private readonly matrices: Float32Array;
   private readonly colors: Float32Array | null;
 
   /** `near` đã đặt sẵn mọi vị trí; `far` cùng sức chứa, để trống. Không có `far` thì mọi khoảng cách dùng `near`. */
   constructor(readonly near: THREE.InstancedMesh, readonly far: THREE.InstancedMesh | null) {
     this.matrices = new Float32Array(near.instanceMatrix.array);
+    this.thin = new Uint8Array(this.matrices.length / 16);
     this.colors = near.instanceColor ? new Float32Array(near.instanceColor.array) : null;
     for (const m of this.meshes) {
       let all = 0;
@@ -44,7 +52,12 @@ export class LodInstances {
         const d = (M[i + 12] - cam.x) ** 2 + (M[i + 14] - cam.z) ** 2;
         if (d > r.radius ** 2) continue;
         if (((M[i + 12] - player.x) ** 2 + (M[i + 14] - player.z) ** 2 < reach) !== (pass === 0)) continue;
-        const k = this.far && d > r.far ** 2 ? 1 : 0;
+        const was = this.thin[i / 16];
+        const k = this.far && d > (was ? r.far * LOD_BACK : r.far) ** 2 ? 1 : 0;
+        if (k !== was) {
+          this.thin[i / 16] = k;
+          this.swaps++;
+        }
         const n = count[k]++;
         const to = meshes[k].instanceMatrix.array;
         for (let j = 0; j < 16; j++) to[n * 16 + j] = M[i + j];

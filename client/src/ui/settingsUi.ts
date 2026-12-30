@@ -3,6 +3,7 @@ import type { Connection } from '../net';
 import { audio } from '../audio/audio';
 import { GameWindow } from './window';
 import type { OthersFx } from '../fx/fxBudget';
+import { comfort, setComfort } from '../comfort';
 
 const TOKEN_KEY = 'vtl.token';
 const SHAKE_KEY = 'vtl.shake';
@@ -130,6 +131,10 @@ export class SettingsWindow extends GameWindow {
         <div class="set-row"><span>Hiệu ứng người khác</span>
           <span class="seg"><button data-fx="full" class="${getOthersFx() === 'full' ? 'on' : ''}">Đầy đủ</button><button data-fx="reduced" class="${getOthersFx() === 'reduced' ? 'on' : ''}">Giảm</button><button data-fx="minimal" class="${getOthersFx() === 'minimal' ? 'on' : ''}">Tối thiểu</button></span></div>
         <label class="set-row"><span>Rung camera</span><input type="checkbox" class="set-shake" ${isShakeOn() ? 'checked' : ''} /></label>
+        <label class="set-row"><span>Giảm chớp sáng</span><input type="checkbox" data-comfort="reduceFlash" ${comfort.reduceFlash ? 'checked' : ''} /></label>
+        <label class="set-row"><span>Mũi tên dẫn đường</span><input type="checkbox" data-comfort="guide" ${comfort.guide ? 'checked' : ''} /></label>
+        <label class="set-row"><span>Vòng báo đòn</span><input type="checkbox" data-comfort="dangerCue" ${comfort.dangerCue ? 'checked' : ''} /></label>
+        <p class="hint">Vòng báo đòn hiện giữa màn hình khi bạn đứng trong vùng nguy hiểm: mũi tên chỉ hướng địch, vòng cạn hết là lúc đòn ra. Nên bật khi chơi không tiếng.</p>
         <p class="hint">F4 đổi nhanh. Vừa: có bóng, bớt hạt và quầng sáng. Thấp: tắt bóng và hậu kỳ. Khi máy đuối, game tự giảm độ nét cảnh 3D, chữ vẫn giữ nguyên.</p>
       </div>
       <div class="set-page" ${this.tab === 'account' ? '' : 'hidden'}>
@@ -181,6 +186,12 @@ export class SettingsWindow extends GameWindow {
       setShakeOn((e.target as HTMLInputElement).checked);
       audio.play('click');
     });
+    this.body.querySelectorAll<HTMLInputElement>('[data-comfort]').forEach((c) =>
+      c.addEventListener('change', () => {
+        setComfort({ [c.dataset.comfort as keyof typeof comfort]: c.checked });
+        audio.play('click');
+      }),
+    );
     mountPasswordForm(q('.set-pass'), () => this.act.conn());
     const leave = q<HTMLButtonElement>('.set-leave');
     leave.addEventListener('click', async () => {

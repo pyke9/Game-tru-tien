@@ -6,6 +6,7 @@ import { prune, dedup, resample, meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import * as L from './lib.mjs';
 import { faceOut } from './fur.mjs';
+import { facet } from './plates.mjs';
 import { KINDS, curve } from './wolfKinds.mjs';
 const { smooth, mix3, clamp } = L;
 const ID = process.argv[3] ?? 'tich_lang', K = KINDS[ID], OUT = `client/public/models/${ID}.glb`, doc = await L.io.read(`${process.argv[2]}/${K.src}.glb`), root = doc.getRoot(), buf = root.listBuffers()[0];
@@ -106,11 +107,50 @@ if (K.armour) for (const s of [-1, 1]) for (const [a, b, w] of [[[0.12, 0.72], [
 const scarMat = !K.armour ? null : doc.createMaterial('Scar').setBaseColorFactor([0.32, 0.01, 0.012, 1]).setEmissiveFactor([0.3, 0.008, 0.006]).setRoughnessFactor(0.5).setMetallicFactor(0);
 
 // ---- Phần riêng của loài: đổi khối thân, thêm lá, sương, than hồng lấy từ chính chùm lông và mặt thân
-const kit = { L, doc, body, tufts, grow, rootOf, TOP, bin, spine, hash, fur, warp };
-const extras = K.extras?.(kit) ?? [];
+/** Cục đá tách từ model khác: đặt tâm `at`, cỡ `size` (m), nghiêng `tilt` (radian), thon ngọn `taper`, bám một xương. */
+const stone = (src, { at, size, tilt = [0, 0, 0], taper = 0, bone, keep = 0.3, chip = 1 }) => {
+  const b = L.bounds(src), c = L.clonePart(src), [cx, sx, cy, sy, cz, sz] = tilt.flatMap((a) => [Math.cos(a), Math.sin(a)]);
+  // Đẽo phẳng theo nhiều mặt ngẫu nhiên: tròn thành phiến đá có cạnh
+  const planes = !chip ? [] : Array.from({ length: 11 }, (_, i) => { const u = hash(chip * 13 + i) * 2 - 1, a = hash(chip * 29 + i * 3) * 6.283, r = Math.sqrt(1 - u * u); return [[r * Math.cos(a), u, r * Math.sin(a)], 0.3 + 0.11 * hash(chip * 7 + i * 5)]; });
+  L.mapPos(c, (q) => {
+    let p = q.map((v, k) => (v - b.mid[k]) / (b.max[k] - b.min[k]));
+    for (const [d, h] of planes) { const o = p[0] * d[0] + p[1] * d[1] + p[2] * d[2] - h; if (o > 0) p = p.map((v, k) => v - d[k] * o); }
+    let [x, y, z] = p.map((v, k) => v * 1.12 * size[k]);
+    const k = 1 - taper * clamp(y / size[1] + 0.5); x *= k; z *= k;
+    [y, z] = [y * cx - z * sx, y * sx + z * cx]; [x, z] = [x * cy + z * sy, z * cy - x * sy]; [x, y] = [x * cz - y * sz, x * sz + y * cz];
+    return [at[0] + x, at[1] + y, at[2] + z];
+  });
+  const n = c.pos.length / 3; c.joints = new c.joints.constructor(n * 4); c.weights = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { c.joints[i * 4] = joints.indexOf(bone); c.weights[i * 4] = 1; }
+  // Hàn đỉnh theo vị trí để đường nối ảnh không cản việc giảm lưới; sau đó trải lại ảnh đá theo hướng từng mặt
+  const key = new Map(), map = [], pos = []; for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((a) => Math.round(c.pos[i * 3 + a] * 5000)).join(); if (!key.has(k)) { key.set(k, pos.length / 3); pos.push(...c.pos.slice(i * 3, i * 3 + 3)); } map.push(key.get(k)); }
+  const m = pos.length / 3, idx = []; for (let i = 0; i < c.idx.length; i += 3) { const t = [0, 1, 2].map((a) => map[c.idx[i + a]]); if (new Set(t).size === 3) idx.push(...t); }
+  const w = { pos: new Float32Array(pos), idx: new Uint32Array(idx), joints: c.joints.slice(0, m * 4), weights: c.weights.slice(0, m * 4), nor: null, uv: null, col: null };
+  // Sừng: giữ mặt trơn, không đẽo
+  if (!chip) { const smoothOne = (ratio, err) => { const s = L.simplifyPart(L.clonePart(w), ratio, err); s.nor = L.weldedNormals(s); return s; }; const s = smoothOne(keep, 0.01); s.lite = smoothOne(keep * 0.35, 0.05); return s; }
+  const cut = (ratio, err) => {
+    const s = facet(L.simplifyPart(L.clonePart(w), ratio, err));
+    // Các mặt gần cùng phẳng dùng chung một hướng sáng để đỉnh trùng nhau gộp được khi nén
+    for (let i = 0; i < s.nor.length; i += 3) { const v = [0, 1, 2].map((a) => Math.round(s.nor[i + a] * 7) / 7), l = Math.hypot(...v) || 1; s.nor.set(v.map((q) => q / l), i); }
+    s.uv = new Float32Array((s.pos.length / 3) * 2);
+    for (let i = 0; i < s.pos.length / 3; i++) { const q = [0, 1, 2].map((a) => s.pos[i * 3 + a]), d = [0, 1, 2].map((a) => Math.abs(s.nor[i * 3 + a])), a = d.indexOf(Math.max(...d)); s.uv.set([q[(a + 1) % 3] * 2.6 + chip * 0.37, q[(a + 2) % 3] * 2.6 + chip * 0.61], i * 2); }
+    return s;
+  };
+  const s = cut(keep, 0.012); s.lite = cut(keep * 0.3, 0.08); return s;
+};
+const where = (n) => bones.get(n).getWorldTranslation();
+/** Mảnh và vật liệu từ một file nguồn khác, chép sang file này. */
+const borrow = async (file, name) => {
+  const d = await L.io.read(`${process.argv[2]}/${file}.glb`), p = d.getRoot().listNodes().filter((n) => n.getMesh()).flatMap((n) => n.getMesh().listPrimitives()).find((q) => q.getMaterial().getName() === name), m = p.getMaterial(), out = doc.createMaterial(name).setBaseColorFactor(m.getBaseColorFactor()).setRoughnessFactor(m.getRoughnessFactor()).setMetallicFactor(m.getMetallicFactor());
+  const tex = (t) => t && doc.createTexture(t.getName()).setImage(t.getImage()).setMimeType(t.getMimeType());
+  if (m.getBaseColorTexture()) out.setBaseColorTexture(tex(m.getBaseColorTexture())); if (m.getNormalTexture()) out.setNormalTexture(tex(m.getNormalTexture()));
+  return { part: L.readPart(p), material: out };
+};
+const kit = { L, doc, body, skull, tufts, grow, rootOf, TOP, bin, spine, hash, fur, warp, stone, where, borrow, joints, K };
+const extras = (await K.extras?.(kit)) ?? [];
 for (const t of [...fur, ...extras.map(([, p]) => p)]) if (!t.solid) L.mapPos(t, (q) => (q[1] < 0.03 ? [q[0], 0.03, q[2]] : null)); // lông không đâm xuống đất
 for (const t of fur) if (!t.solid && !t.crest) faceOut(t, ([x, y, z]) => (z < -0.55 ? [x, Math.max(0.05, y - (0.45 - (z + 0.6) * 1.5)), -0.12] : y < 0.42 ? [x - Math.sign(x) * 0.07, 0.02, z < 0 ? -0.05 : 0.02] : [x, Math.max(0.05, y - spine(z) + 0.1), 0.14 * curve([[0.3, 0], [0.5, 1]], z)]));
-if (K.shape) { const w = (p) => L.mapPos(p, K.shape); w(body); w(skull); fur.forEach(w); extras.forEach(([, p]) => w(p)); }
+if (K.shape) { const w = (p) => L.mapPos(p, K.shape); w(body); w(skull); fur.forEach(w); extras.forEach(([, p]) => { w(p); if (p.lite) w(p.lite); }); }
 if (K.ear) mat('Fur').setDoubleSided(true);
 
 // ---- Giảm lưới rồi tô màu lông
@@ -152,13 +192,13 @@ const skin = meshNode.getSkin(), parent = meshNode.getParentNode() ?? root.listS
 const tint = (p, c) => { const n = p.pos.length / 3; p.col = Float32Array.from({ length: n * 3 }, (_, i) => c[i % 3]); p.uv = new Float32Array(n * 2).fill(0.5); return p; };
 const small = { Nose: [0.012, 0.012, 0.014], Claw: [0.05, 0.055, 0.07], Teeth: [0.8, 0.76, 0.66], Tongue: [0.5, 0.12, 0.14] };
 const merged = items.filter(([n]) => small[n]).map(([n, p]) => tint(L.simplifyPart(L.clonePart(p), 0.3, 0.2), small[n]));
-const far = [['Fur', L.joinParts([farCoat, ...merged].map((p) => ({ ...p, nor: p.nor ?? L.weldedNormals(p) }))), mat('Fur')], ...items.filter(([n]) => n !== 'Fur' && n !== 'Pad' && !small[n]).map(([n, p, m]) => [n, L.simplifyPart(L.clonePart(p), n === 'Eye' ? 0.4 : 0.35, 0.05), m])];
+const far = [['Fur', L.joinParts([farCoat, ...merged].map((p) => ({ ...p, nor: p.nor ?? L.weldedNormals(p) }))), mat('Fur')], ...items.filter(([n]) => n !== 'Fur' && n !== 'Pad' && !small[n]).map(([n, p, m]) => [n, p.lite ?? L.simplifyPart(L.clonePart(p), n === 'Eye' ? 0.4 : 0.35, 0.05), m])];
 const tris = [0, 0];
 [items, far].forEach((list, lod) => {
   const mesh = doc.createMesh(ID + (lod ? '_LOD1' : ''));
   for (const [n, q, m] of list) {
     const p = warp(q, true);
-    if (n !== 'Fur' && !p.keepCol) p.col = null;
+    if (n !== 'Fur' && !p.keepCol && !K.keepCol?.includes(n)) p.col = null;
     if (!p.nor || ['Armour', 'Scar', 'Vein'].includes(n)) p.nor = L.weldedNormals(p);
     tris[lod] += p.idx.length / 3; mesh.addPrimitive(L.writePrim(doc, buf, p, m));
   }
@@ -203,14 +243,14 @@ function clip(name, keys) {
   for (let i = 0; i <= N; i++) out.set(hip.map((h, k) => h + val('at', times[i], k)), i * 3);
   add('Hips', 'translation', out);
 }
-/** Tính góc chân để bàn chân đứng yên tại chỗ khi hông dời `at` và thân ngả `pitch` (mặt phẳng dọc thân). */
+/** Tính góc chân để bàn chân đứng yên tại chỗ khi hông dời `at` và thân ngả `pitch` (mặt phẳng dọc thân); `step` dời chỗ đặt của từng bàn chân, ví dụ { Front_R: [cao, tới] }. */
 const rest = new Map([...bones].filter(([, n]) => !n.getMesh()).map(([n, b]) => [n, b.getWorldTranslation()]));
 function plant(key, which) {
   const at = key.at ?? [0, 0, 0], pitch = key.Hips?.[0] ?? 0, hip = rest.get('Hips'), ang = (v) => Math.atan2(v[1], v[0]), rot = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
-  const out = { ...key };
+  const { step, ...out } = key;
   for (const leg of which) for (const s of ['L', 'R']) {
-    const [u, l, p] = ['Upper', 'Lower', 'Pastern'].map((n) => rest.get(`${leg}_${n}_${s}`).slice(1));
-    const top = rot([u[0] - hip[1], u[1] - hip[2]], pitch), T = rot([p[0] - (top[0] + hip[1] + at[1]), p[1] - (top[1] + hip[2] + at[2])], -pitch);
+    const [u, l, p] = ['Upper', 'Lower', 'Pastern'].map((n) => rest.get(`${leg}_${n}_${s}`).slice(1)), go = step?.[`${leg}_${s}`] ?? [0, 0];
+    const top = rot([u[0] - hip[1], u[1] - hip[2]], pitch), T = rot([p[0] + go[0] - (top[0] + hip[1] + at[1]), p[1] + go[1] - (top[1] + hip[2] + at[2])], -pitch);
     const a1 = [l[0] - u[0], l[1] - u[1]], a2 = [p[0] - l[0], p[1] - l[1]], L1 = Math.hypot(...a1), L2 = Math.hypot(...a2), d = Math.hypot(...T);
     const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), f0 = wrap(ang(a2) - ang(a1)), f = Math.sign(f0) * Math.acos(clamp((d * d - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1)), b = f - f0;
     const e = rot(a2, b), a = wrap(ang(T) - ang([a1[0] + e[0], a1[1] + e[1]]));
@@ -225,12 +265,15 @@ clip('Attack', [[0, {}], [0.24, plant(crouch, ['Front', 'Hind'])],
   [0.5, { at: [0, 0.02, 0.32], Hips: [0.02], Neck1: [0.42], Neck2: [0.12], Head: [-0.12, 0, 0.18], Jaw: [0.06], Front_Upper_L: [-0.75], Front_Upper_R: [-0.35], Front_Lower_L: [0.2], ...both('Hind_Upper', [0.55]), ...both('Hind_Lower', [-0.1]), Tail1: [0.3], ...both('Ear', [-0.6]) }],
   [0.68, plant({ at: [0, -0.04, 0.14], Neck1: [0.2, 0.18], Head: [0, 0.2, -0.22], Jaw: [0.05], Tail1: [0.1] }, ['Front', 'Hind'])], [1, {}]]);
 const low = { at: [0, -0.14, -0.06], Hips: [0.04], Neck1: [0.3], Neck2: [0.1], Head: [-0.34], Jaw: [0.42], ...both('Front_Upper', [-0.5]), ...both('Front_Lower', [0.95]), ...both('Front_Pastern', [-0.45]), ...both('Hind_Upper', [-0.55]), ...both('Hind_Lower', [0.95]), ...both('Hind_Pastern', [-0.42]), Tail1: [0.55], ...both('Ear', [-0.7]) };
-clip('Charge', [[0, {}], [0.3, plant(low, ['Front', 'Hind'])], ...[0.45, 0.6, 0.75, 0.9, 1.05].map((t, i) => [t, plant({ ...low, Head: [-0.34, i % 2 ? 0.05 : -0.05, i % 2 ? 0.04 : -0.04], Jaw: [i % 2 ? 0.5 : 0.36], at: [i % 2 ? 0.006 : -0.006, -0.145, -0.07 - i * 0.012] }, ['Front', 'Hind'])]), [1.2, plant({ ...low, at: [0, -0.17, -0.14], Neck1: [0.1] }, ['Front', 'Hind'])]]);
+if (K.clips?.Charge) clip('Charge', K.clips.Charge({ plant, both, low }));
+else clip('Charge', [[0, {}], [0.3, plant(low, ['Front', 'Hind'])], ...[0.45, 0.6, 0.75, 0.9, 1.05].map((t, i) => [t, plant({ ...low, Head: [-0.34, i % 2 ? 0.05 : -0.05, i % 2 ? 0.04 : -0.04], Jaw: [i % 2 ? 0.5 : 0.36], at: [i % 2 ? 0.006 : -0.006, -0.145, -0.07 - i * 0.012] }, ['Front', 'Hind'])]), [1.2, plant({ ...low, at: [0, -0.17, -0.14], Neck1: [0.1] }, ['Front', 'Hind'])]]);
 clip('Death', [[0, {}], [0.2, { at: [0.02, -0.06, -0.06], Neck1: [-0.4, 0.3], Head: [0.2], Jaw: [0.6], ...both('Front_Upper', [-0.3]), ...both('Front_Lower', [0.7]) }],
   [0.6, { at: [0.12, -0.3, -0.04], Hips: [0, 0, 0.85], Neck1: [0.1, 0, 0.1], Jaw: [0.4], ...both('Front_Upper', [-0.5]), ...both('Front_Lower', [0.8]), ...both('Hind_Upper', [-0.3]), ...both('Hind_Lower', [0.5]) }],
   [0.9, { at: [0.2, -0.45, 0], Hips: [0, 0, 1.52], Neck1: [0.1, 0, 0.12], Head: [0.05, 0, 0.05], Jaw: [0.25], Front_Upper_L: [-0.55], Front_Upper_R: [-0.25], Front_Lower_L: [0.5], Front_Lower_R: [0.35], Hind_Upper_L: [-0.3], Hind_Upper_R: [0.05], Hind_Lower_L: [0.4], Hind_Lower_R: [0.2], Tail1: [-0.4, 0, 0.1] }],
   [1.3, { at: [0.2, -0.445, 0], Hips: [0, 0, 1.55], Neck1: [0.05, 0, 0.14], Head: [0.1, 0, 0.05], Jaw: [0.18], Front_Upper_L: [-0.5], Front_Upper_R: [-0.2], Front_Lower_L: [0.55], Front_Lower_R: [0.4], Hind_Upper_L: [-0.28], Hind_Upper_R: [0.05], Hind_Lower_L: [0.45], Hind_Lower_R: [0.25], Tail1: [-0.5, 0, 0.1] }]]);
 
-root.getAsset().copyright = `"${K.title}" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0, modified`;
+for (const [n, make] of Object.entries(K.clips ?? {})) if (n !== 'Charge') clip(n, make({ plant, both, low, crouch }));
+
+root.getAsset().copyright = `"${K.title}"${K.also ? ` and "${K.also}"` : ''} by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0, modified`;
 await doc.transform(resample(), prune({ keepLeaves: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizeColor: 16 }));
 await L.io.write(OUT, doc); console.log(OUT, 'tam giác', tris.map(Math.round).join(' / '), items.map(([n, p]) => `${n} ${p.idx.length / 3}`).join(', '), Math.round(statSync(OUT).size / 1024) + ' KB');

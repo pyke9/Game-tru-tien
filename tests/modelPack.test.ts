@@ -17,9 +17,10 @@ describe('model đã nén', () => {
     }
     expect(readdirSync(`${DIR}/anh`).sort()).toEqual([...used].sort());
   });
-  it('cả bộ không quá 40 MB', () => {
+  // Mốc 40 MB đặt khi có 58 sinh vật. Phần K thêm một loài, một boss, lò rèn và hai bộ trang phục (khoảng 2,3 MB).
+  it('cả bộ không quá 44 MB', () => {
     const all = [...files.map((f) => `${DIR}/${f}`), ...readdirSync(`${DIR}/anh`).map((f) => `${DIR}/anh/${f}`)];
-    expect(all.reduce((n, f) => n + statSync(f).size, 0) / 1048576).toBeLessThan(40);
+    expect(all.reduce((n, f) => n + statSync(f).size, 0) / 1048576).toBeLessThan(44);
   });
   it('ảnh chung chỉ giữ một nguồn, ảnh riêng để nguyên', () => {
     const make = (name: string) => { const map = new Texture(); map.name = name; return new Mesh(undefined, new MeshBasicMaterial({ map })); };

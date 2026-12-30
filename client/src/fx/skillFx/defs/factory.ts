@@ -113,3 +113,13 @@ export function skillFxDef(id: string, override: Partial<SkillFxDef> = {}): Skil
     ...override,
   };
 }
+
+/**
+ * Chiêu đại diện của môn phái: thay lớp tung chiêu bằng các mảnh dùng chung (`fx/parts.ts`). Lớp đầu tiên là dáng nhận ra
+ * môn phái, còn lại khi đông người. Vòng đất chỉ có viền và không dùng cam đỏ, để dành cho báo đòn của quái.
+ */
+export function signatureFx(id: string, release: readonly (readonly [builder: string, particles: number, color: number, params: FxLayer['params']])[]): SkillFxDef {
+  const def = skillFxDef(id);
+  def.phases.release = { ...def.phases.release!, layers: release.map(([builder, particles, color, params]) => ({ builder, particles, color, params: { ...params, variant: id } })) };
+  return def;
+}

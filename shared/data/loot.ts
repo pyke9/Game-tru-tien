@@ -103,6 +103,27 @@ export const LOOT: Record<string, LootTable> = {
       { item: 'pot_hp_2', chance: 1, min: 2, max: 4 },
     ],
   },
+  nham_lang: {
+    gold: [12, 22],
+    drops: [
+      { item: 'mat_luyen_thach', chance: 0.14 },
+      { item: 'mat_thach_phien', chance: 0.5 },
+      { item: 'pot_hp_2', chance: 0.06 },
+      { item: 'body_thach_tam', chance: 0.02 },
+      { weaponTier: 2, chance: 0.03 },
+      { item: 'body_2', chance: 0.02 },
+    ],
+  },
+  nham_giac_vuong: {
+    gold: [90, 160],
+    drops: [
+      { item: 'mat_luyen_thach', chance: 1, min: 3, max: 6 },
+      { item: 'body_thach_tam', chance: 0.35 },
+      { weaponTier: 3, chance: 0.5 },
+      { item: 'head_3', chance: 0.3 },
+      { item: 'pot_hp_2', chance: 1, min: 2, max: 4 },
+    ],
+  },
 };
 
 for (const g of HUNTING_GROUNDS) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CALM_SKY } from '../comfort';
 import { TRIB, type Strike, type TribView } from '../../../shared/breakthrough';
 import { SIM_HZ } from '../../../shared/constants';
 import { ALTAR } from '../../../shared/journey';
@@ -176,6 +177,8 @@ export class TribulationScene {
   storm = 0;
   /** 0..1: chớp đang lóe. */
   flash = 0;
+  /** Bớt chớp: tia sét không nhấp nháy, mây không lóe trắng. */
+  calm = false;
   private clouds = cloudVortex();
   private motes = new MoteField(90, 2.4, 2.2, 0.085);
   private gather = new MoteField(420, 11, 5, 0.14);
@@ -262,7 +265,7 @@ export class TribulationScene {
       g.add(mesh);
     }
     this.play(g, 0.42, (t) => {
-      const flicker = t < 0.25 || Math.sin(t * 60) > -0.2 ? 1 : 0.25;
+      const flicker = this.calm || t < 0.25 || Math.sin(t * 60) > -0.2 ? 1 : 0.25;
       for (const [mat, o] of mats) mat.opacity = o * (1 - t) * flicker;
     });
     const [x, z] = spots[0] ?? [ev.x, ev.z];
@@ -336,7 +339,7 @@ export class TribulationScene {
     if (this.clouds.visible) {
       cloud.uTime.value = time;
       cloud.uK.value = this.storm;
-      cloud.uFlash.value = this.flash;
+      cloud.uFlash.value = this.flash * (this.calm ? CALM_SKY : 1);
       if (trib) cloud.uTint.value.setHex(tint.bolt);
     }
     const wall = this.wall.material.uniforms;
@@ -371,7 +374,7 @@ export class TribulationScene {
       if (this.decals.has(key)) continue;
       const shape: DecalShape = s.sh === 'circle' ? { kind: 'circle', r: s.r }
         : s.sh === 'cone' ? { kind: 'cone', r: s.r, angle: s.a ?? Math.PI / 2 } : { kind: 'line', len: s.r, width: s.w ?? 3 };
-      this.decals.set(key, createGroundDecal(this.scene, this.hf, shape, s, s.yaw, color, (1000 * s.from) / SIM_HZ, (1000 * s.at) / SIM_HZ));
+      this.decals.set(key, createGroundDecal(this.scene, this.hf, shape, s, s.yaw, color, (1000 * s.from) / SIM_HZ, (1000 * s.at) / SIM_HZ, { style: 'danger' }));
     }
     for (const [key, d] of this.decals) {
       if (keep.has(key)) d.update((1000 * tick) / SIM_HZ);

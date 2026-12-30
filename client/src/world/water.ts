@@ -3,6 +3,7 @@ import { WATER_LEVEL, WORLD_SIZE } from '../../../shared/constants';
 import type { Heightfield } from '../../../shared/terrain';
 import type { SkyState } from './skyState';
 import { SKY, SUN_DIR } from './sky';
+import { coverTexture, GLSL_COVER } from './groundCover';
 import { GLSL_NOISE, GLSL_TERRAIN, globalUniforms, terrainUniforms } from './shared';
 import { terrainWeatherUniforms } from './terrain';
 
@@ -87,6 +88,7 @@ export function fragmentShader(useReflection: boolean): string {
     varying vec4 vReflect;
     ${COMMON_FRAG}
     ${GLSL_TERRAIN}
+    ${GLSL_COVER}
     ${GLSL_NOISE}
     #include <fog_pars_fragment>
     ${RIPPLE_FN}
@@ -148,6 +150,13 @@ export function fragmentShader(useReflection: boolean): string {
       // Bọt sóng ven bờ.
       float foamLine = smoothstep(0.7, 0.0, depth) * (0.55 + 0.45 * sin(depth * 9.0 - uTime * 2.2 + vnoise(vWPos.xz * 0.6) * 5.0));
       float foam = smoothstep(0.35, 0.8, foamLine * vnoise(vWPos.xz * 2.5 + uTime * 0.3) * 1.6);
+      // Nước vỗ quanh đá và chân thác: vòng bọt đứt đoạn, loang ra rồi co lại theo nhịp sóng.
+      float hit = groundCover(vWPos.xz).b;
+      if (hit > 0.02) {
+        float lap = hit + 0.12 * sin(uTime * 1.7 + vnoise(vWPos.xz * 0.8) * 6.0);
+        float lace = vnoise(vWPos.xz * 4.5 + uTime * 0.5) * 0.6 + vnoise(vWPos.xz * 9.0 - uTime * 0.7) * 0.4;
+        foam = max(foam, smoothstep(0.18, 0.75, lap) * smoothstep(0.38, 0.62, lace + lap * 0.18));
+      }
       foam = max(foam, smoothstep(0.25, 0.9, rh) * 0.5);
       col = mix(col, vec3(0.95, 0.97, 1.0), foam * 0.85);
 
@@ -197,6 +206,7 @@ export function createWater(hf: Heightfield): WaterRenderer {
     });
     Object.assign(mat.uniforms, terrainUniforms(hf), {
       uTime: globalUniforms.uTime,
+      uCover: { value: coverTexture(hf) },
       uRainRipples: terrainWeatherUniforms.uRainRipples,
       uRipples: { value: rippleData },
       sunDir: { value: SUN_DIR.clone() },

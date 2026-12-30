@@ -10,7 +10,24 @@ export interface TelegraphDef {
   windup?: number;
 }
 
+/** Bán kính thân người chơi (mét): đòn trúng khi thân chạm vùng, nên mép vẽ trên đất nới thêm bấy nhiêu. */
+export const PLAYER_BODY = 0.4;
+/** Tốc độ cú lao (m/s). */
+export const DASH_SPEED = 18;
+
 export const TG_WINDUP = { monster: 1, boss: 1.5 } as const;
+
+const DASHERS = new Set(['thanh_lang', 'hac_phong_vuong', 'nham_lang', 'nham_giac_vuong']);
+
+/** Chiêu báo trước này là cú lao cả thân (húc, vồ): báo đòn xong mới lao và quét trúng dọc đường. */
+export function isDash(monsterId: string, shape?: string): boolean {
+  return monsterId === 'da_tru' || (shape === 'line' && DASHERS.has(monsterId));
+}
+
+/** Vùng của Mộc Linh là chiêu tự hồi máu: cần ngắt, không cần né. */
+export function isHealZone(monsterId: string): boolean {
+  return monsterId === 'moc_linh';
+}
 
 export function telegraphWindup(def: MonsterDef): number {
   const custom = def.special?.windup;

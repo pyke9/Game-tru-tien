@@ -1,5 +1,6 @@
 import { cleanSave } from './saveData';
 import { readTravel } from '../shared/expeditions';
+import { readField, type FieldSave } from '../shared/field';
 import { readCultivation, type Cultivation } from '../shared/breakthrough';
 import { readRoot, type ElementId } from '../shared/elements';
 import { readKin, type Kin } from '../shared/kin';
@@ -53,6 +54,8 @@ export interface CharacterRecord {
   quests: QuestLog;
   travel?: import('../shared/expeditions').Travel;
   journey?: Journey;
+  /** Linh mạch đã khai, thảo đã hái, ơn cũ; hồ sơ cũ chưa có. */
+  field?: FieldSave;
   /** Tâm cảnh, số lần đột phá hụt, thương thế. Nhân vật cũ thiếu trường này nhận mức khởi đầu. */
   cult?: Cultivation;
   /** Hảo cảm và kỳ ngộ; hồ sơ cũ chưa có. */
@@ -88,6 +91,7 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
     ...(r as CharacterRecord),
     ...cleanSave(r,log),
     ...(r.travel ? { travel: readTravel(r.travel) } : {}),
+    ...(r.field ? { field: readField(r.field) } : {}),
     ...(r.journey ? { journey: readJourney(r.journey) } : {}),
     ...(r.cult ? { cult: readCultivation(r.cult) } : {}),
     ...(r.kin ? { kin: readKin(r.kin) } : {}),

@@ -10,6 +10,7 @@ import { activePerk, shopPrice, type KinView } from '../../../shared/kin';
 import type { ClientMessage, SelfCombat } from '../../../shared/protocol';
 import type { TradeView } from '../../../shared/social';
 import { GameWindow, bindTooltip, confirmBox, esc, itemIconHtml, itemTooltip } from './window';
+import type { Wearer } from '../../../shared/itemInsight';
 import { glyph, type Glyph } from './icons';
 
 /** Hình mờ gợi ý loại đồ của ô đang trống. */
@@ -29,6 +30,8 @@ export interface UiState {
   me: SelfCombat | null;
   kin: KinView | null;
   path: import('../../../shared/path').PathView | null;
+  /** Việc ngoài thực địa quanh chỗ đứng. */
+  field?: import('../../../shared/field').FieldView | null;
   /** NPC đang mở cửa hàng (để chuột phải trong túi = bán). */
   shopNpc: string | null;
   /** Giao dịch đang diễn ra (chuột phải trong túi = thêm/bỏ khỏi đề nghị). */
@@ -41,6 +44,14 @@ export interface UiState {
 
 export function initialUiState(sect: SectDef, level: number, exp: number): UiState {
   return { sect, level, exp, gold: 0, bag: emptyBag(), eq: {}, enh: {}, quests: { active: {}, done: [] }, me: null, kin: null, path: null, shopNpc: null, trade: null, forgeOpen: false, guild: null };
+}
+
+/** Người đang xem món đồ, để tính món đó đổi chiêu và sức chịu đòn ra sao. */
+export function wearerOf(st: UiState): Wearer {
+  return {
+    sect: st.sect, level: st.level, eq: st.eq, enh: st.enh, root: st.root, dao: st.me?.dao,
+    pet: petBonus(st.me?.pets?.find((p) => p.id === st.me?.activePet)),
+  };
 }
 
 export interface UiActions {
@@ -117,6 +128,7 @@ export class BagWindow extends GameWindow {
           e: s!.e,
           compare: def.slot ? this.st.eq[def.slot] : undefined,
           compareE: def.slot ? this.st.enh[def.slot] : undefined,
+          wearer: wearerOf(this.st),
           hint,
         });
       });
@@ -294,6 +306,7 @@ export class ShopWindow extends GameWindow {
         return itemTooltip(def, this.st.sect, this.st.level, {
           compare: def.slot ? this.st.eq[def.slot] : undefined,
           compareE: def.slot ? this.st.enh[def.slot] : undefined,
+          wearer: wearerOf(this.st),
         });
       });
     });

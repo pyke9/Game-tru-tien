@@ -1,4 +1,6 @@
 import { PORTRAITS } from '../assets';
+import { comfort } from '../comfort';
+import { placeAt } from './places';
 import { GUILD_NPC } from '../../../shared/guild';
 import { recipesOf } from '../../../shared/data/recipes';
 import { getItem, weaponFor } from '../../../shared/data/items';
@@ -23,6 +25,7 @@ import { chapterText } from './journeyUi';
 import { bondHtml, bondLevelOf, giftedToday, perkOf } from './kinUi';
 import { TASTES, TOPICS, getTopic } from '../../../shared/data/npcStory';
 import { BOND, PERKS, giftTaste, topicLock } from '../../../shared/kin';
+import { FIELD_NODES } from '../../../shared/field';
 import { destination, episodes } from '../../../shared/journey';
 
 const bagCounter = (st: UiState) => (id: string) => countItem(st.bag, id);
@@ -39,6 +42,7 @@ export function isComplete(st: UiState, q: QuestDef): boolean {
 export function objectiveText(o: Objective): string {
   if (o.type === 'kill') return `Hạ ${getMonster(o.monster)?.name}`;
   if (o.type === 'collect') return `Thu thập ${getItem(o.item)?.name}`;
+  if (o.type === 'field') return o.site === 'loi_dinh' ? 'Dẫn sét vào cột sắt' : 'Giải mộng bên lư hương';
   return `Gặp ${getNpc(o.npc)?.name}`;
 }
 
@@ -95,6 +99,12 @@ export function questDestination(st: UiState, q: QuestDef, from: { x: number; z:
       const n = getNpc(o.npc)!;
       return { x: n.x, z: n.z, label: n.name };
     }
+    if (o.type === 'field') {
+      const mask = st.quests.active[q.id]?.[i] ?? 0;
+      const n = FIELD_NODES.find((x) => x.site === o.site && !(mask & (1 << x.index!)));
+      if (n) return { x: n.at[0], z: n.at[1], label: o.site === 'loi_dinh' ? 'Cột sắt' : 'Lư hương' };
+      continue;
+    }
     const monster = o.type === 'kill' ? o.monster : Object.entries(LOOT).find(([, t]) => t.drops.some((d) => d.item === o.item))?.[0];
     const zones = SPAWN_ZONES.filter((z) => z.monsterId === monster);
     let best: (typeof zones)[number] | null = null;
@@ -102,6 +112,14 @@ export function questDestination(st: UiState, q: QuestDef, from: { x: number; z:
     if (best) return { x: best.x, z: best.z, label: getMonster(best.monsterId)?.name ?? '' };
   }
   return null;
+}
+
+/** Thanh Y mách chỗ thảo theo trời đang ẩm hay khô, để biết mà đi dù không nhìn bảng nào. */
+function herbTalk(st: UiState): string {
+  if (st.level < 10) return '';
+  return st.field?.wet
+    ? ' Trời đang ẩm đấy! Vũ Lộ Thảo nở ven đường tây và trong rừng trúc, thấy đốm sáng xanh thì tới.'
+    : ' Trời khô thì Vũ Lộ Thảo khép lá. Cần gấp thì ra sau thác Hồ An, ở đó hơi nước quanh năm.';
 }
 
 // ======================= Hội thoại NPC =======================
@@ -150,7 +168,7 @@ export class NpcDialog extends GameWindow {
         : `<div class="npc-portrait blank" aria-hidden="true" style="--npc:#${npc.trim.toString(16).padStart(6, '0')}"><b>${esc(npc.name.split(' ').at(-1)!)}</b></div>`;
       const lv = bondLevelOf(st)(npc.id);
       const taste = TASTES[npc.id];
-      html += bondHtml(st, npc.id) + `<p class="npc-text">${esc(this.said ?? (lv && taste ? taste.greet[lv - 1] : npc.greeting))}</p>`;
+      html += bondHtml(st, npc.id) + `<p class="npc-text">${esc(this.said ?? (lv && taste ? taste.greet[lv - 1] : npc.greeting))}${npc.id === 'thanh_y' && !this.said ? esc(herbTalk(st)) : ''}</p>`;
       const rows: string[] = [];
       const actions: (() => void)[] = [];
       for (const id of Object.keys(st.quests.active)) {
@@ -336,12 +354,13 @@ export class QuestTracker {
       const done = isComplete(this.st, q);
       const prog = progressOf(this.st, q);
       const dest = questDestination(this.st, q, pos);
+      const where = dest && placeAt(dest.x, dest.z)?.name;
       const objs = done
         ? `<div class="qt-obj done">Về gặp ${esc(getNpc(q.turnIn)!.name)}</div>`
         : q.objectives
             .map((o, i) => `<div class="qt-obj ${prog[i] >= objectiveTarget(o) ? 'done' : ''}">${objectiveText(o)}${o.type === 'talk' ? '' : ` ${prog[i]}/${objectiveTarget(o)}`}</div>`)
             .join('');
-      html += `<div class="qt-quest"><div class="qt-name ${done ? 'ready' : ''}">${esc(q.name)} ${dest ? this.arrow(pos, dest, camYaw) : ''}</div>${objs}</div>`;
+      html += `<div class="qt-quest"><div class="qt-name ${done ? 'ready' : ''}">${esc(q.name)} ${dest ? this.arrow(pos, dest, camYaw) : ''}</div>${objs}${where ? `<div class="qt-place">${esc(where)}</div>` : ''}</div>`;
     }
     if (html !== this.lastHtml) {
       this.el.innerHTML = html;
@@ -351,6 +370,7 @@ export class QuestTracker {
 
   /** Mũi tên chỉ hướng (so với hướng camera) và khoảng cách, làm tròn để DOM không đổi liên tục. */
   private arrow(from: { x: number; z: number }, to: { x: number; z: number }, camYaw: number): string {
+    if (!comfort.guide) return '';
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const dist = Math.hypot(dx, dz);

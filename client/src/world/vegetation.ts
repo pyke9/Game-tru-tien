@@ -3,7 +3,11 @@ import { mulberry32 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
 import { computeVegetationSpots, type VegetationSpecies, type VegetationSpot } from '../../../shared/world/vegetationLayout';
 import { LodInstances } from './lodInstances';
-import { addWind, displace, mergeColored } from './shared';
+import { barkTexture, foliageAtlas, LEAF_CUT } from './foliageAtlas';
+import { displace, mergeColored, seeThrough, addWind, treeFade } from './shared';
+import { rockMaterial } from './rocks';
+import { OLD_TREE } from '../../../shared/world/scenery';
+import { ancientTree, blossomTree, broadTree, bush, mapleTree, pineTree } from './treeShapes';
 
 /**
  * Cây cỏ rải tất định theo seed (mọi người chơi thấy giống nhau): mỗi loài một cặp InstancedMesh thân + tán,
@@ -14,80 +18,7 @@ type Species = VegetationSpecies;
 
 const rngOf = (seed: number) => mulberry32(seed);
 
-// ---------- Hình từng loài (đơn vị: cây cao ~6–9 m với scale 1) ----------
-
-function pineGeo(seed: number) {
-  const r = rngOf(seed);
-  const trunk = mergeColored([{ geo: new THREE.CylinderGeometry(0.16, 0.34, 3.2, 7).translate(0, 1.6, 0), color: 0x5b3f2a, jitter: 0.25 }]);
-  const parts = [];
-  const layers = 6;
-  for (let i = 0; i < layers; i++) {
-    const t = i / (layers - 1);
-    const rad = 2.3 * (1 - t * 0.78);
-    const cone = new THREE.ConeGeometry(rad, 2.1 - t * 0.6, 9, 1, true).translate(0, 2.4 + t * 5.0, 0);
-    // Rủ nhẹ mép tán + lệch ngẫu nhiên.
-    const P = cone.attributes.position;
-    for (let k = 0; k < P.count; k++) {
-      const y = P.getY(k);
-      const d = Math.hypot(P.getX(k), P.getZ(k));
-      if (d > rad * 0.6) P.setY(k, y - 0.25 - r() * 0.25);
-    }
-    cone.computeVertexNormals();
-    parts.push({ geo: cone, color: new THREE.Color(0x24493f).lerp(new THREE.Color(0x47705a), t * 0.7), jitter: 0.3 });
-  }
-  return { trunk, crown: mergeColored(parts), crownH: 2 };
-}
-
-function blobCrown(seed: number, center: THREE.Vector3, spread: number, n: number, colA: number, colB: number, size: number, low = false) {
-  const r = rngOf(seed);
-  const parts = [];
-  for (let i = 0; i < n; i++) {
-    const g = displace(new THREE.IcosahedronGeometry(size * (0.75 + r() * 0.45), low ? 1 : 2), size * 0.18, seed + i, 1.3);
-    const a = r() * Math.PI * 2;
-    const d = i === 0 ? 0 : spread * (0.5 + r() * 0.5);
-    g.scale(1, 0.78, 1);
-    const at = new THREE.Vector3(center.x + Math.cos(a) * d, center.y + (r() - 0.3) * size * 0.7, center.z + Math.sin(a) * d);
-    g.translate(at.x, at.y, at.z);
-    // Pháp tuyến tỏa từ tâm khối lá: tán chuyển sáng tối mềm như mảng mực loang, không lộ mặt tam giác.
-    const P = g.attributes.position;
-    const N = g.attributes.normal;
-    const v = new THREE.Vector3();
-    for (let k = 0; k < P.count; k++) {
-      v.fromBufferAttribute(P, k).sub(at).normalize();
-      N.setXYZ(k, v.x, v.y, v.z);
-    }
-    parts.push({ geo: g, color: new THREE.Color(colA).lerp(new THREE.Color(colB), r()), jitter: 0.1, seed: seed + i * 7 });
-  }
-  return mergeColored(parts);
-}
-
-function branchyTrunk(seed: number, h: number, color: number, branches: number) {
-  const r = rngOf(seed);
-  const parts = [{ geo: new THREE.CylinderGeometry(0.22, 0.42, h, 8).translate(0, h / 2, 0), color, jitter: 0.25 }];
-  for (let i = 0; i < branches; i++) {
-    const a = (i / branches) * Math.PI * 2 + r();
-    const len = 1.6 + r();
-    const b = new THREE.CylinderGeometry(0.08, 0.16, len, 6).translate(0, len / 2, 0);
-    b.rotateZ(0.9 + r() * 0.3);
-    b.rotateY(a);
-    b.translate(0, h * (0.65 + r() * 0.25), 0);
-    parts.push({ geo: b, color, jitter: 0.25 });
-  }
-  return mergeColored(parts);
-}
-
-function broadGeo(seed: number, low = false) {
-  return { trunk: branchyTrunk(seed, 3.4, 0x5e4630, 3), crown: blobCrown(seed, new THREE.Vector3(0, 5.2, 0), 1.7, 6, 0x3c6a4c, 0x7c9d62, 1.8, low), crownH: 3.5 };
-}
-function blossomGeo(seed: number, low = false) {
-  return { trunk: branchyTrunk(seed, 2.8, 0x4a3328, 4), crown: blobCrown(seed, new THREE.Vector3(0, 4.3, 0), 2.0, 7, 0xe9aebf, 0xfbe3e6, 1.45, low), crownH: 3 };
-}
-function mapleGeo(seed: number, low = false) {
-  return { trunk: branchyTrunk(seed, 3.0, 0x4d3426, 3), crown: blobCrown(seed, new THREE.Vector3(0, 4.6, 0), 1.6, 6, 0xb04a34, 0xdd8f4a, 1.6, low), crownH: 3 };
-}
-function bushGeo(seed: number, low = false) {
-  return { trunk: null, crown: blobCrown(seed, new THREE.Vector3(0, 0.55, 0), 0.6, 3, 0x3d6849, 0x6b8e5c, 0.7, low), crownH: 0.3 };
-}
+// ---------- Tre dựng ở đây, các cây khác ở `treeShapes.ts` ----------
 
 function bambooGeo(seed: number, low = false) {
   const r = rngOf(seed);
@@ -132,7 +63,7 @@ function bambooGeo(seed: number, low = false) {
       leaves.push({ geo: leaf, color: new THREE.Color(0x4c8052).lerp(new THREE.Color(0x92b070), r()), jitter: 0.2 });
     }
   }
-  return { trunk: mergeColored(stalks), crown: mergeColored(leaves), crownH: 5 };
+  return { trunk: mergeColored(stalks), crown: mergeColored(leaves) };
 }
 
 function rockGeo(seed: number) {
@@ -140,20 +71,22 @@ function rockGeo(seed: number) {
   const g = displace(new THREE.DodecahedronGeometry(1, 1), 0.28, seed, 1.1);
   g.scale(1 + r() * 0.6, 0.6 + r() * 0.4, 1 + r() * 0.4);
   const geo = mergeColored([{ geo: g, color: 0x8b867c, jitter: 0.35 }]);
-  // Rêu phủ mặt trên.
-  const N = geo.attributes.normal;
-  const C = geo.attributes.color;
-  const moss = new THREE.Color(0x58743c);
-  const c = new THREE.Color();
-  for (let i = 0; i < N.count; i++) {
-    const up = N.getY(i);
-    if (up > 0.55) {
-      c.setRGB(C.getX(i), C.getY(i), C.getZ(i)).lerp(moss, THREE.MathUtils.smoothstep(up, 0.55, 0.85) * 0.85);
-      C.setXYZ(i, c.r, c.g, c.b);
-    }
-  }
   geo.translate(0, 0.2, 0);
-  return { trunk: geo, crown: null, crownH: 0 };
+  return { trunk: geo, crown: null };
+}
+
+/** Nắng chiếu từ phía sau xuyên qua lá: nhìn về phía mặt trời thì mép và khe tán sáng lên. Gọi sau `addWind`. */
+function glowThrough(mat: THREE.Material): void {
+  const before = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    before.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.6) * directionalLights[0].color * pow(max(0.0, dot(-geometryViewDir, directionalLights[0].direction)), 3.0) * 0.04;
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => `${key}|glow`;
 }
 
 // ---------- Rải cây ----------
@@ -174,33 +107,54 @@ export class Vegetation {
     if ((p.x - this.lastX) ** 2 + (p.z - this.lastZ) ** 2 < 64) return;
     this.lastX = p.x;
     this.lastZ = p.z;
-    for (const l of this.lods) l.update(p, player, { far: TREE_FAR, radius: this.radius, shadow: this.shadowRadius });
+    for (const l of this.lods) l.update(p, player, { far: TREE_FAR, radius: this.radius + 8, shadow: this.shadowRadius });
   }
 
   constructor(hf: Heightfield) {
     const spots = computeVegetationSpots(hf);
 
     const crownMat = (wind: number, from: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
-      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...extra });
-      addWind(m, wind, from);
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: foliageAtlas(), alphaTest: LEAF_CUT, side: THREE.DoubleSide, roughness: 0.85, ...extra });
+      m.color.setScalar(1.22);
+      addWind(m, wind, from, undefined, true);
+      glowThrough(m);
+      seeThrough(m, true);
       return m;
     };
-    const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+    const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: barkTexture(), roughness: 0.95 });
+    // Thân uốn theo gió cùng mức với tán, nếu không lá rời khỏi cành.
+    addWind(trunkMat, 0.05, 2.5);
+    seeThrough(trunkMat, true);
+    const rockMat = rockMaterial(true);
     const tint = (base: number, varAmt: number) => (r: () => number) =>
       new THREE.Color(base).offsetHSL((r() - 0.5) * 0.04, (r() - 0.5) * varAmt, (r() - 0.5) * varAmt);
 
-    this.addSpecies('pine', spots.pine, pineGeo, trunkMat, crownMat(0.05, 2.5), tint(0xffffff, 0.2));
-    this.addSpecies('broad', spots.broad, broadGeo, trunkMat, crownMat(0.06, 3), tint(0xffffff, 0.25));
-    this.addSpecies('blossom', spots.blossom, blossomGeo, trunkMat, crownMat(0.07, 2.5, { emissive: new THREE.Color(0x3a1020), roughness: 0.7 }), tint(0xffffff, 0.12));
-    this.addSpecies('maple', spots.maple, mapleGeo, trunkMat, crownMat(0.06, 2.5), tint(0xffffff, 0.2));
-    this.addSpecies('bush', spots.bush, bushGeo, trunkMat, crownMat(0.08, 0.2), tint(0xffffff, 0.25));
+    this.addSpecies('pine', spots.pine, pineTree, trunkMat, crownMat(0.05, 2.5), tint(0xffffff, 0.2));
+    const leafMat = crownMat(0.05, 2.5);
+    this.addSpecies('broad', spots.broad, broadTree, trunkMat, leafMat, tint(0xffffff, 0.25));
+    this.addSpecies('blossom', spots.blossom, blossomTree, trunkMat, crownMat(0.05, 2.5, { emissive: new THREE.Color(0x1c080e), roughness: 0.7 }), tint(0xffffff, 0.12));
+    this.addSpecies('maple', spots.maple, mapleTree, trunkMat, crownMat(0.05, 2.5), tint(0xffffff, 0.2));
+    this.addSpecies('bush', spots.bush, bush, trunkMat, crownMat(0.08, 0.2), tint(0xffffff, 0.25));
     const bambooLeaf = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
     addWind(bambooLeaf, 0.12, 3, undefined, true);
     const bambooStalk = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
     addWind(bambooStalk, 0.035, 2);
+    seeThrough(bambooLeaf, true);
+    seeThrough(bambooStalk, true);
     this.addSpecies('bamboo', spots.bamboo, bambooGeo, bambooStalk, bambooLeaf, tint(0xffffff, 0.15));
     this.addSpecies('rock', spots.rock, rockGeo, rockMat, null, tint(0xffffff, 0.15));
+    // Cổ thụ ở khúc cua: một cây duy nhất nên không cần bản xa.
+    const old = ancientTree(7, false, 1, OLD_TREE.lean);
+    const oldTree = new THREE.Group();
+    for (const [g, m] of [[old.trunk!, trunkMat], [old.crown!, leafMat]] as const) {
+      const part = new THREE.Mesh(g, m);
+      part.castShadow = part.receiveShadow = true;
+      oldTree.add(part);
+    }
+    oldTree.position.set(OLD_TREE.x, hf.heightAt(OLD_TREE.x, OLD_TREE.z), OLD_TREE.z);
+    oldTree.scale.setScalar(OLD_TREE.scale);
+    oldTree.name = 'old-tree';
+    this.group.add(oldTree);
     this.group.name = 'vegetation';
   }
 
@@ -208,7 +162,7 @@ export class Vegetation {
   private addSpecies(
     name: Species,
     spots: VegetationSpot[],
-    build: (seed: number, low?: boolean) => { trunk: THREE.BufferGeometry | null; crown: THREE.BufferGeometry | null; crownH: number },
+    build: (seed: number, low?: boolean) => { trunk: THREE.BufferGeometry | null; crown: THREE.BufferGeometry | null },
     trunkMat: THREE.Material,
     crownMat: THREE.Material | null,
     tint: (r: () => number) => THREE.Color,
@@ -222,7 +176,7 @@ export class Vegetation {
       const list = spots.filter((_, i) => i % variants === v);
       if (!list.length) continue;
       const geo = build(v * 17 + name.length);
-      const thin = name === 'pine' || name === 'rock' ? null : build(v * 17 + name.length, true);
+      const thin = name === 'rock' ? null : build(v * 17 + name.length, true);
       for (const [g, mat, part] of [[geo.trunk, trunkMat, 'trunk'], [geo.crown, crownMat, 'crown']] as const) {
         if (!g || !mat) continue;
         const im = new THREE.InstancedMesh(g, mat, list.length);
@@ -237,8 +191,7 @@ export class Vegetation {
         im.receiveShadow = true;
         im.name = `${name}-${part}-${v}`;
         im.computeBoundingSphere();
-        // Thân cây ít mặt sẵn, chỉ tre là cần bản thưa.
-        const sparse = thin && (part === 'crown' ? thin.crown : name === 'bamboo' ? thin.trunk : null);
+        const sparse = thin && (part === 'crown' ? thin.crown : thin.trunk);
         const far = sparse && new THREE.InstancedMesh(sparse, mat, list.length);
         if (far) {
           far.instanceColor = im.instanceColor!.clone() as THREE.InstancedBufferAttribute;
@@ -255,6 +208,7 @@ export class Vegetation {
   /** Bán kính vẽ cây và bán kính cây đổ bóng (0 = cây không đổ bóng). */
   setRange(radius: number, shadowRadius: number): void {
     this.radius=radius;
+    treeFade.value=radius;
     this.shadowRadius=shadowRadius;
     this.lastX=Infinity;
     for (const l of this.lods) for (const m of l.meshes) m.castShadow = shadowRadius > 0;
