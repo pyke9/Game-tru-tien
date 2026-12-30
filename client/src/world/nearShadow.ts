@@ -72,6 +72,8 @@ export class NearShadow {
   private target: THREE.WebGLRenderTarget;
   private camera: THREE.OrthographicCamera;
   private depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
+  /** Cảnh riêng cho lượt vẽ này: dùng chung cảnh chính thì số đèn đổi qua lại, Three.js phải soát lại shader của mọi vật liệu ở mỗi khung hình. */
+  private readonly stage = new THREE.Scene();
   private matrix = new THREE.Matrix4();
   private pos = new THREE.Vector3();
   private quality: GfxQuality = 'high';
@@ -108,6 +110,8 @@ export class NearShadow {
     this.camera.layers.set(NEAR_SHADOW.layer);
     this.target.depthTexture = new THREE.DepthTexture(NEAR_SHADOW.mapSize, NEAR_SHADOW.mapSize);
     this.depthMaterial.colorWrite = false;
+    this.stage.overrideMaterial = this.depthMaterial;
+    this.stage.matrixWorldAutoUpdate = false;
     this.uniforms.uNearDepth.value = this.target.depthTexture;
     const gl = renderer.getContext();
     if (gl instanceof WebGL2RenderingContext) {
@@ -204,9 +208,14 @@ export class NearShadow {
   private renderDepth(center: THREE.Vector3, casters: readonly THREE.Object3D[]): void {
     this.pollQuery();
     const enabled: THREE.Object3D[] = [];
+    for (const root of casters) root.updateMatrixWorld(true);
+    // Chỉ mượn danh sách để vẽ, cha của nhân vật vẫn là cảnh chính.
+    this.stage.children = casters.slice();
     for (const root of casters) root.traverseVisible((o) => {
-      if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
-      this.receive(o);
+      if (!(o instanceof THREE.Mesh)) return;
+      // Mảnh nhận bóng không nhất thiết tự đổ bóng (nhân vật GLB đổ bóng bằng một lưới riêng).
+      if (o.receiveShadow || o.castShadow) this.receive(o);
+      if (!o.castShadow) return;
       if (!o.layers.isEnabled(NEAR_SHADOW.layer)) {
         o.layers.enable(NEAR_SHADOW.layer);
         enabled.push(o);
@@ -220,20 +229,18 @@ export class NearShadow {
     this.uniforms.uNearVp.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
 
     const oldTarget = this.renderer.getRenderTarget();
-    const oldOverride = this.scene.overrideMaterial;
     const oldAutoClear = this.renderer.autoClear;
     const shadows = this.renderer.shadowMap.autoUpdate;
     try {
       this.renderer.shadowMap.autoUpdate = false;
-      this.scene.overrideMaterial = this.depthMaterial;
       this.renderer.autoClear = true;
       this.beginQuery();
       this.renderer.setRenderTarget(this.target);
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.stage, this.camera);
     } finally {
       this.endQuery();
       this.renderer.setRenderTarget(oldTarget);
-      this.scene.overrideMaterial = oldOverride;
+      this.stage.children = [];
       this.renderer.autoClear = oldAutoClear;
       this.renderer.shadowMap.autoUpdate = shadows;
       for (const o of enabled) o.layers.disable(NEAR_SHADOW.layer);

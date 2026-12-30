@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { existsSync, readFileSync } from 'node:fs';
-import { MONSTER_MODELS, PORTRAITS } from '../client/src/assets';
+import { BEAST_MODELS, MONSTER_MODELS, PORTRAITS } from '../client/src/assets';
 import { ATTACK_PHASES, attackDuration } from '../client/src/entities/attackTiming';
 import { GltfMonster, modelProblems, type LoadedModel } from '../client/src/entities/gltfMonster';
 import { monsterFromFile, registerMonsterModel } from '../client/src/entities/modelLibrary';
 import { getMonster } from '../shared/data/monsters';
+import { getMount } from '../shared/data/mounts';
 import { getNpc } from '../shared/data/npcs';
+import { getPet } from '../shared/data/spiritPets';
 
 /** Model giả: khối cao 4 m, đáy ở y = 1, tay tên "arm" xoay theo từng clip. */
 function fake(clips = ['Idle', 'Walk', 'Attack']): LoadedModel {
@@ -49,7 +51,7 @@ describe('Model quái từ file GLB', () => {
     const [a, b] = [new GltfMonster(def, asset, src), new GltfMonster(def, asset, src)];
     const red = (m: GltfMonster) => {
       let r = 0;
-      m.root.traverse((o) => void (o instanceof THREE.Mesh && (r = (o.material as THREE.MeshStandardMaterial).emissive.r)));
+      m.root.traverse((o) => void (o instanceof THREE.Mesh && o.name !== 'ShadowCaster' && (r = (o.material as THREE.MeshStandardMaterial).emissive.r)));
       return r;
     };
     a.flashHit();
@@ -68,11 +70,11 @@ describe('Model quái từ file GLB', () => {
   });
   it('mỗi file quái có đủ động tác, bản nhẹ dưới nửa số tam giác, và ghi nguồn', () => {
     const credits = readFileSync('CREDITS.md', 'utf8');
-    for (const [id, a] of Object.entries(MONSTER_MODELS)) {
+    for (const [id, a] of Object.entries({ ...MONSTER_MODELS, ...BEAST_MODELS })) {
       const file = readFileSync(`client/public${a.url}`);
       const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString('utf8'));
       const clips = json.animations.map((x: { name: string }) => x.name);
-      for (const c of ['Idle', 'Walk', 'Run', 'Attack', 'Charge', 'Death']) expect(clips, `${id} ${c}`).toContain(c);
+      for (const c of id in MONSTER_MODELS ? ['Idle', 'Walk', 'Run', 'Attack', 'Charge', 'Death'] : BEAST_MODELS[id].flies ? ['Idle', 'Run'] : ['Idle', 'Walk', 'Run']) expect(clips, `${id} ${c}`).toContain(c);
       const tris = (suffix: string) => {
         const node = json.nodes.find((n: { name?: string }) => n.name === id + suffix);
         return json.meshes[node.mesh].primitives.reduce((n: number, p: { indices: number }) => n + json.accessors[p.indices].count / 3, 0);
@@ -107,6 +109,10 @@ describe('Model quái từ file GLB', () => {
     for (const [id, a] of Object.entries(MONSTER_MODELS)) {
       expect(getMonster(id), id).toBeTruthy();
       expect(existsSync(`client/public${a.url}`), a.url).toBe(true);
+    }
+    for (const [id, a] of Object.entries(BEAST_MODELS)) {
+      expect(getMount(id) ?? getPet(id), id).toBeTruthy();
+      expect(a.seat !== undefined, id).toBe(!!getMount(id));
     }
   });
 });

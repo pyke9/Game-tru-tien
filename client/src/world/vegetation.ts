@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
 import { computeVegetationSpots, type VegetationSpecies, type VegetationSpot } from '../../../shared/world/vegetationLayout';
+import { LodInstances } from './lodInstances';
 import { addWind, displace, mergeColored } from './shared';
 
 /**
@@ -37,11 +38,11 @@ function pineGeo(seed: number) {
   return { trunk, crown: mergeColored(parts), crownH: 2 };
 }
 
-function blobCrown(seed: number, center: THREE.Vector3, spread: number, n: number, colA: number, colB: number, size: number) {
+function blobCrown(seed: number, center: THREE.Vector3, spread: number, n: number, colA: number, colB: number, size: number, low = false) {
   const r = rngOf(seed);
   const parts = [];
   for (let i = 0; i < n; i++) {
-    const g = displace(new THREE.IcosahedronGeometry(size * (0.75 + r() * 0.45), 2), size * 0.18, seed + i, 1.3);
+    const g = displace(new THREE.IcosahedronGeometry(size * (0.75 + r() * 0.45), low ? 1 : 2), size * 0.18, seed + i, 1.3);
     const a = r() * Math.PI * 2;
     const d = i === 0 ? 0 : spread * (0.5 + r() * 0.5);
     g.scale(1, 0.78, 1);
@@ -75,20 +76,20 @@ function branchyTrunk(seed: number, h: number, color: number, branches: number) 
   return mergeColored(parts);
 }
 
-function broadGeo(seed: number) {
-  return { trunk: branchyTrunk(seed, 3.4, 0x5e4630, 3), crown: blobCrown(seed, new THREE.Vector3(0, 5.2, 0), 1.7, 6, 0x3c6a4c, 0x7c9d62, 1.8), crownH: 3.5 };
+function broadGeo(seed: number, low = false) {
+  return { trunk: branchyTrunk(seed, 3.4, 0x5e4630, 3), crown: blobCrown(seed, new THREE.Vector3(0, 5.2, 0), 1.7, 6, 0x3c6a4c, 0x7c9d62, 1.8, low), crownH: 3.5 };
 }
-function blossomGeo(seed: number) {
-  return { trunk: branchyTrunk(seed, 2.8, 0x4a3328, 4), crown: blobCrown(seed, new THREE.Vector3(0, 4.3, 0), 2.0, 7, 0xe9aebf, 0xfbe3e6, 1.45), crownH: 3 };
+function blossomGeo(seed: number, low = false) {
+  return { trunk: branchyTrunk(seed, 2.8, 0x4a3328, 4), crown: blobCrown(seed, new THREE.Vector3(0, 4.3, 0), 2.0, 7, 0xe9aebf, 0xfbe3e6, 1.45, low), crownH: 3 };
 }
-function mapleGeo(seed: number) {
-  return { trunk: branchyTrunk(seed, 3.0, 0x4d3426, 3), crown: blobCrown(seed, new THREE.Vector3(0, 4.6, 0), 1.6, 6, 0xb04a34, 0xdd8f4a, 1.6), crownH: 3 };
+function mapleGeo(seed: number, low = false) {
+  return { trunk: branchyTrunk(seed, 3.0, 0x4d3426, 3), crown: blobCrown(seed, new THREE.Vector3(0, 4.6, 0), 1.6, 6, 0xb04a34, 0xdd8f4a, 1.6, low), crownH: 3 };
 }
-function bushGeo(seed: number) {
-  return { trunk: null, crown: blobCrown(seed, new THREE.Vector3(0, 0.55, 0), 0.6, 3, 0x3d6849, 0x6b8e5c, 0.7), crownH: 0.3 };
+function bushGeo(seed: number, low = false) {
+  return { trunk: null, crown: blobCrown(seed, new THREE.Vector3(0, 0.55, 0), 0.6, 3, 0x3d6849, 0x6b8e5c, 0.7, low), crownH: 0.3 };
 }
 
-function bambooGeo(seed: number) {
+function bambooGeo(seed: number, low = false) {
   const r = rngOf(seed);
   const stalks = [];
   const leaves = [];
@@ -100,7 +101,12 @@ function bambooGeo(seed: number) {
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     const tilt = (r() - 0.5) * 0.18;
     const segs = Math.floor(h / 0.9);
-    for (let k = 0; k < segs; k++) {
+    // Nhìn xa không thấy đốt tre: mỗi thân một ống liền.
+    if (low) {
+      const pole = new THREE.CylinderGeometry(0.08, 0.085, segs * 0.9, 4, 1, true).translate(0, segs * 0.45, 0).rotateZ(tilt);
+      stalks.push({ geo: pole.translate(x, 0, z), color: new THREE.Color(0x688f58).lerp(new THREE.Color(0x9fb27a), 0.5), jitter: 0.1 });
+    }
+    for (let k = 0; !low && k < segs; k++) {
       const seg = new THREE.CylinderGeometry(0.075, 0.085, 0.86, 5, 1, true).translate(0, 0.45 + k * 0.9, 0);
       const node = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 5, 1, true).translate(0, 0.9 + k * 0.9, 0);
       for (const g of [seg, node]) {
@@ -152,41 +158,23 @@ function rockGeo(seed: number) {
 
 // ---------- Rải cây ----------
 
+/** Cây xa hơn mức này (m) dùng tán thưa đỉnh. */
+const TREE_FAR = 45;
+
 export class Vegetation {
   readonly group = new THREE.Group();
-  /** Tán lá (để bật/tắt bóng đổ theo chất lượng). */
-  private meshes: THREE.InstancedMesh[] = [];
-  private sources = new Map<THREE.InstancedMesh,{matrices:Float32Array;colors:Float32Array}>();
-  private lastX=Infinity;
-  private lastZ=Infinity;
-  private radius=240;
-  private shadowRadius=60;
+  private readonly lods: LodInstances[] = [];
+  private lastX = Infinity;
+  private lastZ = Infinity;
+  private radius = 240;
+  private shadowRadius = 60;
 
-  // Compact from immutable placement data only when the camera crosses a distance threshold.
-  // Cây gần người chơi xếp trước, để lượt vẽ bóng chỉ lấy đúng phần đầu danh sách.
-  updateVisible(p:THREE.Vector3,player:THREE.Vector3=p) {
-    if ((p.x-this.lastX)**2+(p.z-this.lastZ)**2<64) return;
-    this.lastX=p.x;
-    this.lastZ=p.z;
-    const near=(this.shadowRadius+10)**2;
-    for (const [mesh,{matrices,colors}] of this.sources) {
-      let n=0;
-      const dst=mesh.instanceMatrix.array;
-      const tint=mesh.instanceColor!.array;
-      for(let pass=0;pass<2;pass++) {
-      for(let i=0;i<matrices.length;i+=16) {
-        if((matrices[i+12]-p.x)**2+(matrices[i+14]-p.z)**2>this.radius**2) continue;
-        if(((matrices[i+12]-player.x)**2+(matrices[i+14]-player.z)**2<near)!==(pass===0)) continue;
-        for(let j=0;j<16;j++) dst[n*16+j]=matrices[i+j];
-        for(let j=0;j<3;j++) tint[n*3+j]=colors[i/16*3+j];
-        n++;
-      }
-      if(pass===0) mesh.userData.near=n;
-      }
-      mesh.count=n;
-      mesh.instanceMatrix.needsUpdate=true;
-      mesh.instanceColor!.needsUpdate=true;
-    }
+  /** Xếp lại danh sách cây khi camera đã dời đủ xa. */
+  updateVisible(p: THREE.Vector3, player: THREE.Vector3 = p): void {
+    if ((p.x - this.lastX) ** 2 + (p.z - this.lastZ) ** 2 < 64) return;
+    this.lastX = p.x;
+    this.lastZ = p.z;
+    for (const l of this.lods) l.update(p, player, { far: TREE_FAR, radius: this.radius, shadow: this.shadowRadius });
   }
 
   constructor(hf: Heightfield) {
@@ -220,7 +208,7 @@ export class Vegetation {
   private addSpecies(
     name: Species,
     spots: VegetationSpot[],
-    build: (seed: number) => { trunk: THREE.BufferGeometry | null; crown: THREE.BufferGeometry | null; crownH: number },
+    build: (seed: number, low?: boolean) => { trunk: THREE.BufferGeometry | null; crown: THREE.BufferGeometry | null; crownH: number },
     trunkMat: THREE.Material,
     crownMat: THREE.Material | null,
     tint: (r: () => number) => THREE.Color,
@@ -234,6 +222,7 @@ export class Vegetation {
       const list = spots.filter((_, i) => i % variants === v);
       if (!list.length) continue;
       const geo = build(v * 17 + name.length);
+      const thin = name === 'pine' || name === 'rock' ? null : build(v * 17 + name.length, true);
       for (const [g, mat, part] of [[geo.trunk, trunkMat, 'trunk'], [geo.crown, crownMat, 'crown']] as const) {
         if (!g || !mat) continue;
         const im = new THREE.InstancedMesh(g, mat, list.length);
@@ -246,17 +235,19 @@ export class Vegetation {
         });
         im.castShadow = true;
         im.receiveShadow = true;
-        let full = 0;
-        im.onBeforeShadow = () => {
-          full = im.count;
-          im.count = Math.min(full, im.userData.near ?? full);
-        };
-        im.onAfterShadow = () => { im.count = full; };
         im.name = `${name}-${part}-${v}`;
         im.computeBoundingSphere();
-        this.sources.set(im,{matrices:new Float32Array(im.instanceMatrix.array),colors:new Float32Array(im.instanceColor!.array)});
-        this.meshes.push(im);
-        this.group.add(im);
+        // Thân cây ít mặt sẵn, chỉ tre là cần bản thưa.
+        const sparse = thin && (part === 'crown' ? thin.crown : name === 'bamboo' ? thin.trunk : null);
+        const far = sparse && new THREE.InstancedMesh(sparse, mat, list.length);
+        if (far) {
+          far.instanceColor = im.instanceColor!.clone() as THREE.InstancedBufferAttribute;
+          far.castShadow = far.receiveShadow = true;
+          far.name = `${im.name}-xa`;
+        }
+        const lod = new LodInstances(im, far);
+        this.lods.push(lod);
+        this.group.add(...lod.meshes);
       }
     }
   }
@@ -266,6 +257,6 @@ export class Vegetation {
     this.radius=radius;
     this.shadowRadius=shadowRadius;
     this.lastX=Infinity;
-    for (const m of this.meshes) m.castShadow = shadowRadius > 0;
+    for (const l of this.lods) for (const m of l.meshes) m.castShadow = shadowRadius > 0;
   }
 }

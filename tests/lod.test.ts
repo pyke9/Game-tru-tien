@@ -6,9 +6,9 @@ import { BuildQueue } from '../client/src/entities/buildQueue';
 
 describe('assignLod', () => {
   it('gần trước được full, quá số lượng thì reduced, xa thì proxy, ngoài 200 m thì ẩn', () => {
-    expect(assignLod([10, 50, 130, 250], 'high')).toEqual(['full', 'full', 'proxy', 'hidden']);
-    // Thấp: fullDist 40 nên 50 m chỉ còn reduced.
-    expect(assignLod([10, 50, 130, 250], 'low')).toEqual(['full', 'reduced', 'proxy', 'hidden']);
+    expect(assignLod([10, 15, 50, 130, 250], 'high')).toEqual(['full', 'full', 'reduced', 'proxy', 'hidden']);
+    // Thấp: fullDist 12 nên 15 m chỉ còn reduced.
+    expect(assignLod([10, 15, 50, 130, 250], 'low')).toEqual(['full', 'reduced', 'reduced', 'proxy', 'hidden']);
   });
 
   it('giới hạn số full theo chế độ, ưu tiên người gần', () => {

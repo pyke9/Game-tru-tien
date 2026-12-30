@@ -6,6 +6,7 @@ import type { MonsterModelAsset } from '../assets';
 import { KNOCK_DUR, knockOffset } from '../fx/hitFeedback';
 import { ATTACK_PHASES, advanceAttack, attackDuration, impactAt, type AttackPhases } from './attackTiming';
 import type { Lod, MonsterView } from './modelApi';
+import { cullSphere, shadowCaster, shareSkeleton } from './rig';
 import { softLight } from './softLight';
 
 /** Phần của file GLB mà game dùng. */
@@ -19,19 +20,22 @@ export const REQUIRED_CLIPS = ['Idle', 'Attack'] as const;
 const FALLBACK: Record<string, string> = { Run: 'Walk', Walk: 'Idle', Charge: 'Attack', Death: '', Hit: '' };
 
 /** Lỗi khiến file chưa dùng được, bằng lời để ghi ra nhật ký; mảng rỗng là đạt. */
-export function modelProblems(m: LoadedModel): string[] {
+export function modelProblems(m: LoadedModel, clips: readonly string[] = REQUIRED_CLIPS): string[] {
   const out: string[] = [];
   let meshes = 0;
   m.scene.traverse((o) => void (o instanceof THREE.Mesh && meshes++));
   if (!meshes) out.push('không có mesh nào');
-  for (const c of REQUIRED_CLIPS) if (!m.animations.some((a) => a.name === c)) out.push(`thiếu clip ${c}`);
+  for (const c of clips) if (!m.animations.some((a) => a.name === c)) out.push(`thiếu clip ${c}`);
   return out;
 }
 
 /** Độ sáng viền yêu khí. */
 const RIM = 0.1;
 /** Vật liệu của các mảnh nhỏ, không đổ bóng. */
-const SMALL = new Set(['Nose', 'Claw', 'Teeth', 'Tongue', 'Eye', 'Tooth_Old', 'Tooth_Glass', 'Eye_Wood', 'Eye_Deep', 'Glow_White', 'Glow_Lure', 'Star', 'Sap', 'Soulfire', 'Seal', 'Bolt', 'Seam', 'Corona', 'Ring', 'Disc', 'Gold', 'Glow_Core', 'Glow_Lava', 'Eye_Glow', 'Eye_Gold', 'Tooth', 'Glyph', 'Whirl', 'Spots', 'Eye_Amber', 'Pad', 'Leaf', 'Vein', 'Scar']);
+const SMALL = new Set(['Whisker', 'Moon', 'Mark', 'Dot', 'Strap', 'Ring_Silver', 'Pad_Pink', 'Nose_Rose', 'Eye_Dark', 'Eye_Brown', 'Eye_Amber', 'Nose', 'Claw', 'Teeth', 'Tongue', 'Eye', 'Tooth_Old', 'Tooth_Glass', 'Eye_Wood', 'Eye_Deep', 'Glow_White', 'Glow_Lure', 'Star', 'Sap', 'Soulfire', 'Seal', 'Bolt', 'Seam', 'Corona', 'Ring', 'Disc', 'Gold', 'Glow_Core', 'Glow_Lava', 'Eye_Glow', 'Eye_Gold', 'Tooth', 'Glyph', 'Whirl', 'Spots', 'Eye_Amber', 'Pad', 'Leaf', 'Vein', 'Scar']);
+
+/** Khối bao của mỗi file, đo một lần vì phải tính từng đỉnh theo xương. */
+const boxes = new WeakMap<THREE.Object3D, THREE.Box3>();
 
 /** Quái dựng từ file GLB: tự co về đúng chiều cao, chân chạm đất, pha đòn khớp với `attackTiming.ts`. */
 export class GltfMonster implements MonsterView {
@@ -60,9 +64,10 @@ export class GltfMonster implements MonsterView {
 
   private hover = 0;
 
-  constructor(def: MonsterDef, asset: MonsterModelAsset, source: LoadedModel) {
+  constructor(def: Pick<MonsterDef, 'id' | 'scale' | 'noElement'>, asset: MonsterModelAsset, source: LoadedModel) {
     this.hover = (asset.hover ?? 0) * def.scale;
     const model = cloneRig(source.scene);
+    this.skeletons = shareSkeleton(model);
     model.traverse((o) => {
       if (o.name.endsWith('_LOD0')) this.meshes.full.push(o);
       if (o.name.endsWith('_LOD1')) this.meshes.far.push(o);
@@ -71,7 +76,8 @@ export class GltfMonster implements MonsterView {
     const size = asset.height * def.scale;
     this.height = size + this.hover;
     model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model);
+    let box = boxes.get(source.scene);
+    if (!box) boxes.set(source.scene, (box = new THREE.Box3().setFromObject(model)));
     const k = size / Math.max(1e-3, box.max.y - box.min.y);
     if (asset.gait) this.gait = { Walk: asset.gait.Walk * k, Run: asset.gait.Run * k };
     model.scale.multiplyScalar(k);
@@ -82,12 +88,13 @@ export class GltfMonster implements MonsterView {
     const el = def.noElement ? null : monsterElement(def.id);
     const rim = new THREE.Color(el ? ELEMENTS[el].css : 0xb8c4d6).multiplyScalar(RIM);
     const own = new Map<THREE.Material, THREE.Material>();
+    const parts: THREE.Mesh[] = [];
     model.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       // Răng, mắt, lưỡi... quá nhỏ để bóng của chúng thấy được, bỏ cho nhẹ.
       o.castShadow = ![o.material].flat().every((m) => SMALL.has(m.name));
       o.receiveShadow = true;
-      if (o instanceof THREE.SkinnedMesh) this.skeletons.add(o.skeleton);
+      parts.push(o);
       const copy = (m: THREE.Material) => {
         let c = own.get(m);
         if (!c) {
@@ -101,6 +108,10 @@ export class GltfMonster implements MonsterView {
     });
     this.body.add(model);
     this.root.add(this.body);
+    // Nới rộng khối bao để vẫn hiện khi vươn mình, nhảy bổ ở mép màn hình.
+    const mid = box.getCenter(new THREE.Vector3()).multiplyScalar(k).setY(size / 2);
+    cullSphere(this.root, parts, mid, box.getSize(new THREE.Vector3()).length() * k * 0.8);
+    this.castOnce(model, parts);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of source.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
     const death = this.actions.get('Death');
@@ -109,6 +120,17 @@ export class GltfMonster implements MonsterView {
       death.clampWhenFinished = true;
     }
     this.play('Idle');
+  }
+
+  /** Bóng của cả con vẽ một lần bằng lưới nhẹ; tấm lông trong suốt không tính vì thân đã che. */
+  private castOnce(model: THREE.Object3D, parts: readonly THREE.Mesh[]): void {
+    const under = (o: THREE.Object3D | null, end: string): boolean => !!o && (o.name.endsWith(end) || under(o.parent, end));
+    const far = parts.filter((p) => under(p, '_LOD1'));
+    const cast = (far.length ? far : parts).filter((p) => p.castShadow && [p.material].flat().every((m) => !(m.alphaTest > 0)));
+    const caster = shadowCaster(cast);
+    if (!caster) return;
+    for (const p of parts) p.castShadow = false;
+    model.add(caster);
   }
 
   private find(name: string): THREE.AnimationAction | null {

@@ -21,6 +21,22 @@ export interface MonsterModelAsset {
   gait?: Readonly<{ Walk: number; Run: number }>;
 }
 
+/** Thú cưỡi (`shared/data/mounts.ts`) và linh thú (`shared/data/spiritPets.ts`) theo id. */
+export interface BeastModelAsset extends MonsterModelAsset {
+  /** Thú cưỡi: độ nâng người cưỡi (mét) để ngồi đúng mặt yên. */
+  seat?: number;
+  /** Linh thú biết bay: lượn cạnh vai chủ, chủ đứng yên thì đáp xuống. */
+  flies?: boolean;
+}
+export const BEAST_MODELS: Readonly<Record<string, BeastModelAsset>> = {
+  van_ma: { url: '/models/van_ma.glb', height: 2.1, seat: 0.5, gait: { Walk: 1.15, Run: 8.76 } },
+  ngoc_loc: { url: '/models/ngoc_loc.glb', height: 2.9, seat: 0.5, gait: { Walk: 1.15, Run: 8.72 } },
+  tu_lan: { url: '/models/tu_lan.glb', height: 2.55, seat: 0.56, gait: { Walk: 1.19, Run: 9.03 } },
+  tuyet_tho: { url: '/models/tuyet_tho.glb', height: 0.72, gait: { Walk: 0.3, Run: 1.6 } },
+  linh_ho: { url: '/models/linh_ho.glb', height: 0.85, gait: { Walk: 0.27, Run: 1.95 } },
+  thanh_dieu: { url: '/models/thanh_dieu.glb', height: 0.8, flies: true },
+};
+
 /** Model quái theo id (`shared/data/monsters.ts`), ví dụ `thanh_lang: { url: '/models/thanh_lang.glb', height: 1.2 }`. */
 export const MONSTER_MODELS: Readonly<Record<string, MonsterModelAsset>> = {
   thanh_lang: { url: '/models/thanh_lang.glb', height: 1.3, gait: { Walk: 0.55, Run: 3.9 } },

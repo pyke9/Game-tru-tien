@@ -6,10 +6,11 @@ import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import type { NpcStyle } from './characterLooks';
 import { MonsterModel } from './monsterModel';
-import { humanSource, monsterFromFile } from './modelLibrary';
+import { humanSource, monsterFromFile, monsterLoading } from './modelLibrary';
 import { humanModelId } from './humanModels';
 import { GltfCharacter } from './gltfCharacter';
 import { LazyCharacter } from './lazyCharacter';
+import { LazyMonster } from './lazyMonster';
 import type { ModelLod } from './lod';
 import type { Expression } from './motion/expression';
 import type { Wind } from '../../../shared/wind';
@@ -113,6 +114,8 @@ export const proceduralFactory: ModelFactory = {
     });
   },
   monster(def) {
-    return monsterFromFile(def) ?? new MonsterModel(def);
+    const now = () => monsterFromFile(def) ?? new MonsterModel(def);
+    const asset = monsterLoading(def.id);
+    return asset ? new LazyMonster(def.id, (asset.height + (asset.hover ?? 0)) * def.scale, now) : now();
   },
 };

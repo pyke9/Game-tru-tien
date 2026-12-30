@@ -184,3 +184,11 @@ export async function recolor(img, f, size) {
   for (let i = 0; i < o.length; i += 4) { const c = f([o[i], o[i + 1], o[i + 2]], o[i + 3], i / 4 % m.w / m.w, Math.floor(i / 4 / m.w) / m.h); o[i] = clamp(c[0], 0, 255); o[i + 1] = clamp(c[1], 0, 255); o[i + 2] = clamp(c[2], 0, 255); }
   return sharp(o, { raw: { width: m.w, height: m.h, channels: 4 } });
 }
+/** Trải UV trụ quanh trục đứng, tách đỉnh ở đường nối sau lưng. */
+export const wrap = (p, k, off = 0) => {
+  const f = { ...p, idx: Uint32Array.from(p.idx.keys()), m0: null, uv: new Float32Array(p.idx.length * 2) }, n = p.idx.length;
+  p.nor = weldedNormals(p);
+  for (const q of ['pos', 'nor', 'joints', 'weights']) { const w = q === 'pos' || q === 'nor' ? 3 : 4; f[q] = new Float32Array(n * w); p.idx.forEach((v, i) => { for (let j = 0; j < w; j++) f[q][i * w + j] = p[q][v * w + j]; }); }
+  for (let t = 0; t < n; t += 3) { const a = [0, 1, 2].map((q) => { const x = f.pos[(t + q) * 3]; return Math.atan2(x - Math.sign(x) * off, f.pos[(t + q) * 3 + 2]) / (Math.PI * 2) + 0.5; }); if (Math.max(...a) - Math.min(...a) > 0.5) a.forEach((x, q) => { if (x < 0.5) a[q] += 1; }); a.forEach((x, q) => f.uv.set([x * k[0], -f.pos[(t + q) * 3 + 1] * k[1]], (t + q) * 2)); }
+  return f;
+};

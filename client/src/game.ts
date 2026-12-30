@@ -17,7 +17,7 @@ import { MONSTERS } from '../../shared/data/monsters';
 import { NPCS, NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import { FACTION_NAMES, getSect } from '../../shared/data/sects';
 import { sectSkills, type SkillDef } from '../../shared/data/skills';
-import { stepMovement, staminaAt, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
+import { surfaceHeight, stepMovement, staminaAt, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
 import { FLIGHT_MIN_LEVEL, REALMS, canFly, realmForLevel } from '../../shared/progression';
 import {
   FLAG_CASTING,
@@ -341,6 +341,7 @@ export class Game {
     this.prevState = welcome.state;
     this.serverTick = welcome.tick;
     this.selfAvatar = new Avatar(this.self);
+    this.selfAvatar.heightAt = (x, z) => surfaceHeight(this.hf, x, z, this.selfAvatar.root.position.y + 0.5);
     this.scene.add(this.selfAvatar.root);
     this.skillTexts = welcome.skillTexts ?? {};
     this.skills = sectSkills(this.self.sectId).map(sk => ({
@@ -897,6 +898,7 @@ export class Game {
         id,
         () => {
           const a = new Avatar(info);
+          a.heightAt = (x, z) => surfaceHeight(this.hf, x, z, a.root.position.y + 0.5);
           const gv = this.gear.get(id);
           if (gv) a.setGear(gv);
           const g = info.guildId;
@@ -1661,6 +1663,7 @@ export class Game {
     this.lodTimer -= dt;
     if (this.lodTimer > 0) return;
     this.lodTimer = LOD_INTERVAL;
+    for (const n of this.npcs) n.setDistance(n.root.position.distanceTo(this.camera.position));
     const avatars: Avatar[] = [];
     const dists: number[] = [];
     for (const e of this.entities.values()) {

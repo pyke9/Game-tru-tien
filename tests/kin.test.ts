@@ -126,6 +126,7 @@ describe('hảo cảm trên máy chủ', () => {
     const k = world.kin;
     bond('han_thiet', 30);
     bond('ly_tuan_son', 30);
+    p.state = at(-150, 40);
     k.talk(p, 'thiet_2', 'lenh');
     expect(k.points(p, 'han_thiet')).toBe(30); // đứng xa
     goto('han_thiet');

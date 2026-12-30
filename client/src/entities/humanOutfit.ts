@@ -18,17 +18,43 @@ const HAIR_PARTS: Record<string, readonly string[]> = {
   crew: ['Hair_Crop'],
   bald: [],
 };
+/** Mẫu nữ: phần chải sát đầu luôn có, thêm búi, đuôi hoặc tóc dài. */
+const FEMALE_HAIR: Record<string, readonly string[]> = {
+  topknot: ['Hair_Slick', 'Hair_Tail'],
+  ponytail: ['Hair_Slick', 'Hair_Low'],
+  scholar: ['Hair_Slick', 'Hair_Bun'],
+  bun: ['Hair_Slick', 'Hair_Bun'],
+  twinBuns: ['Hair_Slick', 'Hair_Twin'],
+  bob: ['Hair_Slick', 'Hair_Bob'],
+  halfUp: ['Hair_Slick', 'Hair_Long', 'Hair_Bun'],
+  long: ['Hair_Slick', 'Hair_Long'],
+  hood: ['Hair_Slick', 'Hair_Long'],
+  bald: [],
+};
 export function hairParts(ap: Appearance): readonly string[] {
-  return HAIR_PARTS[HAIRS[ap.gender][ap.hair]?.shape ?? 'topknot'] ?? HAIR_PARTS.topknot;
+  const table = ap.gender === 'female' ? FEMALE_HAIR : HAIR_PARTS;
+  const parts = table[HAIRS[ap.gender][ap.hair]?.shape ?? 'topknot'] ?? table.topknot;
+  if (!parts.length || parts.includes('Hair_Crop')) return parts;
+  // Tóc dài luôn có mái và mai ôm mặt; đuôi buộc cao có dải lụa.
+  return [...parts, 'Hair_Front', ...(parts.includes('Hair_Tail') ? ['Hair_Ribbon'] : [])];
+}
+/** Kiểu tóc học sĩ đội mũ (nếu file có mũ). */
+export function wearsHat(ap: Appearance): boolean {
+  return HAIRS[ap.gender][ap.hair]?.shape === 'scholar';
+}
+/** Kiểu trùm mũ: file có mũ trùm thì đội, tóc dài nằm gọn bên trong. */
+export function wearsHood(ap: Appearance): boolean {
+  return HAIRS[ap.gender][ap.hair]?.shape === 'hood';
 }
 /** Quan vàng chỉ có chỗ cài khi tóc được búi hoặc buộc cao. */
 export function hasTopknot(parts: readonly string[]): boolean {
-  return parts.includes('Hair_Tail') || parts.includes('Hair_Bun');
+  return ['Hair_Tail', 'Hair_Bun', 'Hair_Twin'].some((p) => parts.includes(p));
 }
 
 /** Trọng số bốn dáng mặt; mặt "Kiếm khách" (0,6 / 0,7 / 0,6) là mặt gốc của file. */
 export function faceShape(ap: Appearance): { jaw: number; eye: number; brow: number; nose: number } {
   const f = FACES[ap.gender][ap.face] ?? FACES[ap.gender][0];
+  if (ap.gender === 'female') return { jaw: (f.jaw - 0.2) * 2, eye: (f.eyeShape - 0.5) * 1.1, brow: (f.brow - 0.25) * 0.7, nose: (f.jaw - 0.2) * 1.4 }; // mặt gốc của file là khuôn thon nhất
   return { jaw: (f.jaw - 0.6) * 2.4, eye: (f.eyeShape - 0.6) * 2.2, brow: (f.brow - 0.7) * 2.2, nose: (f.jaw - 0.6) * 1.6 + (f.soft ? -0.5 : 0) };
 }
 

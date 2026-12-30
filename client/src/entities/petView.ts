@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getMount } from '../../../shared/data/mounts';
 import { getPet } from '../../../shared/data/spiritPets';
+import type { BeastModelAsset } from '../assets';
+import type { GltfMonster } from './gltfMonster';
+import type { Lod } from './modelApi';
+import { beastFromFile, beastsLoading } from './modelLibrary';
 import { createNameTag } from './nameTag';
 
 // Bake colored parts together. Moving joints stay separate.
@@ -23,10 +27,35 @@ class Parts {
   }
 }
 const ink = 0x291c27, gold = 0xf3c467, ivory = 0xffeed0;
-class Companion {
+abstract class Companion {
   root = new THREE.Group();
+  /** Model từ file GLB; chưa có thì null. */
+  protected live: { view: GltfMonster; asset: BeastModelAsset } | null = null;
+  private settled = false;
+  private detail: Lod = 'full';
   constructor(readonly id:string) {}
+  /** Dựng tạm bằng code khi không có file. */
+  protected abstract build(): void;
+  /** Gắn model khi file đã tải xong. */
+  protected fit(species:string) {
+    if (this.settled) return;
+    this.live = beastFromFile(species);
+    if (!this.live && beastsLoading()) return;
+    this.settled = true;
+    if (this.live) {
+      this.live.view.setLod(this.detail);
+      this.root.add(this.live.view.root);
+    } else this.build();
+  }
+  setLod(l:Lod) {
+    this.detail = l;
+    this.live?.view.setLod(l);
+  }
   dispose() {
+    // Hình khối của file GLB dùng chung giữa các con, chỉ hủy phần riêng.
+    this.live?.view.dispose();
+    this.live = null;
+    this.settled = true;
     this.root.removeFromParent();
     this.root.traverse(o=>{
       if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); }
@@ -35,11 +64,20 @@ class Companion {
   }
 }
 
+/** Độ nâng người cưỡi của model dựng bằng code. */
+const SEAT = 0.49;
+
 export class MountView extends Companion {
   private legs: THREE.Mesh[] = [];
   private phase = 0;
+  private back?: THREE.Object3D;
+  private rest?: number;
   constructor(id:string) {
     super(id);
+    this.fit(id);
+  }
+  protected build() {
+    const id = this.id;
     const def = getMount(id)!;
     const c = def.color, b = new Parts();
     b.oval(c,0,1.03,0,0.35,0.39,0.89);
@@ -73,18 +111,49 @@ export class MountView extends Companion {
     }
     this.root.add(b.mesh());
   }
+  /** Trả độ nâng người cưỡi (mét). */
   update(dt:number,speed:number) {
+    this.fit(this.id);
+    if (this.live) {
+      const { view, asset } = this.live;
+      view.update(dt,speed,false);
+      this.back ??= view.root.getObjectByName('Spine');
+      let bob = 0;
+      // Lưng nhấp nhô theo clip; chỉ đo khi thú đã hiện đủ cỡ.
+      if (this.back && this.root.scale.y > 0.99) {
+        const y = this.root.worldToLocal(this.back.getWorldPosition(new THREE.Vector3())).y;
+        this.rest ??= y;
+        bob = THREE.MathUtils.clamp(y-this.rest,-0.3,0.3);
+      }
+      return (asset.seat ?? SEAT)+bob;
+    }
     this.phase += dt*speed*1.6;
     const swing = Math.min(1,speed/4)*Math.sin(this.phase)*0.55;
     this.legs.forEach((leg,i)=>leg.rotation.x = i===0 || i===3 ? swing : -swing);
-    return Math.abs(swing)*0.09;
+    return SEAT+Math.abs(swing)*0.09;
   }
 }
 
+/** Chỗ của chủ và mặt đất quanh đó, để linh thú tự chạy theo. */
+export interface PetGround { x:number; y:number; z:number; yaw:number; heightAt?:(x:number,z:number)=>number }
+
 export class PetView extends Companion {
+  private tag: THREE.Sprite;
+  private at?: THREE.Vector3;
+  private yaw = 0;
+  private lift = 0;
+  private still = 0;
   constructor(id:string,owner:string) {
     super(id);
     const def = getPet(id)!;
+    this.tag = createNameTag(def.name,'Linh thú · '+owner,'#ffdc89');
+    this.tag.scale.multiplyScalar(0.7);
+    this.tag.position.y = 1.05;
+    this.root.add(this.tag);
+    this.fit(def.id);
+  }
+  protected build() {
+    const def = getPet(this.id)!;
     const c = def.color, b = new Parts();
     b.oval(c,0,0,0,0.235,0.24,0.3);
     b.oval(ivory,0,-0.04,0.16,0.19,0.21,0.16);
@@ -99,13 +168,49 @@ export class PetView extends Companion {
       b.oval(ivory,s*0.11,-0.19,0.12,0.075,0.07,0.12);
     }
     b.oval(ivory,0,0.05,-0.31,0.11,def.model==='fox'?0.27:0.11,0.12,-0.52);
-    const tag = createNameTag(def.name,'Linh thú · '+owner,'#ffdc89');
-    tag.scale.multiplyScalar(0.7);
-    tag.position.y = 1.05;
-    this.root.add(b.mesh(),tag);
+    this.root.add(b.mesh());
   }
-  update(time:number) {
-    this.root.position.set(1.03,0.74+Math.sin(time*3)*0.09,-0.88);
-    this.root.rotation.z = Math.sin(time*2)*0.06;
+  /** Đứng tại chỗ, không theo ai (yêu hồ trong kỳ ngộ). */
+  idle(time:number,dt:number) {
+    this.fit(getPet(this.id)!.id);
+    if (this.live) {
+      this.tag.position.y = this.live.view.height+0.3;
+      this.live.view.update(dt,0,false);
+    } else this.root.position.y = 0.45+Math.sin(time*3)*0.08;
+  }
+  /** `owner`: vị trí thật của chủ, là nút cha của `root`. */
+  update(time:number,dt:number,owner:PetGround) {
+    this.fit(getPet(this.id)!.id);
+    if (!this.live) {
+      this.root.position.set(1.03,0.74+Math.sin(time*3)*0.09,-0.88);
+      this.root.rotation.z = Math.sin(time*2)*0.06;
+      return;
+    }
+    const { view, asset } = this.live;
+    this.tag.position.y = view.height+0.3;
+    const sin = Math.sin(owner.yaw), cos = Math.cos(owner.yaw), side = 1.35, behind = -0.75;
+    const goal = { x:owner.x+side*cos+behind*sin, z:owner.z-side*sin+behind*cos };
+    // Tụt quá xa (chủ dịch chuyển) thì hiện ngay cạnh chủ.
+    if (!this.at || Math.hypot(goal.x-this.at.x,goal.z-this.at.z) > 9) {
+      this.at = new THREE.Vector3(goal.x,owner.y,goal.z);
+      this.yaw = owner.yaw;
+    }
+    const k = 1-Math.exp(-dt*4), mx = (goal.x-this.at.x)*k, mz = (goal.z-this.at.z)*k, speed = dt > 0 ? Math.hypot(mx,mz)/dt : 0;
+    this.at.x += mx;
+    this.at.z += mz;
+    this.still = speed > 0.5 ? 0 : this.still+dt;
+    const face = speed > 0.5 ? Math.atan2(mx,mz) : owner.yaw;
+    this.yaw += Math.atan2(Math.sin(face-this.yaw),Math.cos(face-this.yaw))*(1-Math.exp(-dt*8));
+    // Bám mặt đất cạnh chủ; chủ đang bay hoặc đứng trên lầu thì lơ lửng cạnh chủ.
+    const ground = owner.heightAt?.(this.at.x,this.at.z) ?? owner.y, aloft = Math.abs(ground-owner.y) > 1.5;
+    const land = !aloft && this.still > 1.2, want = asset.flies ? (land ? 0 : 1.35) : aloft ? 0.25 : 0;
+    this.lift += (want-this.lift)*(1-Math.exp(-dt*3));
+    const floor = aloft ? owner.y : ground;
+    this.at.y += (floor-this.at.y)*(1-Math.exp(-dt*14));
+    const y = this.at.y+this.lift+(this.lift > 0.1 ? Math.sin(time*3)*0.05 : 0);
+    const dx = this.at.x-owner.x, dz = this.at.z-owner.z;
+    this.root.position.set(dx*cos-dz*sin,y-owner.y,dx*sin+dz*cos);
+    this.root.rotation.y = this.yaw-owner.yaw;
+    view.update(dt,asset.flies ? (this.lift > 0.06 ? 9 : 0) : aloft ? Math.max(speed,3) : speed,false);
   }
 }

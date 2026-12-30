@@ -39,7 +39,7 @@ export class Environment {
   private hemi: THREE.HemisphereLight;
   private scene: THREE.Scene;
   readonly terrain: THREE.Mesh;
-  private rocks: THREE.Group;
+  private rocks: ReturnType<typeof createRocks>;
   readonly water: WaterRenderer;
   readonly waterfalls: WaterfallRenderer;
   private sunDir = SUN_DIR.clone();
@@ -75,7 +75,7 @@ export class Environment {
     this.waterfalls = new WaterfallRenderer();
     scene.add(this.waterfalls.group);
     this.rocks = createRocks(hf, decorativeRocks(hf), ROCK_COLLIDE_HEIGHT);
-    scene.add(this.rocks);
+    scene.add(this.rocks.group);
     this.grass = new GrassField(hf, 90000, 70, 'grass');
     this.flowers = new GrassField(hf, 6000, 70, 'flower');
     scene.add(this.grass.mesh, this.flowers.mesh);
@@ -124,6 +124,7 @@ export class Environment {
       this.water.setSky(sky, terrainWetness());
     }
     this.vegetation.updateVisible(camPos, playerPos);
+    this.rocks.update(camPos, playerPos);
     this.waterfalls.update(time);
     this.ambient.update(playerPos, time);
     void camPos;
@@ -141,7 +142,7 @@ export class Environment {
     this.water.setQuality(q);
     this.waterfalls.setQuality(q);
     // Đá lớn chỉ đổ bóng ở mức Cao (mỗi kiểu đá là một InstancedMesh riêng).
-    this.rocks.traverse((o) => {
+    this.rocks.group.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.castShadow = high && o.userData.tallRock === true;
     });
     const size = g.shadowSize;
