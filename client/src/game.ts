@@ -8,6 +8,7 @@ import { SkillWindow } from './ui/skillUi';
 import { scaledSkill } from '../../shared/skillScaling';
 import { skillText } from '../../shared/skillText';
 import { SummonView } from './entities/summonView';
+import type { PersonLook } from './entities/spectre';
 import { DeployableView } from './fx/deployableView';
 import * as THREE from 'three';
 import { INTERP_DELAY_TICKS, SIM_DT, SIM_HZ } from '../../shared/constants';
@@ -919,7 +920,7 @@ export class Game {
       const trial = id === journey?.enemy ? journey?.trial : undefined;
       const appearance = trial === 'chief' ? { ...def, name:'Nanh Chúa', scale:1.55, color:0xa74a27 } : def;
       const demon = id === m.me.cult?.trib?.enemy;
-      this.pushSample(id, () => summon ? new SummonView(id, level, summon) :
+      this.pushSample(id, () => summon ? new SummonView(id, level, summon, this.personOf(summon.ownerId)) :
         demon ? createDemonView(id, def, level, this.self.name, this.selfAvatar.sect, this.selfAvatar.appearance, this.selfAvatar.gear) : new MonsterView(id, appearance, level),
         { tick: m.tick, x, y, z, yaw, flags, hp });
       const view = this.entities.get(id)?.view;
@@ -928,6 +929,12 @@ export class Game {
     for (const id of [...this.entities.keys()]) if (!seen.has(id)) this.removeEntity(id);
 
     for (const ev of m.ev) this.onEvent(ev);
+  }
+
+  /** Hình dáng, trang bị của một người đang hiện, để vẽ phân thân. */
+  private personOf(id: number): PersonLook | undefined {
+    const v = id === this.selfId ? this.selfAvatar : this.entities.get(id)?.view;
+    return v instanceof Avatar ? { sect: v.sect, appearance: v.appearance, gear: v.gear } : undefined;
   }
 
   /** Khi vào thế giới: giữ múi giờ/độ dài ngày và bản sao Weather State Zone hiện tại. */
