@@ -1,3 +1,4 @@
+import { Texture, type Mesh, type Object3D } from 'three';
 import { BEAST_MODELS, MONSTER_MODELS, type BeastModelAsset, type MonsterModelAsset } from '../assets';
 import type { MonsterDef } from '../../../shared/data/monsters';
 import { GltfMonster, modelProblems, type LoadedModel } from './gltfMonster';
@@ -56,6 +57,20 @@ export function onHumansLoaded(cb: () => void): () => void {
   return () => void humans.waiting.delete(cb);
 }
 
+/** Ảnh chung của nhiều file (`anh/…`, tách ra lúc nén): dùng lại một nguồn để card hình chỉ giữ một bản. */
+const sharedImages = new Map<string, Texture['source']>();
+export function shareImages(root: Object3D): void {
+  root.traverse((o) => {
+    const mat = (o as Mesh).material;
+    for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) for (const v of Object.values(m)) {
+      if (!(v instanceof Texture) || !v.name.startsWith('anh/')) continue;
+      const first = sharedImages.get(v.name);
+      if (!first) sharedImages.set(v.name, v.source);
+      else if (v.source !== first) { (v.source.data as ImageBitmap | null)?.close?.(); v.source = first; v.needsUpdate = true; }
+    }
+  });
+}
+
 /** Tải mọi model đã khai báo. Gọi lúc mở trang; lỗi một file không ảnh hưởng file khác. */
 export async function preloadModels(list: Readonly<Record<string, MonsterModelAsset>> = MONSTER_MODELS): Promise<void> {
   const entries = Object.entries(list);
@@ -66,7 +81,14 @@ export async function preloadModels(list: Readonly<Record<string, MonsterModelAs
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/libs/meshopt_decoder.module.js'),
   ]);
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const loader = {
+    async loadAsync(url: string) {
+      const file = await gltf.loadAsync(url);
+      shareImages(file.scene);
+      return file;
+    },
+  };
   const loadHumans = async () => {
     try {
       const people = Object.entries(HUMAN_MODELS).map(async ([id, m]) => {

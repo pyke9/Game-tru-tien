@@ -75,3 +75,5 @@ Tác giả chung: **vinish.dev** · https://vinish.dev/free-3d-models/ · ngày 
 Hoa văn vải lấy từ `client/public/brocade.png` có sẵn của dự án. Hình khắc trên giáp Tịch Lang vẽ riêng cho game trong `tools/models/wolf.mjs`.
 
 Dựng lại các file từ bản gốc: tải các file gốc vào một thư mục rồi chạy `node tools/models/<human|villagers|heroes|clips|sword|wolf|hound|werewolf|boar|rhino|minotaur|spirits|golems|bosses|beasts>.mjs <thư mục>` (`wolf.mjs`, `werewolf.mjs`, `boar.mjs`, `spirits.mjs`, `golems.mjs`, `bosses.mjs` và `beasts.mjs` nhận thêm tên loài, ví dụ `thanh_lang`, `huyet_vuong`).
+
+Sau khi dựng, mọi file đều qua `node tools/models/pack.mjs all` để nén: lược tam giác thừa, gộp đỉnh trùng, đổi ảnh màu sang AVIF. Ảnh trong `client/public/models/anh/` là ảnh dùng chung tách ra từ chính các file GLB ở trên, cùng nguồn và giấy phép CC BY 4.0.

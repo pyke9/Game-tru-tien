@@ -282,6 +282,8 @@ Mặt nữ (ba người chơi và Thanh Y) đã làm lại theo góp ý: `tools/
 
 Tóc của sáu người chơi và Thanh Y dựng lại bằng `tools/models/hair.mjs`: uốn tấm tóc gốc của Old Wizard thành lọn dày ôm sọ, ảnh sợi mới, mái và mai ôm mặt, dải lụa buộc tóc (`Hair_Ribbon`). Mặt nam vẽ lại bằng `gentPaint` trong `maiden.mjs`.
 
+Cả bộ model đã nén từ 111,7 MB xuống 39,5 MB bằng `tools/models/pack.mjs` (chạy lại sau mỗi lần dựng model; `tests/modelPack.test.ts` báo lỗi nếu quên hoặc vượt 40 MB).
+
 Trượng và phù của hai phái này vẫn là hình dựng bằng code (`handWeapon.ts`), thay ở đợt vũ khí.
 
 ### Đợt 10 của Bước 3 (đã chạy trong game: `docs/dot-10-*.png`)
@@ -314,3 +316,11 @@ Biểu tượng kỹ năng, vật phẩm, nút menu là hình SVG vẽ trong `cl
 - `client/src/entities/lazyMonster.ts`: quái tạo lúc file còn đang tải được thay bằng GLB khi tải xong.
 - `client/src/world/lodInstances.ts`: cây và đá ở xa dùng hình thưa đỉnh.
 - Đo tại quảng trường, 1600×900, Intel Iris Xe, mức Vừa, 5 người + 20 quái: khoảng 1800 lệnh vẽ, 49 FPS trước khi sửa; khoảng 740 lệnh vẽ, 64–67 FPS sau khi sửa.
+
+## Nguồn gốc bản thử chuyển động Dã Trư
+
+| Tệp | Tác giả và nguồn | Quyền phân phối ghi trong GLB | Lệnh dựng từ gốc repo |
+|---|---|---|---|
+| `client/public/models/da_tru.glb` và ảnh phụ `anh/` được GLB tham chiếu | [vinish.dev](https://vinish.dev/free-3d-models/), `wild-boar.glb` và phần lông từ `black-wolf.glb`, xem các chỉnh sửa ở [CREDITS.md](CREDITS.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), giữ ghi công, liên kết giấy phép và mô tả thay đổi | `node tools/models/boar.mjs "<thư mục nguồn>" da_tru` rồi `node tools/models/pack.mjs da_tru` |
+
+Hai lệnh dựng ghi vào thư mục model của dự án. Khi chỉ cần xem, chạy `node tools/reference/rig.mjs` từ GLB hiện có. Kiểm tra danh sách ảnh dùng chung qua trường images của GLB. Dữ liệu nghiên cứu RAR không thuộc bản thử này.
