@@ -7,13 +7,16 @@ import { MONSTER_MODELS } from '../client/src/assets';
 import { GltfMonster } from '../client/src/entities/gltfMonster';
 import { CREST_RISE, wolfIdle } from '../client/src/entities/crests';
 import { loadGlb } from './helpers/glb';
-import { realPerson } from './helpers/person';
+import { realClips, realPerson } from './helpers/person';
+import { GltfCharacter } from '../client/src/entities/gltfCharacter';
+import { getNpc } from '../shared/data/npcs';
+import { getSect } from '../shared/data/sects';
 
 it('trâm bám xương đầu và ẩn khi hạ chi tiết', async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
   try {
-    for (const id of ['nam_lang_tieu','nu_lang_tieu','van_hac','thanh_y'] as const) {
+    for (const id of ['nam_lang_tieu','nu_lang_tieu','van_hac','thanh_y','nam_bich_thuy','nu_bich_thuy','nam_huyet_anh','nu_huyet_anh'] as const) {
       const c = await realPerson(id);
       const m = c.root.getObjectByName('Crest_' + id)!;
       expect(m.parent?.parent?.name).toBe('Head');
@@ -27,6 +30,25 @@ it('trâm bám xương đầu và ẩn khi hạ chi tiết', async () => {
       expect(m.visible).toBe(false);
       c.dispose();
     }
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('Tố Lam dùng chung file với thương nhân nhưng có trâm, nẹp áo và màu riêng', async () => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+  try {
+    const src = { scene: (await loadGlb('ngoc_thao')).scene, clips: await realClips(), sword: null, forge: null };
+    const base = getSect('lang_tieu')!, npc = getNpc('to_lam')!;
+    const names = (c: GltfCharacter) => { const r: string[] = []; c.root.traverse((o) => void (/^(Crest|Mantle)_/.test(o.name) && r.push(o.name))); return r.sort(); };
+    const hair = (c: GltfCharacter) => { let h = -1; c.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'Hair') h = m.color.getHex(); }); return h; };
+    const trader = new GltfCharacter({ ...base, color: 0x5a4636 }, 'ngoc_thao', src);
+    const before = hair(trader);
+    const lam = new GltfCharacter({ ...base, color: npc.robe, accent: npc.trim }, 'ngoc_thao', src);
+    expect(names(lam)).toEqual(['Crest_to_lam', 'Mantle_to_lam']);
+    expect(names(trader)).toEqual(['Mantle_ngoc_thao']);
+    expect(hair(lam)).not.toBe(before);
+    expect(hair(trader)).toBe(before);
+    lam.dispose(); trader.dispose();
   } finally { vi.unstubAllGlobals(); }
 });
 

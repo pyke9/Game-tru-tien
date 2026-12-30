@@ -11,6 +11,7 @@ const styles: Record<string, [number,number,number]> = {
   van_hac: [0xddd6be,0xa77b37,0x238a84],
   thanh_y: [0x8e4241,0xf1c78e,0x79edbc],
   ly_tuan_son: [0x304643,0xc49757,0xe8af67],
+  to_lam: [0x344678,0xf4c978,0x81d3ff],
   ngoc_thao: [0x396658,0xefd592,0xe1f597],
 };
 const cache = new Map<string,T.BufferGeometry>();
@@ -93,13 +94,13 @@ function weave(style: string, female: boolean) {
   return g;
 }
 
-export function attachMantle(model:T.Object3D,id:HumanModelId) {
+export function attachMantle(model:T.Object3D,id:HumanModelId|'to_lam') {
   const key=id.replace(/^(nam|nu)_/,'');
   const bone=model.getObjectByName('Spine2');
   if(!styles[key] || !bone || !model.getObjectByName('Neck')) return;
   let geometry=cache.get(id);
   if(!geometry) {
-    geometry=weave(key,id.startsWith('nu_')||id==='thanh_y'||id==='ngoc_thao');
+    geometry=weave(key,id.startsWith('nu_')||id==='thanh_y'||id==='ngoc_thao'||id==='to_lam');
     cache.set(id,geometry);
   }
   const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.55,metalness:.15});

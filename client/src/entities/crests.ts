@@ -1,7 +1,7 @@
 ﻿import * as THREE from 'three';
 
 type Point = [number, number, number];
-const designs = ['nguyet_lang', 'suong_lang', 'van_lang', 'nam_lang_tieu', 'nu_lang_tieu', 'van_hac', 'thanh_y'];
+const designs = ['nguyet_lang', 'suong_lang', 'van_lang', 'nam_lang_tieu', 'nu_lang_tieu', 'van_hac', 'thanh_y', 'to_lam', 'nam_bich_thuy', 'nu_bich_thuy', 'nam_huyet_anh', 'nu_huyet_anh'];
 const shapes = new Map<string, THREE.BufferGeometry>();
 const idleVariants = new WeakMap<THREE.AnimationClip, Map<string, THREE.AnimationClip>>();
 
@@ -84,6 +84,37 @@ function makeShape(id: string) {
         leaf([[s*.105,.04,.1],[s*.21,h*.54,.036],[x,h,-.125]], .008, gold, ivory);
       }
     } else {
+      // Nam đệ tử: ba phiến ngọc mảnh vuốt ngược theo mái tóc, ôm sát đầu.
+      if (id === 'nam_bich_thuy' || id === 'nam_huyet_anh') {
+        const red = id === 'nam_huyet_anh';
+        for (let j=0; j<3; j++) {
+          const y = .118+j*.024;
+          leaf([[s*(.084-j*.003),y,.008-j*.014],[s*(.101-j*.003),y+.013,-.05],[s*(.104-j*.004),y+.032+j*.01,-.125-j*.012]],
+            .0095-j*.0012, red ? 0x8f1730 : 0x146c74, red ? 0xff8f6d : 0xa9f5e6);
+        }
+        leaf([[s*.084,.112,.016],[s*.096,.138,-.006],[s*.093,.176,-.034]], .006, gold, ivory);
+        continue;
+      }
+      // Trâm hình quạt giấy, cánh sen và phiến lá đỏ dùng chung điểm gắn đầu.
+      if (id === 'to_lam' || id.endsWith('_bich_thuy') || id.endsWith('_huyet_anh')) {
+        const fan = id === 'to_lam', red = id.endsWith('_huyet_anh');
+        if (fan && s < 0) continue;
+        const y = .16;
+        const tone = red ? 0xb01b35 : fan ? 0x355ea2 : 0x197b83;
+        const tip = red ? 0xff9876 : fan ? 0xffdf9e : 0xb7fff0;
+        const count = fan ? 9 : red ? 3 : 5;
+        for (let j=0; j<count; j++) {
+          const a = -.16 + j * 1.48/(count-1);
+          const len = fan ? .091 : .085-.012*Math.abs(j-(count-1)/2);
+          const x = s*Math.cos(a)*len, h = Math.sin(a)*len;
+          leaf([[s*.073,y,-.028],[s*.101+x*.55,y+h*.52,-.044],[s*.101+x,y+h,fan?-.05:-.09]],
+            fan ? .009 : .014, tone, fan && j%2===0 ? gold : tip);
+        }
+        leaf([[s*.087,y+.012,-.015],[s*.109,y,-.012],[s*.115,y-.022,-.02]],.015,gold,ivory);
+        leaf([[s*.108,y,-.02],[s*.123,y-.061,-.028],[s*.116,y-.102,-.031]],.003,gold,ivory);
+        leaf([[s*.116,y-.084,-.031],[s*.116,y-.11,-.031],[s*.116,y-.14,-.031]],.01,tone,tip);
+        continue;
+      }
       const elder = id === 'van_hac', healer = id === 'thanh_y';
       const tint = elder ? 0xfff5d9 : healer ? 0xa5ffaf : aqua;
       if (healer && s < 0) continue;

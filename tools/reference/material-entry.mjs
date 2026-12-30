@@ -1,6 +1,6 @@
 ﻿import * as T from 'three';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
-import {preloadModels} from '../../client/src/entities/modelLibrary';
+import {preloadModels} from './load-all.mjs';
 import {proceduralFactory as factory} from '../../client/src/entities/modelApi';
 import {jadeFinish} from '../../client/src/entities/surfaceFinish';
 import {skyState} from '../../client/src/world/skyState';

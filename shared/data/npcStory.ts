@@ -1,5 +1,5 @@
 /**
- * Tính cách, khẩu vị và chuyện riêng của năm người ở quảng trường.
+ * Tính cách, khẩu vị và chuyện riêng của những người ở quảng trường.
  * Ba mạch chuyện móc vào nhau: vết sét của Vân Hạc, thanh đao gãy giữa Hàn Thiết và Lý Tuần Sơn,
  * và chuyện thuốc cho không hay thuốc bán giữa Bà Tô và Thanh Y. Bênh người này thường mất lòng người kia.
  */
@@ -18,6 +18,19 @@ export interface TasteDef {
 }
 
 export const TASTES: Record<string, TasteDef> = {
+  to_lam: {
+    nature: 'Tỉ mỉ khi vẽ, hay quên khi đi đường.',
+    goal: 'Vẽ một tấm bản đồ để người lạc đường vẫn tìm về được trong sương.',
+    hint: 'Nàng đang tìm lông làm bút và nhựa cây để giữ màu.',
+    likes: [{ id: 'mat_long_soi', n: 3 }, { id: 'mat_moc_dich', n: 3 }],
+    dislikes: ['mat_da_tru'],
+    greet: [
+      'Giữ giúp ta mép giấy một chút. Gió hôm nay cứ thích lật sang trang khác.',
+      'Ta chừa một chỗ bên cạnh cái tên của mình. Người đi dò đường cũng nên ký vào chứ.',
+      'Nghe tiếng bước chân là ta biết ngươi đã về. Kể đi, hôm nay có con đường nào mới?',
+    ],
+    thanks: { liked: 'Đủ cho cả một cuốn địa đồ rồi!', plain: 'Để ta cất vào túi bên này.', disliked: 'Chết rồi, mỡ thấm vào giấy mất!' },
+  },
   van_hac: {
     nature: 'Điềm đạm, nói ít, hay hỏi ngược lại.',
     goal: 'Tìm người đủ vững để trao lại việc giữ sơn môn.',
@@ -108,6 +121,30 @@ export interface TopicDef {
 }
 
 export const TOPICS: readonly TopicDef[] = [
+  {
+    id: 'lam_1', npc: 'to_lam', title: 'Vì sao vẽ cả cái giếng?',
+    text: 'Trên giấy chỉ còn chỗ cho một dấu mực. Nên vẽ giếng cũ hay bia đá mới dựng?',
+    choices: [
+      { id: 'gieng', label: 'Giếng cũ, người đi xa cần nước', reply: 'Ta cũng nghĩ vậy. Bia đá đâu có cho người ta uống.', bond: { to_lam: 6 } },
+      { id: 'bia', label: 'Bia đá cao, từ xa đã thấy', reply: 'Vậy ta ghi thêm bên lề rằng đi qua bia là tới giếng.', bond: { to_lam: 4 } },
+    ],
+  },
+  {
+    id: 'lam_2', npc: 'to_lam', level: 1, title: 'Đường mất trong sương',
+    text: 'Lần trước xuống núi, ta đi ngang một cây thông đến ba lần. Khi chẳng nhìn được xa, ngươi dựa vào đâu?',
+    choices: [
+      { id: 'am', label: 'Dừng lại nghe tiếng chuông', reply: 'Phải rồi! Có thứ chỉ cần nhắm mắt là tìm được.', bond: { to_lam: 9 } },
+      { id: 'doi', label: 'Đợi đội tuần sơn', reply: 'Lý đội trưởng đã tìm ta đêm ấy. Ta còn nợ ông một đôi giày.', bond: { to_lam: 6, ly_tuan_son: 3 } },
+    ],
+  },
+  {
+    id: 'lam_3', npc: 'to_lam', level: 2, quest: 'kin_to_lam', title: 'Một nét mực cuối',
+    text: 'Chỗ có thể nghe chuông, ta vẽ một vòng tròn. Bản đầu tiên này nên trao cho ai?',
+    choices: [
+      { id: 'linh', label: 'Để ở trạm tuần sơn', reply: 'Ta sẽ cuộn vào ống trúc cho khỏi ướt. Nhờ ngươi ký tên ở đây.', bond: { to_lam: 11, ly_tuan_son: 3 } },
+      { id: 'moi', label: 'Tặng người mới lên núi', reply: 'Vậy mai ta mang ra cổng. Biết đâu có người cũng đi qua cây thông ấy ba lần.', bond: { to_lam: 13 } },
+    ],
+  },
   // ---------- Vân Hạc ----------
   {
     id: 'hac_1', npc: 'van_hac', title: 'Vì sao trưởng lão luôn đứng ở cổng?',

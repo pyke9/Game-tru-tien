@@ -1,5 +1,5 @@
 ﻿import * as T from 'three';
-import {preloadModels} from '../../client/src/entities/modelLibrary';
+import {preloadModels} from './load-all.mjs';
 import {proceduralFactory} from '../../client/src/entities/modelApi';
 import {SECTS} from '../../shared/data/sects';
 import {defaultAppearance} from '../../shared/appearance';

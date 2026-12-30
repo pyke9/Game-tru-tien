@@ -1,0 +1,62 @@
+﻿<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TruTienJade15 · Tra cứu sinh vật</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1240px;padding:24px;background:#0e2024;color:#dfebe5;font:16px/1.55 system-ui}h1,h3{color:#ebc785;margin:6px 0}small,p{color:#a6bebd}nav,header{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0}input,button,select{background:#193537;border:1px solid #416467;color:inherit;border-radius:8px;padding:10px;font:inherit}button,select,summary{cursor:pointer}button:hover,button.active{background:#226658}input{flex:1;min-width:180px}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:14px}article{padding:16px;background:#162e32;border-radius:12px;overflow-wrap:anywhere}img{width:45%;height:132px;object-fit:contain;background:#102327;margin:3px}summary,b{color:#8de0c1}pre{white-space:pre-wrap;font:inherit}canvas{width:100%;max-width:800px;background:#142d32;border-radius:12px}footer{margin:18px 0}button:disabled{opacity:.5}
+</style>
+<small>TRUTIENJADE15　 /　 KHẢO SÁT CỤC BỘ</small><h1>Tra cứu sinh vật</h1>
+<nav id="tabs"></nav><header><select id="group"></select><input id="query" type="search" placeholder="Tìm rắn, nhện, rồng, tên gốc…"><select id="match"><option>Đủ liên kết STCK</option><option>Khoảng khung hình v6</option><option>Tất cả trạng thái</option></select></header>
+<p id="note"></p><canvas id="map" width="900" height="560" hidden></canvas><div id="total"></div><div id="grid"></div>
+<footer><button id="prev">← Trước</button> <span id="page"></span> <button id="next">Tiếp →</button></footer>
+<script>
+const {entries,zones,desc,lists}=/*DATA*/;
+const $=id=>document.getElementById(id),group=$('group'),q=$('query'),map=$('map');
+const node=(tag,text,parent)=>{let n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
+let mode=0,page=0;
+function choose(i){
+ mode=i;q.value='';page=0;
+ [...$('tabs').children].forEach((b,j)=>b.classList.toggle('active',j===i));
+ group.hidden=i===2;map.hidden=i!==1;$('match').hidden=i!==0;
+ group.replaceChildren();
+ const options=[['Tất cả',...new Set(entries.map(x=>x.group))],Object.keys(zones),[],Object.keys(lists)][i];
+ for(const opt of options)group.add(new Option(i===1?'Bản đồ '+opt+' · '+zones[opt].length+' điểm':opt,opt));
+ if(i===1&&zones[401])group.value='401';
+ $('note').textContent=['Ảnh RGB trải phẳng, bỏ alpha. Đủ liên kết STCK nghĩa là đã tìm được xương, lưới, các tệp STCK và ảnh theo tên. Mẫu v6 có khoảng khung hình riêng. Chưa kiểm tra phát hoạt ảnh.','X ngang, Z dọc, chấm vàng ứng với kết quả lọc. Vị trí gốc, chưa đối chiếu ID với model.','Mô tả trong monster_desc.txt. Tìm theo tên hoặc ID, không tự nối với danh mục model.','Dữ liệu cấu hình gốc, thứ tự dòng sau khi bỏ chú thích.'][i];
+ render()
+}
+function plot(rows,selected){
+ const ctx=map.getContext('2d');ctx.clearRect(0,0,900,560);
+ const x=rows.map(r=>r[1]),z=rows.map(r=>r[3]),x0=Math.min(...x),z0=Math.min(...z);
+ const scale=Math.min(850/Math.max(1,Math.max(...x)-x0),510/Math.max(1,Math.max(...z)-z0));
+ for(const row of rows){ctx.beginPath();ctx.fillStyle=selected.has(row)?'#ffd487':'#466a70';ctx.arc(25+(row[1]-x0)*scale,535-(row[3]-z0)*scale,4,0,7);ctx.fill()}
+}
+function render(){
+ let rows=mode===0?entries.filter(r=>(group.value==='Tất cả'||r.group===group.value)&&[r.match,r.version===6&&r.clips.length>0,true][$('match').selectedIndex]):mode===1?zones[group.value]:mode===2?desc:lists[group.value];
+ const found=rows.filter(r=>norm(JSON.stringify(r)).includes(norm(q.value.trim())));
+ if(mode===1)plot(rows,new Set(found));
+ const pages=Math.max(1,Math.ceil(found.length/24));page=Math.min(page,pages-1);
+ $('total').textContent=found.length+' kết quả';$('page').textContent=(page+1)+' / '+pages;
+ $('prev').disabled=!page;$('next').disabled=page+1===pages;
+ const grid=$('grid');grid.replaceChildren();
+ for(const r of found.slice(page*24,page*24+24)){
+  const card=node('article','',grid);
+  if(mode!==0){node('pre',mode===1?r[0]+' · X '+r[1]+' / Y '+r[2]+' / Z '+r[3]:mode===2?r.join('\n'):r,card);continue}
+  node('small',r.group+' · SMD v'+r.version,card);
+  node('h3',(r.tags[0]?r.tags[0]+' · ':'')+r.name,card);
+  for(const [name,url] of r.pics)if(url){const a=node('a','',card);a.href=url;const im=node('img','',a);im.src=url;im.alt=name;im.title=name}
+  node('div',r.clips.length+' mục · '+r.tracks+' STCK · '+r.pics.length+' ảnh · '+(r.match?'Đủ liên kết':r.version===6&&r.clips.length?'Khoảng khung hình':'Cần kiểm tra'),card);
+  if(r.locations.length){
+    node('small','Cùng tên, chưa xác nhận ID · '+r.duplicates+' model',card);
+    for(const zone of new Set(r.locations.map(p=>p[0]))){
+      node('button','Map '+zone,card).onclick=()=>{choose(1);group.value=zone;q.value=r.name;render();window.scrollTo(0,0)};
+    }
+  }
+  const d=node('details','',card);node('summary','Xem đường dẫn và động tác',d);
+  node('pre',[r.path,...r.bones,...r.skins,...r.pics.map(p=>p[0]),r.clips.join(' · '),r.missing.length?'Chưa khớp '+r.missing.join(', '):''].join('\n'),d)
+ }
+}
+;['Model','Vị trí','Mô tả tiếng Việt','Cấu hình'].forEach((x,i)=>node('button',x,$('tabs')).onclick=()=>choose(i));
+q.oninput=group.onchange=$('match').onchange=()=>{page=0;render()};
+for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{page+=delta;render();window.scrollTo(0,0)};
+choose(0);
+</script></html>

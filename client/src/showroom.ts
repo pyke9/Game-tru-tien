@@ -14,7 +14,8 @@ import type { AnimState } from './entities/animBlender';
 import { EXPRESSIONS, type Expression } from './entities/faceLayout';
 import { type LookCandidates } from './entities/motion/lookAt';
 import { createNameTag } from './entities/nameTag';
-import { proceduralFactory, type AnimInput, type CharacterView, type GearVis, type Lod, type ModelFactory, type MonsterView, type NpcStyle } from './entities/modelApi';
+import { proceduralFactory, type AnimInput, type CharacterView, type GearVis, type Lod, type ModelFactory, type MonsterView } from './entities/modelApi';
+import { NPC_STYLE } from './entities/npcView';
 import { setGlowQuality } from './entities/enhanceGlow';
 import { setSceneWind } from './entities/windState';
 import { audio } from './audio/audio';
@@ -51,7 +52,6 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48).rotateX(-Math.PI 
 ground.receiveShadow = true;
 scene.add(ground);
 
-const NPC_STYLE: Record<string, NpcStyle> = { van_hac: 'elder', han_thiet: 'smith', ba_to: 'granny', ly_tuan_son: 'guard', thanh_y: 'healer' };
 const factory: ModelFactory = proceduralFactory;
 const chars: CharacterView[] = [];
 const monsters: MonsterView[] = [];

@@ -12,7 +12,7 @@ import { PLACES, windOf } from './places';
 import { isComplete, npcMarker, objectiveText, questDestination } from './questUi';
 import { GameWindow, esc } from './window';
 
-const NPC_ICONS: Record<string, Glyph> = { van_hac: 'scroll', han_thiet: 'anvil', ba_to: 'pill', ly_tuan_son: 'banner', thanh_y: 'leaf' };
+const NPC_ICONS: Record<string, Glyph> = { van_hac: 'scroll', han_thiet: 'anvil', ba_to: 'pill', ly_tuan_son: 'banner', thanh_y: 'leaf', to_lam: 'scroll' };
 const TEXELS = 512;
 const ZOOM = [0.55, 6] as const;
 

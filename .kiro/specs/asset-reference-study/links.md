@@ -1,5 +1,7 @@
 ﻿# Kiểm chứng liên kết model và chuyển động
 
+**Cập nhật sau khảo sát mẫu.** [Báo cáo mới](deep-catalog.md) đã xác minh thêm đường dẫn tệp đích, bảng tên ảnh và khoảng khung hình. Các giới hạn bên dưới mô tả lần đọc 24 MB đầu. Xem O–Q trong [checklist](tasks.md) để theo dõi phần còn lại.
+
 Chạy `python -B tools/reference/links.py` từ gốc dự án. Báo cáo riêng tại `reference/reports/TruTienJade15/links.json`. Tên trong báo cáo được đọc thử bằng GB18030. Bộ đọc chỉ xét luồng zlib hoàn chỉnh trong mẫu, đầu MOXBDMSA và chuỗi có trường độ dài khớp. Mỗi hàng đếm khối, kể cả khi tên lặp lại.
 
 | Mẫu 24 MB đầu | Khối đã đọc | Có cả BON, SKI, STCK |

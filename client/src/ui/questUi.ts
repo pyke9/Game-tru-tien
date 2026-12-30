@@ -24,7 +24,7 @@ import { GameWindow, esc, itemIconHtml } from './window';
 import { chapterText } from './journeyUi';
 import { bondHtml, bondLevelOf, giftedToday, perkOf } from './kinUi';
 import { TASTES, TOPICS, getTopic } from '../../../shared/data/npcStory';
-import { BOND, PERKS, giftTaste, topicLock } from '../../../shared/kin';
+import { BOND, PERKS, activePerk, giftTaste, topicLock } from '../../../shared/kin';
 import { FIELD_NODES } from '../../../shared/field';
 import { destination, episodes } from '../../../shared/journey';
 
@@ -250,7 +250,7 @@ export class NpcDialog extends GameWindow {
     const rows: string[] = [];
     st.bag.forEach((s, slot) => {
       const def = s && getItem(s.id);
-      const g = def && giftTaste(npc.id, def);
+      const g = def && giftTaste(npc.id, def, activePerk(st.kin ?? undefined, st.quests.done));
       if (!def || !g || seen.has(def.id)) return;
       seen.add(def.id);
       const have = countItem(st.bag, def.id);

@@ -6,7 +6,7 @@
 
 ## Phạm vi và cách nghiệm thu
 
-- Lần khảo sát trước thấy các gói PCK/PKX, đọc thử DDS DXT1/DXT3 và thấy tham chiếu BON/SKI/STCK. Chưa xác minh bộ xương, clip hoàn chỉnh, cách ghép gói, thuật toán LOD hay hành vi chiến đấu của game mẫu. Tên tệp chỉ gợi ý câu hỏi nghiên cứu.
+- [Khảo sát sâu](deep-catalog.md) đã xác minh danh mục chung của models.pck và models.pkx, tên tệp liên kết và nhiều bảng khung hình. Chưa xác minh tư thế gốc, trọng số lưới, khả năng phát clip, thuật toán LOD hay hành vi chiến đấu của mẫu. Xem O để tra kết quả và P để tiếp tục nghiên cứu.
 - Dùng mẫu trên máy để nghiên cứu. Với bản phát hành, dùng nội dung tự tạo hoặc có quyền phân phối, ghi nguồn vào CREDITS.md. Không đưa RAR, dữ liệu trích, ảnh tham chiếu của bên khác hoặc đường dẫn cá nhân vào build, Git hay báo cáo công khai. Không chạy chương trình trong RAR. Nếu gặp dữ liệu được bảo vệ, ghi rõ giới hạn và chuyển sang mẫu tự tạo.
 - **P0** làm trong đợt tiếp theo. **P1** chọn theo lỗi hoặc lợi ích đo được. **P2** chỉ triển khai khi có nhu cầu. Các ngưỡng dưới đây là mục tiêu thử nghiệm, chưa phải kết quả đo.
 - Thứ tự đề xuất cho bản chơi thử là A1 → B1 → C1 → D1 → D2 → E1 → E2 → F1 → J1. A2–A4 là nhánh nghiên cứu độc lập. B2 và I1 có thể làm sau B1. Game phải chạy được khi bỏ thư mục reference.
@@ -109,7 +109,7 @@ Làm K1 trước, sau đó thử song song hai nhánh K2–K4 và K5–K7. Dùng
 
 F3–F5 đã kiểm tra khả năng chơi và hiệu năng. Đợt này tập trung vào hình dáng, mật độ và chiều sâu của cảnh. Làm L1 trước, dựng một đoạn đường mẫu bằng L2–L5 rồi đo L10 trước khi mở rộng. Đường dẫn mã trong mục này tính từ `client/src/world/`.
 
-Nguồn quan sát tại máy là `reference/reports/TruTienJade15/gallery/index.html`. Mẫu `grasses.pck` có 152 ảnh có ID. Các ID dưới đây thuộc lần tạo gallery hiện tại. `inventory.json` có `trees.pck` nhưng gallery chưa có ảnh từ gói này. Cách dựng tán, bố trí cây và mô phỏng gió bên dưới là phương án thử cho Vân Tiêu Lục.
+Nguồn quan sát tại máy là `reference/reports/TruTienJade15/gallery/index.html`. ID bên dưới thuộc gallery mẫu. Danh mục cuối của grasses.pck có 152 DDS, 151 MOX và 65 MOD. trees.pck chỉ có dir và version.sw. Xem Q3 để tìm thêm cây và cảnh vật trong các gói khác.
 
 - [x] **L1 · P0** Lập bảng mẫu cảnh quan. Xem RGB, alpha và mip của ảnh 457, 468, 495, 540. Tìm thêm bề mặt đá, đất, vỏ cây trong `litmodels.pck` và `textures.pck` nếu nhận dạng được → ghi gói, offset, đặc điểm quan sát và cách tự dựng. Chụp cảnh gốc tại cổng, khúc cua và cửa động, lưu tọa độ, hướng camera và giờ để so lại.
 - [x] **L2 · P0** Cỏ nhiều tầng trong `grass.ts`. Ảnh 495 có cả lá cong thấp và thân trổ bông cao. Giữ cỏ uốn hiện có, thử xen cụm cỏ bông tự vẽ ở rìa bãi, thay đổi chiều cao và hướng nghiêng theo cụm → so với bãi cỏ cũ cùng diện tích ở tầm chân, góc chơi và khi bay. Kiểm tra viền ảnh, mặt phẳng lộ khi nhìn từ trên và nhấp nháy ở xa.
@@ -129,6 +129,10 @@ Nguồn quan sát tại máy là `reference/reports/TruTienJade15/gallery/index.
 - [x] **M3 · P1** Kiểm tra trong cảnh thật ở ngày và đêm, khi đội mũ, đổi tóc, cưỡi thú và đánh theo đàn → ghi trường hợp phụ kiện xuyên tóc hoặc che tín hiệu đòn và đo lại p95 theo B1.
 
 M1–M2 áp dụng cách tách phụ kiện và dùng chung xương ở [K1](observations.md). Lưới trong `client/src/entities/crests.ts` được dựng bằng mã. Biến thể nghỉ dùng clip GLB của dự án. Chưa nhập model hay chuyển động từ gói PCK/PKX.
+
+- [x] **M4 · P1** Nẹp áo, khóa ngọc và giáp vai cho 12 nhân vật và 4 NPC → [đối chiếu trang phục](character-comparison.md), 16 cặp ảnh trong `reference/reports/portraits/sheet.png`, thêm một lệnh vẽ mỗi mẫu ở cự ly gần. Kiểm tra đổi vai bằng `tests/outfits.test.ts`.
+- [x] **M5 · P1** Chỉnh sắc da, ánh mắt, tóc, dáng hàm của sáu NPC và biểu cảm theo vai trò → [ảnh trước và sau](../../../docs/guong-mat-truoc-sau.png), thử hội thoại và gió trên ba NPC ở 30/60 FPS trong `tests/npcExpression.test.ts`. Dùng GLB của dự án. Danh mục cuối của facedata.pck chỉ có dir và version.sw.
+- [x] **M6 · P1** Quét nhánh người chơi và NPC, áp dụng cách tách phụ kiện đầu cho nhân vật và thêm NPC Tố Lam → [kết quả quét](deep-catalog.md#nhân-vật-và-npc), [ảnh trong game](../../../docs/to-lam-va-tram-moi.jpg), `tests/crests.test.ts`, `tests/kin.test.ts`. Không dùng lưới, ảnh hay clip nào của kho.
 
 ## N · Thêm họ quái mới vào map
 
@@ -152,7 +156,42 @@ M1–M2 áp dụng cách tách phụ kiện và dùng chung xương ở [K1](obs
 - [ ] **N8 · P1** Boss Xà Vương dùng lại xương N2. Thử hai đòn có cách né khác nhau, mổ thẳng và quét đuôi → kiểm tra chuyển pha, khoảng an toàn, báo đòn khớp vùng trúng và trạng thái sau kết nối lại theo H3/J3.
 - [ ] **N9 · P2** Họ tám chân. Thử một nhện thường trước, sau đó mới cân nhắc nhện vương → kiểm tra chân bám dốc, dáng nghỉ, bước chéo và đường né tơ. Bọ cạp cần kiểm riêng càng và đuôi.
 - [ ] **N10 · P2** Sinh vật nền. Chọn một đàn cá hoặc cụm bướm ở một điểm → kiểm tra ranh giới mặt nước hoặc tán cây, ẩn từ xa, không nhận mục tiêu chiến đấu và đo lại p95.
-- [ ] **N11 · P2** Khi cần mẫu mới, chạy riêng đợt 3 của công cụ khảo sát → đối chiếu gấu, hồ ly, sâu cát, rồng và boss hình người. Ghi thêm bằng chứng mới trước khi quyết định dựng loài tiếp theo.
+- [x] **N11 · P2** Đã đọc danh mục chung của hai gói model và kiểm tra 33.999 tệp trong nhánh NPC. Xem [kết quả, giới hạn và cách dựng lại](deep-catalog.md). Ưu tiên rắn cát để đối chiếu N8 và nhện xanh cho N9. N5 vẫn là bước tiếp theo trên map.
+
+## O · Kết quả đã thu được từ kho TruTienJade15
+
+[Tra cứu trên máy](../../../reference/reports/TruTienJade15/catalog/index.html) · [Báo cáo và lệnh dựng lại](deep-catalog.md). Các báo cáo JSON nằm trong `reference/reports/TruTienJade15/catalog/`. Số SMD bao gồm biến thể và đạo cụ.
+
+- [x] **O1 · P0** Kiểm kê 13 danh mục, 242.495 mục tệp → `catalog.py` đối chiếu số bản ghi và cuối gói. Bộ models.pck và models.pkx có chung 98.407 mục, một mục nằm qua ranh giới hai tệp.
+- [x] **O2 · P0** Kiểm tra 33.999 tệp thuộc bảy định dạng trong models/npcs → `verified.json` ghi chữ ký và tham chiếu. Đọc được bảng tên ảnh của 2.404/2.409 SKI và bảng động tác của 1.685/1.802 SMD.
+- [x] **O3 · P0** Nối tên xương, lưới, ảnh và STCK theo đường dẫn → `index.json` có 1.091 mục đủ liên kết, gồm 380/668 mục quái. Trong nhóm quái có 95/148 mục boss đủ liên kết. Chưa xác minh phát được clip.
+- [x] **O4 · P0** Tách SMD v6 khỏi nhóm dùng STCK rời → 478 bảng có 4.292 mục động tác theo khoảng khung hình. Đã đọc tên và khoảng khung của sâu cát, nhện đen và rắn chín đuôi. Nơi lưu chuyển động xương còn phải kiểm tra ở P6.
+- [x] **O5 · P1** Tạo 5.099 ảnh RGB thu nhỏ từ 5.116 DDS → `previews.json` và `thumb/`. Có 1.591 mục SMD có ảnh xem được. Bản xem trước bỏ alpha, chưa dùng để kết luận độ trong suốt.
+- [x] **O6 · P1** Đọc configs.pck → 150 mô tả tiếng Việt, 1.178 điểm trên 29 mã bản đồ, 45 dòng cấu hình động tác NPC, 155 dòng người chơi và 95 dòng kỹ năng. Có 125 SMD trùng tên vị trí, 94 trong số đó có tên duy nhất. Chưa nối theo ID.
+- [x] **O7 · P1** Kiểm tra trang tra cứu trong Chrome → tìm “ran cat”, mở bản đồ 53, lọc 478 bảng v6 và xem mô tả. Ba nhóm kiểm thử bản ghi tổng hợp trong `python -B tools/reference/test_catalog.py` đạt.
+
+## P · Kiểm chứng một model và một chuyển động
+
+**Việc nghiên cứu tiếp theo là P1.** Đi theo P1 → P2 → P3 → P4 → P5, mỗi lượt một ô. Chỉ thử rắn cát trước. N5–N7 vẫn dùng Lôi Xà tự dựng và không phụ thuộc nhánh này.
+
+- [ ] **P1 · P0** Chốt bộ mẫu rắn cát (`风沙蛇`) trong nhánh quái bò sát → lưu bảng đường dẫn, offset, kích thước, phiên bản và quan hệ SMD → BON/SKI/STCK → DDS. Đối chiếu 14 mục gồm cả điểm gắn và một ảnh. Thử thiếu một tệp để bảo đảm báo đúng liên kết hỏng.
+- [ ] **P2 · P0** Đọc tư thế gốc BON → hiện cây xương trong trình xem cục bộ, kiểm tra chỉ số cha, chu trình, trục và biến đổi hữu hạn. Đối chiếu tên khớp mà SKI dùng và ghi riêng khớp chưa ghép được.
+- [ ] **P3 · P0** Dựng lưới tĩnh SKI → kiểm tra chỉ số tam giác, UV, pháp tuyến và tổng trọng số. So ảnh lưới dây, ảnh có vật liệu và tư thế gốc sau khi gắn xương. Không tự gán khớp còn thiếu vào gốc.
+- [ ] **P4 · P0** Phát một clip đi của rắn cát → đối chiếu khoảng 0–30 trong SMD với các khóa STCK. Xem từng khung đầu, giữa, cuối và điểm nối vòng. Chỉ đổi khung sang giây khi xác minh được tốc độ phát.
+- [ ] **P5 · P1** Thử hai đòn thường và một kỹ năng trên cùng model → ghi hướng ra đòn, khung vươn xa nhất và hồi thế. So với [N4](loi-xa.md) để đề xuất nhịp cho N8. Không suy ra thời điểm sát thương server từ khung hình.
+- [ ] **P6 · P1** Đối chứng v6 bằng sâu cát → tìm dữ liệu xương tương ứng đoạn chạy 51–63 và đi 72–88. Kiểm tra chuyển đoạn không lẫn khung. Nếu chưa xác định được, ghi phần còn thiếu và giữ nhãn khoảng khung hình.
+- [ ] **P7 · P1** Thử lại P1–P4 với nhện xanh → kiểm tra tám chân ở tư thế nghỉ, đi và quay. So tên khớp với nhện đen trước khi kết luận có thể dùng chung chuyển động. Ghi kết quả cho N9.
+- [ ] **P8 · P2** Phân loại ngoại lệ của O2 và O5 → chia 117 SMD, 5 SKI và 17 DDS theo phiên bản, thiếu dữ liệu hoặc dạng chưa hỗ trợ. Thêm mẫu kiểm thử cho từng lỗi đã xử lý, chạy lại thống kê và ghi chênh lệch.
+
+## Q · Áp dụng kết quả vào Vân Tiêu Lục
+
+Chọn một nhánh theo mục tiêu đang làm. Mỗi thử nghiệm dùng một cảnh hoặc một nhân vật, ghi kết quả vào nhật ký trước khi nhân rộng.
+
+- [ ] **Q1 · P1** Hỗ trợ N5 bằng bảng vị trí → so mật độ và khoảng cách giữa các cụm trên map 53 và 353, tách tọa độ trùng và điểm chưa rõ loại. Đánh dấu rắn cát cùng tên tại (66, 288, −251) trên cả hai map. Chọn tọa độ mới theo địa hình Nham Ải.
+- [ ] **Q2 · P1** Đối chiếu cấu hình động tác với nhân vật → lập bảng trạng thái đã có và thiếu cho một người chơi và Vân Hạc. Kiểm tra vai trò của chỉ số mắt 10 trước khi đề xuất chỉnh rig. Thử một chuyển cảnh nghỉ → chào → hội thoại → nghỉ.
+- [ ] **Q3 · P1** Tìm cảnh vật cho phần L → chọn một cụm BMD trong litmodels.pck, một MOX trong building.pck và một mẫu nước hoặc trời trong textures.pck. Xác minh liên kết ảnh và ghi cách áp dụng ở cổng tây, không đếm từng BMD là một cây.
+- [ ] **Q4 · P2** So cách báo chiêu của boss → chọn hai trong ba động tác ngục băng, phản đòn, hơi thở của rồng băng nếu đọc được clip. Thử hai tư thế khác biệt trên boss của game, kiểm tra người chơi phân biệt được khi tắt tên và màu theo E1/J1.
+- [ ] **Q5 · P2** Thử sổ quái trong game → dùng 150 mô tả để khảo sát cách chia trường. Viết nội dung riêng cho Lôi Xà từ dữ liệu thực tế sau N6, kiểm tra tên vùng, dấu hiệu né và vật phẩm khớp server.
 
 ## Mẫu nhật ký
 
@@ -220,5 +259,6 @@ M1–M2 áp dụng cách tách phụ kiện và dùng chung xương ở [K1](obs
 | I2 | `fdb4b06` và thay đổi chưa commit, bản build, Chrome cục bộ, xóa cache, giới hạn 20 Mbps và trễ 40 ms, vào game ở quảng trường | Sau I4: bấm vào game 18,5 đến 20,0 giây mới thấy mình, 19,4 đến 22,5 giây đủ người và quái trong 120 m. Tải 138 file, 41,9 MB | Hai lượt vào ở quảng trường: thấy mình sau 1,6 và 1,7 giây, đủ quanh mình sau 4,7 giây. Tải 75 file, 10,7 MB. Lượt đầu, ngay sau khi mở trình duyệt: 3,7 và 7,6 giây | Ở 8 Mbps, rời quảng trường ngắt 6 file, rời Nham Ải ngắt tiếp 6 file quái. `tests/modelRetry.test.ts` kiểm tra thứ tự, ngắt và tải lại | Đạt. Chỉ tải khi có người cần, mình trước, gần trước. Dịch chuyển tới nơi mới ở 20 Mbps mất khoảng 3 giây để hiện đủ người. Không đổi `buildQueue.ts`, hàng tải nằm ở `modelQueue.ts` |
 | I3 | `fdb4b06` và thay đổi chưa commit, bản build, Chrome cục bộ, xóa cache | Trước I4: 552 lượt tải, một ảnh da tải 18 lần. Sau I4 tải một lần nhưng mỗi model vẫn tự giải mã | Tải và giải mã một lần. Ở quảng trường, 100 texture dùng chung 51 nguồn ảnh, không nguồn nào trùng | Bỏ Vân Hạc khỏi cảnh: 0 trên 672 vật liệu mất ảnh. Test hai nhân vật cùng ảnh, hủy texture của người đầu | Đạt. `OnceCache` nằm trong `assetCache.ts`. Ảnh và model đã tải được giữ tới khi đóng trang |
 | I4 | `fdb4b06` và thay đổi chưa commit, bản build, Chrome cục bộ. Xóa, cắt file trong bản sao, chặn `/models/` | Mỗi file tải một lần. Hỏng kiếm hoặc động tác chung thì mọi người về hình dựng bằng code. Không tải được bộ đọc GLB thì nhân vật không hiện | Thử lại ngay một lần, rồi 5 đợt sau 5, 15, 30, 60, 120 giây, khi mạng có lại hoặc bấm Thử lại. Bù đủ file hỏng sau 2,2 giây, đủ cả bộ sau 6,0 giây. Lần đi đầu: 5,8 giây khi chặn model, 8,1 và 3,6 giây khi mạng tốt | [Hình tạm, thiếu ảnh, phục hồi, nút Thử lại](../../../docs/tai-loi-va-phuc-hoi.jpg). `tests/modelRetry.test.ts` | Đạt. File động tác chung vẫn bắt buộc: thiếu nó thì mọi người dùng hình tạm tới khi tải lại được. Kết nối treo bị ngắt sau 10 giây không có dữ liệu. Màn hình hẹp hơn 1180 px, dòng báo có thể đè khung tổ đội |
+| M6 | `e8049bc` và thay đổi chưa commit, bản build, Chrome cục bộ, preset low, quảng trường | Có năm NPC. Bích Thủy và Huyết Ảnh chưa có trâm. Bản nháp cài hoa hai bên đầu cho cả nam, gấu váy Tố Lam vàng chói. Bốn công cụ đo trong tools/reference không build được sau I2 | Có sáu NPC. Nam cài ba phiến ngọc ôm theo mái tóc, nữ giữ hoa cài. Tố Lam có trâm quạt, nẹp áo chàm, váy màu trăng. Chạy đủ quà, nhiệm vụ, chuyện riêng, mang ơn trong game. Bốn công cụ đo build lại được, đã chạy thử công cụ chân dung | Toàn bộ test, typecheck và build đạt. [Ảnh](../../../docs/to-lam-va-tram-moi.jpg) | Giữ. Trâm quạt chỉ hiện ở cự ly gần. Tố Lam dùng chung file thân và mặt với thương nhân Ngọc Thảo, muốn mặt riêng thì cần file mới có giấy phép |
 | C1–C3 | Chrome, 960 × 540 | 16 ảnh hiện tại | Thử 3 cự ly, 3 thời điểm và KTX2 | [Kết quả](materials.md), 571 test đạt, 1 bỏ qua | Giữ AVIF/WebP |
 | C4–C6 | Chrome, 12 nhân vật | 144 lượt đổi | 144 đạt, người chơi nhận diện 6/6 | [Kết quả và cách chạy](stances.md) | Đạt ba mục |

@@ -5,11 +5,12 @@ import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,existsSync,statSync} fr
 import {tmpdir} from 'node:os';
 import sharp from 'sharp';
 const stance=process.argv.includes('--stance');
-const faces=process.argv.includes('--faces');
+const people=process.argv.includes('--people');
+const faces=people||process.argv.includes('--faces');
 const portrait=faces||process.argv.includes('--portrait');
-const dir=faces?'reference/reports/faces/':portrait?'reference/reports/portraits/':stance?'reference/reports/stances/':'reference/reports/materials/';
+const dir=people?'reference/reports/people/':faces?'reference/reports/faces/':portrait?'reference/reports/portraits/':stance?'reference/reports/stances/':'reference/reports/materials/';
 mkdirSync(dir,{recursive:true});
-const bundle=await build({entryPoints:[portrait?'tools/reference/portrait-entry.mjs':stance?'tools/reference/stance-entry.mjs':'tools/reference/material-entry.mjs'],bundle:true,write:false,define:{'import.meta.env.DEV':'true','import.meta.env.FACES':String(faces)},format:'esm'});
+const bundle=await build({entryPoints:[portrait?'tools/reference/portrait-entry.mjs':stance?'tools/reference/stance-entry.mjs':'tools/reference/material-entry.mjs'],bundle:true,write:false,define:{'import.meta.env.DEV':'true','import.meta.env.PEOPLE':String(people),'import.meta.env.FACES':String(faces)},format:'esm'});
 let finish,fail;
 const done=new Promise((ok,no)=>{finish=ok;fail=no});
 const http=createServer(async(req,res)=>{

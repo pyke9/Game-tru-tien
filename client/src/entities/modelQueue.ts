@@ -57,6 +57,10 @@ export class ModelQueue {
     for (const j of jobs) j.keys.push(key);
     this.needs.set(key, { jobs, state: 'loading', changed: false });
   }
+  /** Mọi key đã khai báo. */
+  get keys(): string[] {
+    return [...this.needs.keys()];
+  }
   state(key: string): ModelState {
     return this.needs.get(key)?.state ?? null;
   }

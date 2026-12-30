@@ -346,6 +346,15 @@ export const QUESTS: readonly QuestDef[] = [
     complete: 'Hàn Thiết rèn cho ta cuốc mới à? Có khắc cả một chiếc lá này. Ông ấy bảo là... vết búa lỡ tay? Ừ, tất nhiên rồi.',
     hint: 'Xin cuốc của Hàn Thiết, hạ Mộc Linh ở rừng Mộc Linh.',
   },
+  {
+    id: 'kin_to_lam', name: 'Đường về theo tiếng chuông', giver: 'to_lam', turnIn: 'to_lam', level: 7, bond: 2,
+    objectives: [{ type: 'talk', npc: 'van_hac' }, { type: 'talk', npc: 'ly_tuan_son' }],
+    rewards: { exp: 1800, gold: 60, items: [{ id: 'pot_mp_2', n: 2 }] },
+    offer: 'Sương xuống là chẳng thấy cổng núi nữa. Hỏi Vân Hạc về giờ chuông chiều và Lý Tuần Sơn xem đi tới đâu còn nghe rõ nhé.',
+    progress: 'Ta đang chờ tin từ trưởng lão và đội tuần sơn.',
+    complete: 'Tận khúc quanh phía tây vẫn nghe được ư? Ta sẽ chấm một giọt mực vàng ở đó. Từ nay ai lạc cũng biết lúc nào cần lắng tai.',
+    hint: 'Hỏi Vân Hạc và Lý Tuần Sơn rồi trở lại gặp Tố Lam.',
+  },
 ];
 
 const byId = new Map(QUESTS.map((q) => [q.id, q]));

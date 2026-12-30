@@ -7,12 +7,13 @@ import { createNameTag } from './nameTag';
 import { seedFromId } from './motion/expression';
 
 /** Ngoại hình từng NPC (kiểu tóc, dáng đứng, đạo cụ). */
-const NPC_STYLE: Record<string, NpcStyle> = {
+export const NPC_STYLE: Record<string, NpcStyle> = {
   van_hac: 'elder',
   han_thiet: 'smith',
   ba_to: 'granny',
   ly_tuan_son: 'guard',
   thanh_y: 'healer',
+  to_lam: 'trader',
 };
 
 export type NpcMarker = 'available' | 'ready' | 'pending' | null;

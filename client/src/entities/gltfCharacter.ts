@@ -2,6 +2,7 @@ import { attachInRestPose, bindFrame, GarmentWind, GuardPose, grip, type Vec } f
 import type { Wind } from '../../../shared/wind';
 import * as THREE from 'three';
 import { attachCrest } from './crests';
+import { getNpc } from '../../../shared/data/npcs';
 import { attachMantle } from './mantle';
 import { bladeFinish } from './surfaceFinish';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -169,6 +170,7 @@ export class GltfCharacter implements CharacterView {
   private readonly rim: THREE.Color;
   /** Dân làng: hình cố định theo file, không nhuộm, không đổi trang bị. */
   private readonly fixed: boolean;
+  private readonly cartographer: boolean;
   private readonly faceAnchor?: THREE.Vector4;
   private handSword: THREE.Object3D | null = null;
   private offSword: THREE.Object3D | null = null;
@@ -233,6 +235,7 @@ export class GltfCharacter implements CharacterView {
   constructor(private readonly sect: SectDef, private readonly id: HumanModelId, source: HumanSource, ap?: Appearance) {
     const spec: HumanSpec = HUMAN_MODELS[id];
     this.fixed = !!spec.npc;
+    this.cartographer = id === 'ngoc_thao' && sect.color === getNpc('to_lam')?.robe;
     this.kind = this.fixed ? null : (SECT_WEAPON_KIND[sect.id] ?? 'sword');
     const model = (this.model = cloneRig(source.scene));
     const eyes = model.getObjectByName('Eyes');
@@ -244,7 +247,7 @@ export class GltfCharacter implements CharacterView {
       const jaw: Partial<Record<HumanModelId, number>> = {
         thanh_y: .003, ngoc_thao: .006, ly_tuan_son: .005, han_thiet: .007, van_hac: -.002, ho_phuc: .006,
       };
-      this.faceAnchor = new THREE.Vector4(center.x,center.y,center.z,jaw[id] ?? 0);
+      this.faceAnchor = new THREE.Vector4(center.x,center.y,center.z,this.cartographer ? .001 : jaw[id] ?? 0);
     }
     if (source.outfits) this.graft(source.outfits);
     this.skeletons = shareSkeleton(model);
@@ -294,8 +297,9 @@ export class GltfCharacter implements CharacterView {
     for (const c of source.clips) this.lengths.set(c.name, c.duration);
     if (!this.fixed) this.regalia = new Regalia(this.chest, this.root, sect, undefined, true);
     this.root.add(this.chest);
-    this.crest = attachCrest(model, id);
-    this.mantle = attachMantle(model, id);
+    const look = this.cartographer ? 'to_lam' : id;
+    this.crest = attachCrest(model, look);
+    this.mantle = attachMantle(model, look);
     for (const item of [this.mantle, this.crest]) if (item) {
       const m = item.material;
       this.mats.push({ m, emissive: m.emissive.clone(), color: m.color.clone(), transparent: m.transparent });
@@ -312,6 +316,18 @@ export class GltfCharacter implements CharacterView {
     const file = (src.userData as { dye?: FileDye }).dye;
     if (file && !SET.test(m.name)) this.cloth = file;
     if (file) this.fileDyes.set(m.name, file);
+    if (this.cartographer) {
+      if (/^Outfit(_\d+)?$/.test(m.name)) {
+        const base = m.name === 'Outfit' ? 0x344678 : m.name === 'Outfit_2' ? 0x7795bc : 0x233455;
+        const ink = { base: new THREE.Color(base), trim: new THREE.Color(m.name === 'Outfit_2' ? 0xb9cdea : this.sect.accent), amount: { value: 1 }, level: .18 };
+        softLight(m, { dye: ink, rim: this.rim, flutter: 'hem', motion: this.wind.offset });
+        own.set(src,m);
+        this.mats.push({ m, emissive:m.emissive.clone(), color:m.color.clone(), transparent:m.transparent });
+        return m;
+      }
+      if (m.name === 'Hair') m.color.setHex(0x29213a);
+      if (m.name === 'Sash') m.color.setHex(0x99bcff);
+    }
     const level = this.fixed ? undefined : (file?.level ?? DYE_LEVEL[m.name]);
     // Mảnh áo và giáp dùng chung một vật liệu mỗi loại; ống giày nhuộm riêng nên có khóa riêng.
     const dye: Dye | undefined = level ? { base: new THREE.Color(), trim: new THREE.Color(), amount: { value: 0 }, level } : undefined;
@@ -914,7 +930,7 @@ export class GltfCharacter implements CharacterView {
     this.shout = Math.max(0, this.shout - dt);
     const blink = a.dead || a.meditation || blinkingAt(this.seed, this.clock) ? 1 : 0;
     const speaking = a.talking && !a.dead && !a.turning && !a.meditation;
-    const tempo = this.id === 'van_hac' || this.id === 'ba_to' ? .82 : this.id === 'ngoc_thao' ? 1.12 : 1;
+    const tempo = this.id === 'van_hac' || this.id === 'ba_to' ? .82 : this.cartographer ? .95 : this.id === 'ngoc_thao' ? 1.12 : 1;
     const phase = time * tempo;
     const open = speaking ? Math.max(0, Math.sin(phase * 11) * .5 + Math.sin(phase * 7.3) * .4) * .55
       : !a.dead && (this.attackE >= 0 || this.shout > 0) ? .35 : 0;

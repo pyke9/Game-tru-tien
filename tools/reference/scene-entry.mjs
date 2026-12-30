@@ -3,7 +3,7 @@ import {Game} from '../../client/src/game';
 import {Hud} from '../../client/src/ui/hud';
 import {DebugPanel} from '../../client/src/ui/debug';
 import {Connection} from '../../client/src/net';
-import {preloadModels} from '../../client/src/entities/modelLibrary';
+import {preloadModels} from './load-all.mjs';
 import {textureCache} from '../../client/src/entities/characterTextures';
 import {geometryCache} from '../../client/src/entities/characterParts';
 import {PROTOCOL_VERSION} from '../../shared/constants';

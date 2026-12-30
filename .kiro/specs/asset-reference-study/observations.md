@@ -1,5 +1,7 @@
 # K1 · Bảng quan sát từ gói mẫu
 
+**Cập nhật sau khảo sát mẫu.** [Báo cáo mới](deep-catalog.md) đã xác minh thêm đường dẫn tệp đích, bảng tên ảnh và khoảng khung hình. Các giới hạn bên dưới mô tả lần đọc 24 MB đầu. Xem O–Q trong [checklist](tasks.md) để theo dõi phần còn lại.
+
 Nguồn: `reference/reports/TruTienJade15/` (`inventory.json`, `links.json`, thư viện texture), chỉ xem trên máy. Tài liệu này chỉ có chữ và số, không kèm ảnh, tệp hay đường dẫn cá nhân. Không mẫu nào trong gói được đưa vào game.
 
 ## Giới hạn của dữ liệu
