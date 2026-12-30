@@ -4,10 +4,9 @@ import type { MonsterDef } from '../../../shared/data/monsters';
 import type { SectDef } from '../../../shared/data/sects';
 import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
-import type { NpcStyle } from './characterLooks';
 import { MonsterModel } from './monsterModel';
 import { humanSource, monsterFromFile, monsterLoading } from './modelLibrary';
-import { humanModelId } from './humanModels';
+import { humanModelId, villagerStyle, type NpcStyle } from './humanModels';
 import { GltfCharacter } from './gltfCharacter';
 import { LazyCharacter } from './lazyCharacter';
 import { LazyMonster } from './lazyMonster';
@@ -22,7 +21,7 @@ import type { AttackPhases } from './attackTiming';
  */
 
 export type { AnimInput } from './characterModel';
-export type { NpcStyle } from './characterLooks';
+export type { NpcStyle } from './humanModels';
 
 /** Ngoại hình nhân vật (Appearance_Catalog, `shared/appearance.ts`). */
 export type { Appearance };
@@ -103,7 +102,7 @@ export interface ModelFactory {
 /** Người và quái đã có file GLB (`humanModels.ts`, `assets.ts`) thì dùng file; còn lại dựng bằng code. */
 export const proceduralFactory: ModelFactory = {
   character(sect, ap, npc) {
-    const old = () => new CharacterModel(sect, npc, ap);
+    const old = () => new CharacterModel(sect, villagerStyle(npc), ap);
     const id = humanModelId(sect, ap, npc);
     const src = id && humanSource(id);
     if (!id || !src) return old();

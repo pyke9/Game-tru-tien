@@ -34,9 +34,10 @@ export class NpcView implements HitReceiver {
     readonly def: NpcDef,
     groundY: number,
     factory: ModelFactory = proceduralFactory,
+    style: NpcStyle = NPC_STYLE[def.id] ?? 'elder',
   ) {
     const base = getSect('lang_tieu')!;
-    this.model = factory.character({ ...base, color: def.robe, accent: def.trim }, undefined, NPC_STYLE[def.id] ?? 'elder');
+    this.model = factory.character({ ...base, color: def.robe, accent: def.trim }, undefined, style);
     this.model.setBlinkSeed(seedFromId(def.id));
     this.root.add(this.model.root);
     const tag = createNameTag(def.name, `‹ ${def.title} ›`, '#9fe8a8');

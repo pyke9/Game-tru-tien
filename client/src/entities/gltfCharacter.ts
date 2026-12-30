@@ -32,7 +32,8 @@ const UPPER = /^(Spine|Neck|Head|Left(Shoulder|Arm|ForeArm|Hand)|Right(Shoulder|
 const FILE_HEIGHT: Record<HumanModelId, number> = {
   nam_lang_tieu: 1.79, nu_lang_tieu: 1.75, nam_huyen_nham: 1.79, nu_huyen_nham: 1.75, nam_thien_co: 1.79, nu_thien_co: 1.75,
   nam_bich_thuy: 1.79, nu_bich_thuy: 1.75, nam_u_minh: 1.79, nu_u_minh: 1.75, nam_huyet_anh: 1.79, nu_huyet_anh: 1.75,
-   van_hac: 1.79, ly_tuan_son: 1.79, han_thiet: 1.79, ba_to: 1.75, thanh_y: 1.75 };
+   van_hac: 1.79, ly_tuan_son: 1.79, han_thiet: 1.79, ba_to: 1.75, thanh_y: 1.75,
+  lao_an_xin: 1.79, ho_phuc: 1.79, dan_lang: 1.79, ngoc_thao: 1.75 };
 
 /** Mảnh chỉ hiện theo lựa chọn (tóc, giáp); các mảnh khác luôn hiện. */
 const OPTIONAL = /^(Hair_|Armor_|Headband$|Crown$|Hat|Hood$)/;

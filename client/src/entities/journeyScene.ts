@@ -63,7 +63,7 @@ export class JourneyScene {
       return;
     }
     const guide = role === 'guide';
-    this.character = proceduralFactory.character(getSect('lang_tieu')!,undefined,guide?'elder':'healer');
+    this.character = proceduralFactory.character(getSect('lang_tieu')!,undefined,guide?'elder':'wounded');
     const label = createNameTag(guide?'Vân Hạc':'Dân làng',guide?'Theo kiếm quang':'Đang bị thương','#f4df9c');
     label.position.y=2.7;
     this.actor.add(this.character.root,label);

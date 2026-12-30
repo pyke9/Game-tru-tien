@@ -2,7 +2,15 @@ import type * as THREE from 'three';
 import type { Appearance } from '../../../shared/appearance';
 import { getSect, type SectDef } from '../../../shared/data/sects';
 import { getNpc } from '../../../shared/data/npcs';
-import type { NpcStyle } from './characterLooks';
+import type { NpcStyle as VillagerStyle } from './characterLooks';
+
+/** Khách qua đường chỉ có model GLB: kỳ ngộ, hành thương, cốt truyện riêng. */
+export type WayfarerStyle = 'beggar' | 'merchant' | 'trader' | 'wounded';
+export type NpcStyle = VillagerStyle | WayfarerStyle;
+/** File lỗi thì dùng tạm kiểu dân làng gần nhất. */
+export const WAYFARER_FALLBACK: Readonly<Record<WayfarerStyle, VillagerStyle>> = { beggar: 'elder', merchant: 'smith', trader: 'healer', wounded: 'healer' };
+const isWayfarer = (s: NpcStyle): s is WayfarerStyle => s in WAYFARER_FALLBACK;
+export const villagerStyle = (s?: NpcStyle): VillagerStyle | undefined => (s && isWayfarer(s) ? WAYFARER_FALLBACK[s] : s);
 
 /** File GLB của người, động tác dùng chung và vũ khí. Nguồn, giấy phép từng file: `CREDITS.md`. */
 export const HUMAN_MODELS = {
@@ -23,6 +31,10 @@ export const HUMAN_MODELS = {
   han_thiet: { url: '/models/han_thiet.glb', height: 1.85, sword: false, npc: 'smith' },
   ba_to: { url: '/models/ba_to.glb', height: 1.61, sword: false, npc: 'granny' },
   thanh_y: { url: '/models/thanh_y.glb', height: 1.7, sword: false, npc: 'healer' },
+  lao_an_xin: { url: '/models/lao_an_xin.glb', height: 1.72, sword: false, npc: 'beggar' },
+  ho_phuc: { url: '/models/ho_phuc.glb', height: 1.74, sword: false, npc: 'merchant' },
+  dan_lang: { url: '/models/dan_lang.glb', height: 1.76, sword: false, npc: 'wounded' },
+  ngoc_thao: { url: '/models/ngoc_thao.glb', height: 1.68, sword: false, npc: 'trader' },
 } as const satisfies Record<string, HumanSpec>;
 /** `height` là chiều cao đỉnh đầu (mét); `npc` là kiểu dân làng dùng file này, hình cố định, không nhuộm. */
 export interface HumanSpec {
@@ -49,6 +61,7 @@ export function humanModelId(sect: SectDef, ap?: Appearance, npc?: NpcStyle): Hu
   // Các kiểu dân làng còn dùng cho người lạ trong kỳ ngộ, nên nhận đúng người theo màu áo riêng.
   if (npc) {
     const id = (Object.keys(HUMAN_MODELS) as HumanModelId[]).find((k) => (HUMAN_MODELS[k] as HumanSpec).npc === npc);
+    if (isWayfarer(npc)) return id ?? null;
     return id && (sect.color === getNpc(id)?.robe || (id === 'van_hac' && sect.color === getSect('lang_tieu')?.color)) ? id : null;
   }
   const id = `${ap?.gender === 'female' ? 'nu' : 'nam'}_${sect.id}`;

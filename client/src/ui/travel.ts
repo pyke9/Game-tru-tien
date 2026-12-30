@@ -10,7 +10,7 @@ export class TravelUi {
   private root=new THREE.Group();
   private badge=document.createElement('button');
   private panel=document.createElement('section');
-  private trader=new NpcView({...getNpc('han_thiet')!,name:'Thương nhân Ngọc Thảo',title:'Hành thương'},0);
+  private trader=new NpcView({...getNpc('han_thiet')!,name:'Thương nhân Ngọc Thảo',title:'Hành thương'},0,undefined,'trader');
   private chest=new THREE.Group();
   private latest?:[TravelView,Pos];
   private shelves:THREE.Group[]=[];
