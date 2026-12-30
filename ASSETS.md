@@ -172,10 +172,12 @@ Sói của V chỉ có Idle, Walk, Trot, Run, Sit, Bark: phải làm thêm `Atta
 | Vũ khí | Model gốc dự kiến |
 |---|---|
 | Kiếm | S: Chinese Sword - Han Jian, khoảng 1.000 tam giác. Dự phòng V: Knight Longsword |
-| Song nhận | V: Gladius rút ngắn, dùng hai cây |
-| Quạt | S: Chinese Hand Fan |
-| Trượng | S: khakkhara |
-| La bàn và phù, phiên, búa rèn | Chưa tìm |
+| Song nhận | **Đã chạy trong game** (`song_nhan.glb`, ảnh `docs/vu-khi-1-trong-game.png`): V: Rondel Dagger (bậc 1), V: Shadow Dagger (bậc 3 trở lên), S: Hook Swords (bậc 2) |
+| Quạt, đàn | **Đã chạy trong game** (`quat.glb`): S: Chinese Hand Fan (bậc 1, 2), Chinese Dragon Fan (bậc 3 trở lên), Guqin đeo lưng từ bậc 2 |
+| Trượng | **Đã chạy trong game** (`truong.glb`): S: Bamboo Staff (bậc 1), japanese staff shakujo (bậc 2 trở lên) |
+| La bàn, phù giấy | **Đã chạy trong game** (`la_ban.glb`): S: Astrolabi de Barcelona vẽ lại mặt bát quái; lá phù cắt từ vải War Banner |
+| Phiên | **Đã chạy trong game** (`phien.glb`): S: War Banner, vẽ lại vải. Ảnh cả năm phái: `docs/vu-khi-2-trong-game.png` |
+| Búa rèn | Chưa có model phù hợp |
 
 ### Đợt 1 của Bước 3 (đã chạy trong game: `docs/dot-1-*.png`)
 
@@ -237,25 +239,69 @@ Sói của V chỉ có Idle, Walk, Trot, Run, Sit, Bark: phải làm thêm `Atta
 | Vô Cực Thạch Vương | Stone Golem (Boss Monsters), 9,2 MB | Cự nhân phủ rêu, vai mang trụ đá cổ, lõi vô cực sáng ở ngực |
 | Trấn Thiên Cự Linh | Lava Giant, 10,7 MB | Đá nâu nguyên khối, vân vàng, giáp vai như mái điện, ấn trấn thiên trên trán |
 
-### Đợt 7 của Bước 3 (năm thú cưỡi và linh thú, chờ duyệt thiết kế)
+### Đợt 7 của Bước 3 (đã chạy trong game: `docs/dot-7-*.png`)
 
 | Tên | File gốc, dung lượng | Thiết kế |
 |---|---|---|
 | Vân Mã | Arabian Horse, 4,6 MB | Ngựa trắng ngà, bờm và đuôi dài như mây, yên gấm xanh viền bạc, móng ánh mây |
-| Ngọc Lộc | Red Deer Stag, 0,6 MB | Hươu xanh ngọc, sừng ngọc trong nhiều nhánh, đốm sáng dọc lưng, vòng cổ bạc |
+| Ngọc Lộc | Red Deer Stag, 0,6 MB (đầu, cổ, sừng) ghép thân Arabian Horse để có da co giãn | Hươu xanh ngọc, sừng ngọc trong nhiều nhánh, đốm sáng dọc lưng, vòng cổ bạc |
 | Tuyết Thố | Wild Rabbit, 1,6 MB | Thỏ trắng hồng, tai dài, lông cổ xù, mắt hồng ngọc, trăng khuyết trên trán |
 | Linh Hồ | Red Fox, 4,4 MB | Cáo cam vàng ba đuôi, đầu đuôi và chân như lửa, ấn đỏ trên trán |
 | Thanh Điểu | Macaw, 9,6 MB | Chim xanh ngọc, mào và đuôi dài nhiều lông, viền cánh vàng |
 
-Tử Lân để đợt sau vì chưa có model kỳ lân hợp, cần ghép.
+### Đợt 8 của Bước 3 (đã chạy trong game: `docs/dot-8-*.png`)
+
+| Tên | File gốc | Thiết kế |
+|---|---|---|
+| Tử Lân | Friesian Horse, sừng Eastern Dragon | Kỳ lân tím sẫm, vảy viền vàng ở cổ, vai, lưng, hông; sừng nhiều nhánh, bờm và râu tím, móng vàng |
+| Lý Tuần Sơn | Forest Ranger, đầu Casual Man | Khoảng 30 tuổi, áo rêu, giáp vai da, áo choàng, băng trán, đao cong bên hông |
+| Hàn Thiết | Heavy Man, đầu Casual Man, râu Forest Ranger | Thợ rèn đầu cạo, râu rậm, tay trần, tạp dề da, cầm búa |
+| Bà Tô | Đầu Casual Woman, búi tóc Average Woman | Bà lão tóc bạc cài trâm, áo tím nhiều lớp, khăn vai thêu, mang túi thuốc và sách |
+| Thanh Y | Casual Woman | Tóc dài búi nửa, áo hồng ba lớp viền vàng, đai lụa đỏ, ấn đỏ trên trán |
+
+### Đợt 9 của Bước 3 (đã chạy trong game: `docs/dot-9-*.png`)
+
+| Tên | File gốc | Thiết kế |
+|---|---|---|
+| Lăng Tiêu nữ | Casual Woman, áo Old Wizard | Kiếm tu áo xanh trắng thêu mây, tóc búi đuôi dài, ấn xanh trên trán, kiếm bên hông |
+| Huyền Nham nam | Casual Man, hộ uyển Forest Ranger | Võ tăng vai rộng, đầu cạo có sáu chấm hương, cà sa vàng đất may ô, tràng hạt |
+| Huyền Nham nữ | Casual Woman, hộ uyển Forest Ranger | Áo nâu đỏ ngoài áo vàng đất, tay bó, tóc búi, tràng hạt |
+| Thiên Cơ nam | Casual Man, áo Old Wizard | Mũ học sĩ, áo tím tay rộng, áo khoác thêu chòm sao, dải phù ở đai |
+| Thiên Cơ nữ | Casual Woman | Áo tím nhạt ba lớp, tóc búi cao cài trâm, dải phù, ấn sao trên trán |
+
+Mặt nữ (ba người chơi và Thanh Y) đã làm lại theo góp ý: `tools/models/maiden.mjs` nắn mặt, vẽ lại mi, mày, môi, thêm tóc mai (`Hair_Front`); da trong game nhận nắng tán đều (`softLight.ts`).
+
+Tóc của sáu người chơi và Thanh Y dựng lại bằng `tools/models/hair.mjs`: uốn tấm tóc gốc của Old Wizard thành lọn dày ôm sọ, ảnh sợi mới, mái và mai ôm mặt, dải lụa buộc tóc (`Hair_Ribbon`). Mặt nam vẽ lại bằng `gentPaint` trong `maiden.mjs`.
+
+Trượng và phù của hai phái này vẫn là hình dựng bằng code (`handWeapon.ts`), thay ở đợt vũ khí.
+
+### Đợt 10 của Bước 3 (đã chạy trong game: `docs/dot-10-*.png`)
+
+| Tên | File gốc | Thiết kế |
+|---|---|---|
+| Bích Thủy nam | Casual Man, áo Old Wizard | Nhạc sư áo ngọc tay rộng, áo khoác trắng thêu sóng, ngọc bội có tua, tóc dài xõa |
+| Bích Thủy nữ | Casual Woman, áo Old Wizard | Váy ngọc trắng ba lớp gấu lượn sóng, mắt xanh ngọc, ấn giọt nước |
+| U Minh nam | Casual Man, mũ trùm và áo choàng Forest Ranger | Áo lục đen thêu bỉ ngạn lục, áo choàng rách gấu, mũ trùm, chuỗi hạt xương |
+| U Minh nữ | Casual Woman, mũ trùm và áo choàng Forest Ranger | Váy lục đen xẻ tà, áo choàng rách gấu, môi sẫm, ấn quỷ hỏa |
+| Huyết Ảnh nam | Casual Man, quần, ủng, hộ uyển Forest Ranger | Áo đỏ ngắn xẻ hông, áo ngoài đen thêu bỉ ngạn đỏ, khăn cổ hai đuôi, dao sau hông |
+| Huyết Ảnh nữ | Casual Woman, quần, ủng, hộ uyển Forest Ranger | Như bản nam, dáng nữ, mắt đỏ sẫm, ấn lửa |
+
+Kiểu tóc "trùm mũ" bật mảnh `Hood` (U Minh, Huyết Ảnh); phái không có mảnh này hiện tóc dài như trước. Vũ khí thay ở mục 3.6.
 
 ### 3.7 Tổng kết
 
 - 58 mục sinh vật: 12 người chơi, 5 NPC, 31 quái, 4 hình bóng, 6 thú. Thêm 7 vũ khí.
 - Quái dùng 23 model gốc, trong đó 10 boss mỗi con một model.
 - Chi phí 0 credit. Dung lượng tải về ước khoảng 200 MB, sau khi giảm lưới và nén mục tiêu dưới 40 MB cho cả game.
-- Thiếu nguồn: người chơi, Bà Tô, Thanh Y, Tử Lân, ba vũ khí.
+- Đủ 12 người chơi. Còn vũ khí của năm phái, 4 hình bóng và người trong kỳ ngộ.
 
 ## 4. Không cần file
 
 Biểu tượng kỹ năng, vật phẩm, nút menu là hình SVG vẽ trong `client/src/ui/icons.ts`. Âm thanh tổng hợp trực tiếp trong trình duyệt. Cảnh vật, cây, công trình dựng bằng code.
+
+## Tối ưu lệnh vẽ (sau đợt 9)
+
+- `client/src/entities/rig.ts`: khi đọc file, mọi mảnh về chung một bộ xương; mảnh cùng vật liệu vẽ một lần; bóng dùng một lưới nhẹ `ShadowCaster` ghép từ các bản `_LOD1`. Vì vậy mảnh lớn trong file mới nên có bản `_LOD1`.
+- `client/src/entities/lazyMonster.ts`: quái tạo lúc file còn đang tải được thay bằng GLB khi tải xong.
+- `client/src/world/lodInstances.ts`: cây và đá ở xa dùng hình thưa đỉnh.
+- Đo tại quảng trường, 1600×900, Intel Iris Xe, mức Vừa, 5 người + 20 quái: khoảng 1800 lệnh vẽ, 49 FPS trước khi sửa; khoảng 740 lệnh vẽ, 64–67 FPS sau khi sửa.

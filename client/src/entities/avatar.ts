@@ -81,10 +81,14 @@ export class Avatar implements UnitView {
   private leaving = false;
   private fast = false;
 
+  /** Độ cao mặt đất, để linh thú chạy đúng trên dốc. */
+  heightAt?: (x: number, z: number) => number;
+
   companions(mount?:string,pet?:string,forced=false) {
     if (mount && this.ride?.id !== mount) {
       this.ride?.dispose();
       this.ride = new MountView(mount);
+      this.ride.setLod(this.lod === 'hidden' ? 'proxy' : this.lod);
       this.root.add(this.ride.root);
     }
     if (!this.leaving && !mount) this.fast = forced;
@@ -92,6 +96,7 @@ export class Avatar implements UnitView {
     if (this.follower?.id !== pet) {
       this.follower?.dispose();
       this.follower = pet ? new PetView(pet,this.info.name) : undefined;
+      this.follower?.setLod(this.lod === 'hidden' ? 'proxy' : this.lod);
       if (this.follower) this.root.add(this.follower.root);
     }
   }
@@ -215,7 +220,8 @@ export class Avatar implements UnitView {
 
   update(dt: number, a: AnimInput, time: number): void {
     if (this.lod === 'hidden') return;
-    this.follower?.update(time);
+    const at = this.root.position;
+    this.follower?.update(time, dt, { x: at.x, y: at.y, z: at.z, yaw: this.root.rotation.y, heightAt: this.heightAt });
     const off = this.fast ? MOUNT_OFF_FAST : MOUNT_OFF;
     this.seated = !this.ride ? 0 : this.leaving
       ? 1-transitionProgress(this.fast?'mountOffFast':'mountOff',(1-this.seated)*off+dt)
@@ -224,7 +230,7 @@ export class Avatar implements UnitView {
       this.ride.dispose();
       this.ride = undefined;
     }
-    const lift = (0.49+(this.ride?.update(dt,a.speed) ?? 0))*this.seated;
+    const lift = (this.ride?.update(dt,a.speed) ?? 0)*this.seated;
     if (this.ride) this.ride.root.scale.setScalar(Math.max(0.001,this.seated));
     this.model.update(dt, { ...a, level:this.level, speed:a.speed*(1-this.seated), seated:this.seated, seatHeight:lift, dead:this.dead }, time);
     if (this.dharma && !this.dharma.update(dt, { ...a, level: this.level }, time)) {
@@ -241,7 +247,10 @@ export class Avatar implements UnitView {
     if (l === this.lod) return;
     this.lod = l;
     this.root.visible = l !== 'hidden';
-    if (l !== 'hidden') this.model.setLod(l);
+    if (l === 'hidden') return;
+    this.model.setLod(l);
+    this.ride?.setLod(l);
+    this.follower?.setLod(l);
   }
 
   private makeTag(): THREE.Sprite {
@@ -353,7 +362,8 @@ export class MonsterView implements UnitView {
   }
 
   update(dt: number, speed: number, time: number): void {
-    this.model.update(dt, speed, this.dead, time);
+    // Con ở ngoài tầm vẽ thì khỏi tính chuyển động.
+    if (this.root.visible) this.model.update(dt, speed, this.dead, time);
     this.tag.visible = !this.dead;
     if (this.dead) this.hpBar.sprite.visible = false;
   }

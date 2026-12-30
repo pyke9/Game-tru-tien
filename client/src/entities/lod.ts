@@ -11,8 +11,8 @@ export type ModelLod = 'full' | 'reduced' | 'proxy';
 export type Lod = ModelLod | 'hidden';
 
 export const LOD_LIMITS = {
-  high: { full: 40, fullDist: 60 },
-  low: { full: 20, fullDist: 40 },
+  high: { full: 8, fullDist: 20 },
+  low: { full: 4, fullDist: 12 },
   /** Trong tầm này mà không được `full` thì là `reduced`; xa hơn là `proxy`. */
   reducedDist: 120,
   hideDist: 200,
@@ -23,6 +23,15 @@ export const LOD_INTERVAL = 0.25;
 
 /** Quái: chỉ vài con gần nhất dùng lưới đầy đủ, cả đàn dùng lưới nhẹ. `keep` là phần nới để không nhấp nháy ở ranh giới. */
 export const MONSTER_LOD = { high: { full: 4, dist: 14 }, low: { full: 2, dist: 9 }, keep: 1.2 } as const;
+
+/** Dân làng đứng yên: đầy đủ khi đứng gần nói chuyện, xa dần thì giản lược rồi ẩn hẳn. `was` là mức hiện tại, để nới ranh giới. */
+export const NPC_LOD = { full: 9, reduced: 45, hide: 160, keep: 1.15 } as const;
+export function npcLod(dist: number, was: Lod): Lod {
+  const near = (limit: number, held: boolean) => dist <= limit * (held ? NPC_LOD.keep : 1);
+  if (near(NPC_LOD.full, was === 'full')) return 'full';
+  if (near(NPC_LOD.reduced, was === 'full' || was === 'reduced')) return 'reduced';
+  return near(NPC_LOD.hide, was !== 'hidden') ? 'proxy' : 'hidden';
+}
 
 /** `true` là dùng lưới đầy đủ. `was` là mức hiện tại của từng con; `always` là con luôn đầy đủ khi trong tầm (boss, mục tiêu). */
 export function assignMonsterLod(dists: readonly number[], was: readonly boolean[], always: readonly boolean[], q: GfxQuality): boolean[] {

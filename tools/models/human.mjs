@@ -4,12 +4,17 @@ import { mkdirSync, statSync } from 'node:fs';
 import { prune, dedup, meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import * as L from './lib.mjs';
+import * as P from './people.mjs';
+import { maidenShape, maidenEye, gentPaint, brightEyes } from './maiden.mjs';
+import { salon, scalp, hairMaterial, TAIL, LOW } from './hair.mjs';
 const { clamp, smooth, mix, mix3 } = L;
 
 const SRC = process.argv[2], OUT = 'client/public/models';
 mkdirSync(OUT, { recursive: true });
 const GOLD = [196, 150, 72], TAU = Math.PI * 2;
-const LIP = 1.6;
+/** Mặt Lăng Tiêu nam: thanh tú, mày kiếm, mắt sáng. */
+const FACE = { tone: [212, 166, 146], big: 1.08, eyeW: 0.14, eyeH: 0.26, tilt: 0.14, jaw: 0.07, chin: 0.1, short: 0.08, nose: 0.24, noseZ: 0.0055, mouth: 0.04, mouthZ: 0.0025, smile: 0.001, neck: 0.04, jawline: 0.01, ridge: 0.003, sculpt: 0.26, brow: { x: 0.0125, len: 0.041, y: 1.682, rise: 0.0068, drop: 0.003, w: 0.0039, c: [40, 31, 30], k: 0.95 }, lip: [194, 104, 98], shadow: [184, 126, 112], hair: { end: 1.5, loose: 2 },
+  extra: (c, x, y, z, f) => mix3(c, [74, 124, 196], f * 0.8 * smooth(1.3, 0.7, Math.hypot(x / 0.0021, (y - 1.711) / 0.0085))) }; // ấn kiếm trên trán
 const lum = (c) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
 
 const DESIGNS = {
@@ -38,19 +43,7 @@ async function build(id) {
   const joints = root.listSkins()[0].listJoints().map((j) => j.getName()), headJ = joints.indexOf('Head');
 
   // ---- Tà áo: trộn trọng số trái, phải và hông cho mềm để không rách giữa hai chân khi chạy
-  const J = (n) => joints.indexOf(n);
-  const drape = (p) => {
-    for (let i = 0; i < p.pos.length / 3; i++) {
-      const [x, y] = [p.pos[i * 3], p.pos[i * 3 + 1]]; if (y > 1.0 || Math.abs(x) > 0.4) continue;
-      const k = smooth(1.0, 0.86, y), side = smooth(-0.12, 0.12, x), leg = smooth(1.0, 0.82, y) * (0.97 - 0.2 * Math.exp(-((x / 0.05) ** 2))), low = smooth(0.66, 0.36, y) * 0.8;
-      const w = new Map([[J('Hips'), 1 - leg], [J('LeftUpLeg'), leg * side * (1 - low)], [J('RightUpLeg'), leg * (1 - side) * (1 - low)], [J('LeftLeg'), leg * side * low], [J('RightLeg'), leg * (1 - side) * low]]);
-      for (const m of w.keys()) w.set(m, w.get(m) * k);
-      for (let q = 0; q < 4; q++) { const j = p.joints[i * 4 + q]; w.set(j, (w.get(j) ?? 0) + p.weights[i * 4 + q] * (1 - k)); }
-      const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), s = top.reduce((a, b) => a + b[1], 0);
-      top.forEach(([j, v], q) => { p.joints[i * 4 + q] = j; p.weights[i * 4 + q] = v / s; });
-    }
-    return p;
-  };
+  const drape = P.draper(joints);
 
   // ---- Vải
   const robe = drape(get(doc, 'Robe')); let cape = get(doc, 'Cape');
@@ -116,7 +109,7 @@ async function build(id) {
     // Mặt đai: khóa cài của áo choàng, phóng lớn
     const clasp = get(doc, 'Clasp'), cb = L.bounds(clasp);
     L.mapPos(clasp, (p) => [(p[0] - cb.mid[0]) * 1.9, 1.02 + (p[1] - cb.mid[1]) * 1.75, 0.128 + (p[2] - cb.mid[2]) * 1.0]);
-    const near = nearestWeights(belt); clasp.joints.fill(0); clasp.weights.fill(0);
+    const near = P.nearestWeights(belt); clasp.joints.fill(0); clasp.weights.fill(0);
     for (let i = 0; i < clasp.pos.length / 3; i++) { clasp.joints.set(near.j, i * 4); clasp.weights.set(near.w, i * 4); }
     items.push(['Buckle', clasp, M('Leather'), 1]);
   } else items.push(['Rope', rope, M('Outfit'), 0.45], ['Gourd', get(doc, 'Pouch'), M('Leather'), 1], ['Clasp', get(doc, 'Clasp'), M('Leather'), 1]);
@@ -137,47 +130,13 @@ async function build(id) {
   };
   const skin = await copyMat('Skin'), eyeMat = await copyMat('Eye'), mouthMat = await copyMat('Mouth');
   if (young) {
-    const src = await L.loadImage(mat(man, 'Skin').getBaseColorTexture().getImage());
-    const tone = [208, 160, 138]; // tông da giữa hai gò má của ảnh gốc
-    const tex = L.paint(2048, [['Head', head], ['Arm_L', get(man, 'Arm_L')], ['Arm_R', get(man, 'Arm_R')]], (p, name, u, v) => {
-      const c = src.at(u, v), [x, y, z] = p, ax = Math.abs(x);
-      let out = [c[0], c[1], c[2]];
-      if (name === 'Head') {
-        const hair = lum(c) < 0.25 && y > (z < 0 ? 1.655 : 1.64) && !(z > 0.07 && y < 1.7);
-        if (hair) return [40, 34, 33];
-        // Cạo sạch râu: thay vùng cằm, má dưới, cổ bằng tông da, chừa môi và lỗ mũi
-        const lip = smooth(1.15, 0.8, Math.hypot(ax / 0.024, (y - LIP + 0.001) / 0.0085)) * smooth(0.05, 0.07, z);
-        const dx = ax - 0.031, dy = y - 1.671, front = smooth(0.04, 0.06, z);
-        const lid = smooth(1.75, 1.15, Math.hypot(dx / 0.0135, dy / 0.0075)); // vùng mí giữ bóng gốc
-        const shave = Math.max(smooth(z < 0 ? 1.662 : 1.66, z < 0 ? 1.655 : 1.625, y), 0.85 * smooth(1.752, 1.735, y) * front * (1 - lid)) * (1 - lip);
-        const near = smooth(0.0, 0.05, z), warm = tone.map((t, k) => t * (1 - 0.05 * (1 - near)) + (k === 0 ? 3 * smooth(1.6, 1.64, y) : 0));
-        out = mix3(out, warm, shave);
-        if (lip > 0) out = mix3(out, [186, 112, 104], lip * 0.55);
-        // Má hồng nhẹ, mày kiếm xếch, viền mi trên kéo dài về đuôi mắt
-        out = mix3(out, [214, 142, 124], 0.16 * front * smooth(1.6, 0.4, Math.hypot((ax - 0.045) / 0.02, (y - 1.64) / 0.014)));
-        const t = clamp((ax - 0.0125) / 0.041), by = 1.6875 + 0.0072 * smooth(0, 0.72, t) - 0.0038 * smooth(0.7, 1, t), half = 0.0036 * smooth(-0.08, 0.2, t) * (1 - 0.8 * smooth(0.45, 1, t)) + 0.0004;
-        const hairs = 0.82 + 0.18 * Math.sin(ax * 5200 + y * 3800);
-        if (ax > 0.0115 && ax < 0.0545) out = mix3(out, [44, 34, 32], front * hairs * smooth(half * 1.5, half * 0.6, Math.abs(y - by)));
-        const lash = 1.671 + 0.0068 * (1 - (dx / 0.0155) ** 2) + dx * 0.12;
-        if (dx > -0.014 && dx < 0.0175) out = mix3(out, [30, 22, 22], front * 0.92 * smooth(0.0021, 0.0009, Math.abs(y - lash)));
-        out = out.map((q, k) => q * [1.03, 1.05, 1.07][k]);
-      } else out = mix3(out, tone, 0.35).map((q, k) => q * [1.03, 1.05, 1.07][k]);
-      return out;
-    }, src.data);
-    skin.getBaseColorTexture().setImage(await L.webp(tex, 2048, 1024, 90)).setMimeType('image/webp');
-    // Gương mặt trẻ, thanh hơn: cằm thon, mũi nhỏ lại, mắt mở hơn một chút
-    const shape = (p) => {
-      let [x, y, z] = p;
-      const low = smooth(1.655, 1.57, y) * smooth(1.47, 1.53, y);
-      x *= 1 - 0.15 * low - 0.03 * smooth(1.69, 1.63, y) * smooth(1.5, 1.56, y); z -= 0.004 * low * smooth(0.05, 0.1, z);
-      z -= 0.0035 * smooth(1.675, 1.688, y) * smooth(1.71, 1.698, y) * smooth(0.07, 0.09, z); // gờ mày bớt nhô
-      { const m = smooth(1.575, 1.588, y) * smooth(1.622, 1.608, y) * smooth(0.05, 0.08, z); x *= 1 - 0.1 * m; } // miệng gọn
-      const nose = smooth(0.026, 0.006, Math.abs(x)) * smooth(0.093, 0.108, z) * smooth(1.605, 1.625, y) * smooth(1.7, 1.67, y);
-      x *= 1 - 0.3 * nose; z -= 0.008 * nose;
-      const s = Math.sign(x), ex = 0.031 * s, dx = x - ex, dy = y - 1.671, r = Math.hypot(dx, dy * 1.3), k = smooth(0.03, 0.008, r) * smooth(0.03, 0.06, z);
-      return [x + dx * k * 0.2, y + dy * k * 0.12 + dx * s * k * 0.13, z]; // mắt dài, đuôi hơi xếch
-    };
-    for (const q of [head, eyes, mouth]) L.mapPos(q, shape);
+    const src = await L.loadImage(mat(man, 'Skin').getBaseColorTexture().getImage()), draw = gentPaint(FACE);
+    const tex = L.paint(2048, [['Head', head], ['Arm_L', get(man, 'Arm_L')], ['Arm_R', get(man, 'Arm_R')]], (p, name, u, v) => (name === 'Head' ? draw(src.at(u, v).slice(0, 3), ...p) : mix3(src.at(u, v).slice(0, 3), FACE.tone, 0.8)), src.data);
+    skin.getBaseColorTexture().setImage(await L.webp(tex, 2048, 1536, 90)).setMimeType('image/webp');
+    const eyeUp = maidenEye(FACE), shape = maidenShape(FACE), shine = brightEyes(eyes, FACE.big);
+    for (const q of [head, eyes, mouth]) L.mapPos(q, (p) => (q === eyes ? eyeUp : shape)(...p));
+    for (let i = 1; i < head.m0.length; i += 3) head.m0[i] *= 1 + FACE.eyeH;
+    eyeMat.getBaseColorTexture().setImage(await (await L.recolor(eyeMat.getBaseColorTexture().getImage(), (c, a, u, v) => shine(c, u, v), 512)).webp({ quality: 90 }).toBuffer()).setMimeType('image/webp');
     // Bốn dáng mặt để game trộn theo khuôn mặt người chơi chọn
     const SH = [
       ([x, y, z]) => { const k = smooth(1.665, 1.6, y) * smooth(1.48, 1.54, y); return [x * 0.16 * k, -0.003 * k * smooth(0.04, 0.08, z), 0]; },
@@ -186,7 +145,7 @@ async function build(id) {
       ([x, y, z]) => { const k = smooth(0.03, 0.008, Math.abs(x)) * smooth(0.09, 0.104, z) * smooth(1.605, 1.625, y) * smooth(1.69, 1.66, y); return [x * 0.3 * k, 0, 0.005 * k]; },
     ];
     for (const q of [head, eyes, mouth]) SH.forEach((f, j) => { const m = (q['m' + (j + 3)] = new Float32Array(q.pos.length)); for (let i = 0; i < m.length; i += 3) m.set(f([q.pos[i], q.pos[i + 1], q.pos[i + 2]]), i); });
-    skin.setNormalScale(0.45);
+    skin.setNormalScale(0.25);
   } else for (const t of ['BaseColor', 'Normal', 'MetallicRoughness']) { const x = skin[`get${t}Texture`](); x.setImage(await L.reWebp(x.getImage(), 1024)).setMimeType('image/webp'); }
   items.push(['Head', L.filterPart(head, (m) => m[1] > 1.44), skin, 0.5], ['Eyes', eyes, eyeMat, 0.5], ['Mouth', mouth, mouthMat, 0.35]);
   const hands = L.joinParts([get(H, 'Arm_L'), get(H, 'Arm_R')]);
@@ -226,35 +185,17 @@ async function build(id) {
   const isBeard = (b) => b.mid[2] > 0.02 && b.mid[1] < 1.655;
   let hair = strands.filter((s) => !(young && isBeard(L.bounds(s))));
   const back = strands.filter((s) => { const b = L.bounds(s); return b.mid[2] < -0.02 && b.max[1] - b.min[1] > 0.16; });
-  /** Bó `want` lọn dọc theo đường cong; `high` là đuôi ngựa xòe, còn lại là búi hoặc đuôi thấp gọn. */
-  const bundle = (curve, want, high) => {
-    const out = [];
-    const at = (t) => { const n = curve.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i, P = (k) => curve[clamp(k, 0, n)], [a, b, c, e] = [P(i - 1), P(i), P(i + 1), P(i + 2)]; return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + e[k]) * f ** 3)); };
-    for (let i = 0; i < want; i++) {
-      const s = L.clonePart(back[Math.floor((i * back.length) / want)]), b = L.bounds(s), a = i * 2.39996, r = Math.sqrt((i + 0.5) / want), len = 0.82 + 0.18 * ((i * 7) % 11) / 10;
-      // Trục của lọn gốc theo độ cao, để uốn lọn theo đường cong mới mà giữ bề ngang
-      const bins = Array.from({ length: 9 }, () => [0, 0, 0]);
-      for (let q = 0; q < s.pos.length; q += 3) { const k = Math.round(((b.max[1] - s.pos[q + 1]) / (b.max[1] - b.min[1])) * 8); bins[k][0] += s.pos[q]; bins[k][1] += s.pos[q + 2]; bins[k][2]++; }
-      L.mapPos(s, (p) => {
-        const t0 = (b.max[1] - p[1]) / (b.max[1] - b.min[1]), k = axis(bins, t0 * 8), t = high && i % 5 > 2 ? 0.42 + 0.58 * t0 : t0, c = at(t * len), rad = high ? 0.016 + 0.05 * smooth(0.12, 0.6, t) * (1 - 0.45 * smooth(0.75, 1, t)) : 0.012 + 0.024 * Math.sin(Math.PI * t);
-        const w = (p[0] - k[0]) * mix(0.3, 1.2, smooth(0, 0.35, t)), q = p[2] - k[1];
-        return [c[0] + Math.cos(a) * r * rad * 1.15 - Math.sin(a) * w, c[1] + q * 0.6 + (t < 0.4 ? Math.sin(a) * r * rad * 0.8 : 0), c[2] + Math.sin(a) * r * rad * 0.8 + Math.cos(a) * w];
-      });
-      out.push(s);
-    }
-    return out;
-  };
+  const bundle = (curve, want, high) => P.bundle(back, curve, want, high);
   const BUN = [[0, 1.775, -0.045], [0, 1.832, -0.07], [0, 1.815, -0.125], [0, 1.74, -0.145], [0, 1.64, -0.14]];
   /** Kiểu tóc: tên mảnh → [các lọn, tỉ lệ giữ lưới]. */
+  const cut = young ? salon(back[0], head, false) : null;
   const styles = young ? {
-    Hair_Slick: slick(hair, head), Hair_Loose: hair.map(loosen), Hair_Crop: L.islands(get(man, 'Hair')),
-    Hair_Tail: bundle([[0, 1.768, -0.055], [0, 1.852, -0.09], [0, 1.808, -0.165], [0, 1.6, -0.205], [0, 1.2, -0.215]], 104, true),
-    Hair_Low: bundle([[0, 1.66, -0.1], [0, 1.625, -0.15], [0, 1.52, -0.18], [0, 1.36, -0.2], [0, 1.12, -0.215]], 60, false),
-    Hair_Bun: bundle(BUN, 40, false),
+    Hair_Slick: cut.swept(), Hair_Loose: [...cut.swept(), ...cut.falling(1.14, 40, 0.045)], Hair_Crop: cut.cropped(), Hair_Front: cut.bangs(FACE.hair),
+    Hair_Tail: cut.tail(TAIL, 46), Hair_Low: cut.tail(LOW, 30, { rad: 0.03, base: 0.014 }), Hair_Bun: bundle(BUN, 40, false),
   } : { Hair: [...hair, ...bundle(BUN, 40, false)] };
   const onHead = (list, name) => {
     const h = L.joinParts(list); h.m0 = null;
-    h.nor = headNormals(h); h.joints.fill(0); h.weights.fill(0);
+    if (!list[0].own) h.nor = P.headNormals(h); h.joints.fill(0); h.weights.fill(0);
     for (let i = 0; i < h.pos.length / 3; i++) { h.joints[i * 4] = headJ; h.weights[i * 4] = 1; }
     return h;
   };
@@ -262,10 +203,15 @@ async function build(id) {
   if (!young) eyeMat.getBaseColorTexture().setImage(await (await L.recolor(eyeMat.getBaseColorTexture().getImage(), (c) => (c[2] > c[0] + 12 ? [c[2] * 0.62, c[2] * 0.42, c[2] * 0.26] : c))).webp({ quality: 90 }).toBuffer()).setMimeType('image/webp');
   M('Outfit').setOcclusionTexture(null); // bóng của túi, sách cũ
   M('Hair').setDoubleSided(true).setAlphaCutoff(0.35);
-  for (const [n, list] of Object.entries(styles)) items.push([n, onHead(list), M('Hair'), 1]);
+  const INK = [0.0095, 0.0075, 0.009, 1], newHair = young ? await hairMaterial(doc, INK) : null;
+  for (const [n, list] of Object.entries(styles)) items.push([n, onHead(list), list[0].own ? newHair : M('Hair'), list[0].own ? 0.8 : 1]);
+  if (young) {
+    const [cap, capMat] = await scalp(doc, head, 0, false, INK); items.push(['Hair_Cap', onHead([Object.assign(cap, { own: true })]), capMat, 0.5]);
+    items.push(['Hair_Ribbon', onHead(cut.ribbons()), doc.createMaterial('Ribbon').setBaseColorFactor([0.12, 0.3, 0.66, 1]).setRoughnessFactor(0.5).setMetallicFactor(0).setDoubleSided(true), 0.8]);
+  }
   // Quan vàng cài búi tóc: khóa cài đặt trước gốc đuôi tóc
   const crown = get(doc, 'Clasp'), cc = L.bounds(crown);
-  L.mapPos(crown, (p) => [(p[0] - cc.mid[0]) * 1.25, (young ? 1.803 : 1.815) + (p[1] - cc.mid[1]) * 1.15, (young ? -0.04 : -0.028) + (p[2] - cc.mid[2]) * 0.8]);
+  L.mapPos(crown, (p) => [(p[0] - cc.mid[0]) * 1.25, (young ? 1.818 : 1.815) + (p[1] - cc.mid[1]) * 1.15, (young ? -0.03 : -0.028) + (p[2] - cc.mid[2]) * 0.8]);
   crown.joints.fill(0); crown.weights.fill(0); for (let i = 0; i < crown.pos.length / 3; i++) { crown.joints[i * 4] = headJ; crown.weights[i * 4] = 1; }
   items.push(['Crown', crown, M('Leather'), 1]);
 
@@ -282,8 +228,8 @@ async function build(id) {
   for (const a of root.listAnimations()) a.dispose();
   let tris = [0, 0];
   for (const [name, part, material, ratio] of items) for (const lod of [0, 1]) {
-    if (lod && ['Mouth', 'Crown', 'Buckle', 'Gourd', 'Clasp', 'Eyes', 'Hair_Low', 'Hair_Bun', 'Headband'].includes(name)) continue;
-    const src = lod && styles[name] ? onHead(styles[name].filter((_, i) => i % 3 === 0)) : part;
+    if (lod && ['Mouth', 'Crown', 'Buckle', 'Gourd', 'Clasp', 'Eyes', 'Hair_Low', 'Hair_Bun', 'Hair_Cap', 'Hair_Ribbon', 'Headband'].includes(name)) continue;
+    const src = lod && styles[name] ? onHead(styles[name].filter((_, i) => i % (styles[name][0].own ? 2 : 3) === 0)) : part;
     const p = L.simplifyPart(src, lod ? (styles[name] ? 0.6 : ratio * 0.28) : ratio, lod ? 0.06 : 0.012);
     tris[lod] += p.idx.length / 3;
     if (lod) p.m0 = null;
@@ -299,31 +245,4 @@ async function build(id) {
   const f = `${OUT}/${d.file}.glb`; await L.io.write(f, doc);
   console.log(f, 'tam giác', tris.map(Math.round), Math.round(statSync(f).size / 1024) + ' KB');
 }
-/** Vuốt tóc ôm sát sọ và lượn ra sau gáy để buộc cao, thay vì rủ xuống hai bên. */
-function slick(list, head) {
-  const C = [0, 1.69, -0.008], NU = 48, NV = 24, grid = new Float32Array(NU * NV);
-  const dir = (p) => { const v = p.map((x, k) => x - C[k]), r = Math.hypot(...v) || 1; return [(Math.atan2(v[0], v[2]) / TAU + 0.5) * NU, (Math.acos(clamp(v[1] / r, -1, 1)) / Math.PI) * NV, r]; };
-  for (let i = 0; i < head.pos.length; i += 3) { const p = [...head.pos.slice(i, i + 3)]; if (p[1] < 1.56 || Math.abs(p[0]) > 0.082) continue; const [u, v, r] = dir(p), k = (Math.floor(v) % NV) * NU + (Math.floor(u) % NU); grid[k] = Math.max(grid[k], r); }
-  let g = grid; for (let n = 0; n < 4; n++) { const o = new Float32Array(g.length); for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) { let a = 0, w = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const V = v + y; if (V < 0 || V >= NV) continue; const q = g[V * NU + ((u + x + NU) % NU)]; if (q) { a += q; w++; } } o[v * NU + u] = w ? a / w : 0; } g = o; }
-  const skull = (u, v) => { const u0 = Math.floor(u - 0.5), v0 = clamp(Math.floor(v - 0.5), 0, NV - 2), fu = u - 0.5 - u0, fv = clamp(v - 0.5 - v0), G = (a, b) => g[b * NU + ((a + NU) % NU)]; return mix(mix(G(u0, v0), G(u0 + 1, v0), fu), mix(G(u0, v0 + 1), G(u0 + 1, v0 + 1), fu), fv); };
-  return list.map((s0, n) => {
-    const s = L.clonePart(s0);
-    return L.mapPos(s, ([x, y, z]) => {
-      const low = 0.23 * (1 - Math.exp(-Math.max(0, 1.755 - y) / 0.23)), Y = 1.755 - low * 0.62, Z = z - low * 0.62;
-      const [u, v, r] = dir([x, Y, Z]), R = skull(u, v) || 0.1, want = Math.min(r, R + 0.01 + 0.006 * ((n * 5) % 7) / 7), over = Math.max(want, R + 0.007), k = over / r;
-      return [x * k, C[1] + (Y - C[1]) * k, C[2] + (Z - C[2]) * k];
-    });
-  }).filter((s) => { for (let i = 0; i < s.pos.length; i += 3) if (s.pos[i + 2] > 0.055 && s.pos[i + 1] < 1.738) return false; return true; }) // bỏ sợi vướng trán
-    .map((s) => L.clipPart(s, (p) => p[1] - 1.632)).filter((s) => s.idx.length);
-}
-/** Tóc xõa: kéo các lọn phía sau dài xuống lưng, hai bên ép gần mặt. */
-function loosen(s) {
-  return L.mapPos(L.clonePart(s), ([x, y, z]) => { const low = Math.max(0, 1.66 - y), back = smooth(0.03, -0.05, z); return [x * (1 - 0.16 * smooth(1.72, 1.6, y)), y - low * back * 1.5, z - low * back * 0.42]; });
-}
-/** Tâm lọn tóc ở ô `f`, nội suy giữa các ô có điểm để lọn không gấp khúc. */
-function axis(bins, f) { const ok = bins.map((b, i) => [i, b[0] / b[2], b[1] / b[2], b[2]]).filter((b) => b[3]); let a = ok[0], c = ok[ok.length - 1]; for (const b of ok) { if (b[0] <= f) a = b; else { c = b; break; } } if (c[0] <= f) return [c[1], c[2]]; const t = clamp((f - a[0]) / (c[0] - a[0] || 1)); return [mix(a[1], c[1], t), mix(a[2], c[2], t)]; }
-function nearestWeights(p) { let best = 0, z = -9; for (let i = 0; i < p.pos.length / 3; i++) if (Math.abs(p.pos[i * 3]) < 0.03 && p.pos[i * 3 + 2] > z) { z = p.pos[i * 3 + 2]; best = i; } return { j: [...p.joints.slice(best * 4, best * 4 + 4)], w: [...p.weights.slice(best * 4, best * 4 + 4)] }; }
-/** Pháp tuyến tóc tỏa từ giữa đầu ra để mảng tóc sáng đều, không loang lổ theo từng lá. */
-function headNormals(p) { const out = new Float32Array(p.pos.length); for (let i = 0; i < p.pos.length; i += 3) { const y = p.pos[i + 1], v = [p.pos[i], (y - 1.68) * (y > 1.68 ? 1 : 0.25), p.pos[i + 2] + 0.01], l = Math.hypot(...v) || 1; out.set(v.map((x) => x / l), i); } return out; }
-
 for (const id of process.argv.length > 3 ? process.argv.slice(3) : Object.keys(DESIGNS)) await build(id);

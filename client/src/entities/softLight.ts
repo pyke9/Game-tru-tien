@@ -18,10 +18,17 @@ export interface SoftOptions {
   dye?: Dye;
   /** Màu tròng mắt (ảnh mắt có tròng ở giữa). */
   iris?: THREE.Color;
+  /** Da và mắt: tán bớt nắng gắt để mặt không hằn bóng dưới mắt, mũi, má. */
+  skin?: boolean;
+  /** Tóc: nâng nhẹ màu đen để còn thấy sợi. */
+  hair?: boolean;
 }
 
+/** Phần nắng trên da được trải đều thay vì theo hướng chiếu. */
+const SKIN_SPREAD = 0.74;
+
 /** Tăng ánh sáng môi trường (không đụng nắng trực tiếp, nên đêm vẫn tối), kèm viền sáng, nhuộm vải, màu mắt nếu có. */
-export function softLight(m: THREE.MeshStandardMaterial, { rim, dye, iris }: SoftOptions = {}): void {
+export function softLight(m: THREE.MeshStandardMaterial, { rim, dye, iris, skin, hair }: SoftOptions = {}): void {
   // Cảnh không có bản đồ phản chiếu: kim loại thật sẽ ra đen, nên giữ phần lớn màu ở ánh sáng khuếch tán.
   m.metalness = Math.min(m.metalness, 0.3);
   m.onBeforeCompile = (sh) => {
@@ -49,11 +56,16 @@ export function softLight(m: THREE.MeshStandardMaterial, { rim, dye, iris }: Sof
       paint += `{ float r = distance(vMapUv, vec2(0.5)); float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(uIris * clamp(l / 0.045, 0.0, 2.4), diffuseColor.rgb, smoothstep(0.215, 0.235, r)); }\n`;
     }
+    if (hair) paint += 'diffuseColor.rgb += vec3(0.115, 0.092, 0.085) * sampledDiffuseColor.rgb * sampledDiffuseColor.rgb;\n';
+    // Màu nắng lấy từ chính đèn mặt trời nên đêm và hoàng hôn vẫn đúng tông.
+    const even = skin
+      ? `\n#if NUM_DIR_LIGHTS > 0\n  reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * vec3(0.65, 0.61, 0.6), ${SKIN_SPREAD.toFixed(2)});\n#endif`
+      : '';
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${head}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${paint}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${glow}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= ${FILL.toFixed(2)};`);
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= ${FILL.toFixed(2)};${even}`);
   };
-  m.customProgramCacheKey = () => `soft-light${rim ? '-rim' : ''}${dye ? `-dye${dye.level}` : ''}${iris ? '-iris' : ''}`;
+  m.customProgramCacheKey = () => `soft-light${rim ? '-rim' : ''}${dye ? `-dye${dye.level}` : ''}${iris ? '-iris' : ''}${skin ? '-skin' : ''}${hair ? '-hair' : ''}`;
 }

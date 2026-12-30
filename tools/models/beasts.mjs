@@ -1,5 +1,6 @@
 // Thú cưỡi và linh thú từ model của vinish.dev (CC BY 4.0):
 //  van_ma "Arabian Horse": ngựa trắng ngà, bờm đuôi như mây, yên gấm.   ngoc_loc: đầu, cổ, sừng "Red Deer Stag" ghép thân "Arabian Horse" thu thon.
+//  tu_lan "Friesian Horse": kỳ lân tím, sừng, bờm và râu của "Eastern Dragon", vảy cắt từ mặt thân.
 //  tuyet_tho "Wild Rabbit": thỏ trắng hồng, trăng khuyết trên trán.   linh_ho "Red Fox": cáo ba đuôi.   thanh_dieu "Macaw": chim xanh ngọc, mào và đuôi dài.
 // Dùng: node tools/models/beasts.mjs <thư mục file gốc> <tên thú>
 import { statSync } from 'node:fs';
@@ -11,7 +12,7 @@ import * as P from './plates.mjs';
 import { farPart } from './paint.mjs';
 const { smooth, mix3, clamp } = L, { hash } = F;
 const SRC = process.argv[2], ID = process.argv[3], OUT = `client/public/models/${ID}.glb`;
-const [FILE, TITLE] = { van_ma: ['arabian-horse', '"Arabian Horse"'], ngoc_loc: ['arabian-horse', '"Red Deer Stag" and "Arabian Horse"'], tuyet_tho: ['wild-rabbit', '"Wild Rabbit"'], linh_ho: ['red-fox', '"Red Fox"'], thanh_dieu: ['macaw', '"Macaw"'] }[ID] ?? []; if (!FILE) throw new Error('Không có loài ' + ID);
+const [FILE, TITLE] = { van_ma: ['arabian-horse', '"Arabian Horse"'], ngoc_loc: ['arabian-horse', '"Red Deer Stag" and "Arabian Horse"'], tuyet_tho: ['wild-rabbit', '"Wild Rabbit"'], linh_ho: ['red-fox', '"Red Fox"'], thanh_dieu: ['macaw', '"Macaw"'], tu_lan: ['friesian-horse', '"Friesian Horse", "Eastern Dragon"'] }[ID] ?? []; if (!FILE) throw new Error('Không có loài ' + ID);
 const doc = await L.io.read(`${SRC}/${FILE}.glb`), root = doc.getRoot(), buf = root.listBuffers()[0], scene = root.listScenes()[0];
 const skin = root.listSkins()[0], joints = skin.listJoints().map((j) => j.getName()), bones = new Map(skin.listJoints().map((j) => [j.getName(), j]));
 const nodes = root.listNodes().filter((n) => n.getMesh()), all = nodes.flatMap((n) => n.getMesh().listPrimitives());
@@ -79,6 +80,30 @@ if (ID === 'ngoc_loc') {
   await neutral(mat('Coat')); mat('Coat').setRoughnessFactor(0.6);
   const bareUv = (p) => ({ ...p, uv: null }), fur = plain('Fur', [1, 1, 1], 0.75).setDoubleSided(true);
   list = [['Coat', hide, mat('Coat'), 0.3, 0.07, true], ['Fur', bareUv(L.joinParts([bareUv(neck), bareUv(face), bareUv(tail), ...ruff])), fur, 0.75, 0.2, true], ['Antler', antler, plain('Antler', [0.3, 0.75, 0.62], 0.18, [0.03, 0.2, 0.15]), 1, 0.4], ['Dot', dots, plain('Dot', [0.4, 0.6, 0.55], 0.5, [0.45, 0.95, 0.8]), 0.3, 0.08], ['Ring', ring, plain('Ring_Silver', [0.75, 0.78, 0.84], 0.3, [0, 0, 0], 0.6), 0.8, 0.3], ['Rug', rug, plain('Rug', [1, 1, 1], 0.6), 0.35, 0.08, true], ['Pad', pad, plain('Pad', [1, 1, 1], 0.45), 0.4, 0.12, true], ['Hoof', part('Hoof'), mat('Hoof').setBaseColorFactor([0.05, 0.16, 0.15, 1]), 0.25, 0.08], ['Eye', eye, plain('Eye', [0.02, 0.05, 0.04], 0.08), 1, 0.4], ['Nose', nose, plain('Nose', [0.02, 0.05, 0.05], 0.35), 1, 0.3]];
+  clips = { Idle: 'Idle', Walk: 'Walk', Gallop: 'Run' };
+}
+
+if (ID === 'tu_lan') {
+  const isl = L.islands(part('Coat')).sort(big), coat = L.joinParts(isl), body = isl[0];
+  const dragon = (await L.io.read(`${SRC}/eastern-dragon.glb`)).getRoot(), dp = dragon.listMeshes().flatMap((m) => m.listPrimitives()), from = (n) => L.readPart(dp.find((p) => p.getMaterial().getName() === n));
+  const violet = (q) => { const n = 0.5 + 0.5 * noise(...q), up = smooth(1.0, 1.6, q[1]), foot = smooth(0.55, 0.15, q[1]); return mix3(mix3(mix3([0.13, 0.07, 0.24], [0.035, 0.014, 0.085], up), [0.085, 0.03, 0.17], n * 0.45), [0.02, 0.012, 0.05], foot * 0.8); };
+  each(coat, (q, c) => tint(violet(q), clamp(0.55 + lum(c) * 1.1, 0.7, 1.25)));
+  // Vảy: ô lục giác lệch nhau, cắt từ mặt vai, lưng, cổ, hông rồi phồng lên từng phiến
+  const zone = ([x, y, z]) => { const spine = smooth(1.28, 1.42, y) * smooth(-0.95, -0.8, z) * smooth(0.95, 0.8, z), shoulder = smooth(0.34, 0.22, Math.hypot(y - 1.22, z - 0.42)), rump = smooth(0.36, 0.24, Math.hypot(y - 1.3, z + 0.6)), neck = smooth(0.55, 0.7, z) * smooth(1.45, 1.6, y) * smooth(2.0, 1.9, y); const chest = smooth(0.28, 0.42, z) * smooth(0.95, 1.08, y); return Math.max(spine, shoulder, rump, neck, chest); };
+  const cover = L.filterPart(body, (m) => zone(m) > 0.15 && !(Math.abs(m[2] + 0.04) < 0.33 && m[1] > 1.02)), seeds = P.seedsOn(cover, 0.052, (q) => zone(q) > 0.3), near = P.cells(seeds, [1, 1, 0.8]);
+  const scale = P.plate(P.refine(cover), (q) => Math.min(near(q) - 0.0022, (zone(q) - 0.35) * 0.1), { lift: 0.003, dome: 0.012, soft: 0.018, paint: (q, f) => mix3([0.03, 0.01, 0.07], mix3([0.14, 0.05, 0.3], [0.62, 0.4, 0.13], smooth(1.35, 1.6, q[1] + noise(...q) * 0.12) * 0.6), f) });
+  const [rug, pad] = saddle(body, brocade([0.1, 0.02, 0.05], [0.6, 0.36, 0.12], [0.75, 0.58, 0.24]), (q, f) => (f < 0.35 ? [0.75, 0.58, 0.24] : [0.08, 0.03, 0.12]));
+  // Sừng rồng: thu nhỏ, đặt lên trán, cong ra sau
+  const headBone = bones.get('Head').getWorldTranslation(), horn = from('Horn_Bone'), hb = L.bounds(horn); horn.uv = null;
+  L.mapPos(horn, ([x, y, z]) => [x * 0.85 + Math.sign(x) * 0.012, 2.17 + (y - hb.min[1]) * 1.25, 1.04 + (z - hb.max[2]) * 0.9]); horn.nor = L.weldedNormals(horn); rigid(horn, 'Head'); each(horn, (q) => mix3([0.16, 0.06, 0.2], [0.8, 0.52, 0.18], smooth(2.2, 2.55, q[1])));
+  // Bờm, đuôi, lông chân như khói: lọn gốc kéo dài và ngả về sau, ngọn sáng tím
+  const hair = L.islands(part('Hair')), smoke = (id) => (t) => tint(mix3([0.03, 0.012, 0.08], hash(id) > 0.72 ? [0.6, 0.42, 0.85] : [0.2, 0.08, 0.42], smooth(0.2, 1, t)), 0.8 + 0.4 * hash(id + 3));
+  const mane = hair.map((t, i) => { const b = L.bounds(t).mid, tail = b[2] < -0.62 && b[1] > 0.4, foot = b[1] < 0.45, s = tail ? F.stretch(t, 1.1 + hash(i) * 0.15, -0.1, 0.3) : foot ? F.stretch(t, 1.1, 0, 0.1) : F.stretch(t, 1.15 + hash(i) * 0.35, -0.08, 0.32); return lock(s, smoke(i)); });
+  // Lông bờm rồng mọc dọc gáy, sau khuỷu chân
+  const tufts = (await F.wolfTufts(SRC)).map((t) => ({ ...t, uv: null })), flare = F.scatter({ ...coat, uv: null }, joints, tufts, ([x, y, z], n) => (Math.abs(x) < 0.075 && y > 1.55 && z > 0.45 && z < 1.02 && n[1] > 0.05 ? { gap: 0.03, size: 0.24, width: 0.7, dir: [n[0] * 0.7, 0.85, -0.7], sag: -0.12, jitter: 0.3, lift: 0.7, paint: (t, id) => smoke(id)(t) } : y > 0.52 && y < 0.72 && n[2] < -0.35 ? { gap: 0.034, size: 0.17, width: 0.6, dir: [n[0] * 0.3, 0.45, -1], sag: -0.1, jitter: 0.25, lift: 0.7, paint: (t, id) => smoke(id)(t) } : null));
+  const beard = F.scatter({ ...coat, uv: null }, joints, tufts, ([x, y, z], n) => (z > 1.05 && n[1] < -0.45 && y < 1.92 && Math.abs(x) < 0.06 ? { gap: 0.02, size: 0.13, width: 0.6, dir: [n[0] * 0.2, -1, -0.35], sag: 0.05, jitter: 0.2, lift: 0.5, paint: (t, id) => smoke(id)(t) } : null));
+  await neutral(mat('Coat')); await neutral(mat('Hair')); mat('Coat').setRoughnessFactor(0.45); mat('Hair').setDoubleSided(true).setEmissiveFactor([0.035, 0.012, 0.07]); mat('Hoof').setBaseColorFactor([0.62, 0.42, 0.14, 1]).setMetallicFactor(0.5); await F.iris(mat('Eye_Brown'), [1, 0.72, 0.2]);
+  list = [['Coat', coat, mat('Coat'), 0.16, 0.045, true], ['Scale', scale, plain('Scale', [1, 1, 1], 0.42, [0.01, 0.003, 0.025], 0.1), 0.19, 0.035, true], ['Hair', L.joinParts(mane), mat('Hair'), 0.17, 0.045, true], ['Flare', L.joinParts([...flare, ...beard]), plain('Flare', [1, 1, 1], 0.7, [0.05, 0.02, 0.1]).setDoubleSided(true), 0.7, 0.2, true], ['Horn', horn, plain('Horn', [1, 1, 1], 0.3, [0.03, 0.01, 0.05]), 0.7, 0.25, true], ['Rug', rug, plain('Rug', [1, 1, 1], 0.6), 0.3, 0.07, true], ['Pad', pad, plain('Pad', [1, 1, 1], 0.45), 0.35, 0.1, true], ['Hoof', part('Hoof'), mat('Hoof'), 0.25, 0.08], ['Eye_Brown', part('Eye_Brown'), mat('Eye_Brown'), 0.3, 0.1]];
   clips = { Idle: 'Idle', Walk: 'Walk', Gallop: 'Run' };
 }
 

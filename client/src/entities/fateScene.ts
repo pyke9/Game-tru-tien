@@ -6,8 +6,8 @@ import type { Heightfield } from '../../../shared/terrain';
 import { proceduralFactory, type CharacterView, type MonsterView, type NpcStyle } from './modelApi';
 
 const PEOPLE: Partial<Record<FateLook, { style?: NpcStyle; color: number; accent: number }>> = {
-  elder: { style: 'elder', color: 0x6d6a5e, accent: 0x9a8f74 },
-  merchant: { style: 'smith', color: 0x7a4a2c, accent: 0xd9a94e },
+  elder: { style: 'beggar', color: 0x6d6a5e, accent: 0x9a8f74 },
+  merchant: { style: 'merchant', color: 0x7a4a2c, accent: 0xd9a94e },
   youth: { color: 0x4f7f8c, accent: 0xe4dcc2 },
 };
 const BEASTS: Partial<Record<FateLook, { id: string; scale: number }>> = {

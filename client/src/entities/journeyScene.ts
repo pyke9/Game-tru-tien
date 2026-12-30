@@ -63,7 +63,7 @@ export class JourneyScene {
       return;
     }
     const guide = role === 'guide';
-    this.character = proceduralFactory.character(getSect('lang_tieu')!,undefined,guide?'elder':'healer');
+    this.character = proceduralFactory.character(getSect('lang_tieu')!,undefined,guide?'elder':'wounded');
     const label = createNameTag(guide?'Vân Hạc':'Dân làng',guide?'Theo kiếm quang':'Đang bị thương','#f4df9c');
     label.position.y=2.7;
     this.actor.add(this.character.root,label);
@@ -83,7 +83,7 @@ export class JourneyScene {
       this.actor.position.set(x,guide?Math.max(ground+2,(pos.y??ground)+0.7):ground,z);
       this.actor.rotation.y=guide?Math.atan2(x-pos.x,z-pos.z):Math.atan2(pos.x-x,pos.z-z);
       this.character?.update(dt,{speed:guide?10:0,flying:guide,grounded:!guide,vy:0,meditation:!guide},time);
-      if (this.fox) this.fox.root.position.y=0.45+Math.sin(time*3)*0.08;
+      this.fox?.idle(time,dt);
     }
     this.portal.visible=guide || ['seal','defend','fox','scroll'].includes(j.stage);
     for (const [i,gem] of this.seals.entries()) {

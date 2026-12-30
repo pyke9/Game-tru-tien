@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { npcYaw, type NpcDef } from '../../../shared/data/npcs';
 import { getSect } from '../../../shared/data/sects';
 import { proceduralFactory, type HitReceiver, type CharacterView, type ModelFactory, type NpcStyle } from './modelApi';
+import { npcLod, type Lod } from './lod';
 import { createNameTag } from './nameTag';
 import { seedFromId } from './motion/expression';
 
@@ -33,9 +34,10 @@ export class NpcView implements HitReceiver {
     readonly def: NpcDef,
     groundY: number,
     factory: ModelFactory = proceduralFactory,
+    style: NpcStyle = NPC_STYLE[def.id] ?? 'elder',
   ) {
     const base = getSect('lang_tieu')!;
-    this.model = factory.character({ ...base, color: def.robe, accent: def.trim }, undefined, NPC_STYLE[def.id] ?? 'elder');
+    this.model = factory.character({ ...base, color: def.robe, accent: def.trim }, undefined, style);
     this.model.setBlinkSeed(seedFromId(def.id));
     this.root.add(this.model.root);
     const tag = createNameTag(def.name, `‹ ${def.title} ›`, '#9fe8a8');
@@ -54,6 +56,16 @@ export class NpcView implements HitReceiver {
     this.root.add(this.hitProxy);
     this.root.position.set(def.x, groundY, def.z);
     this.root.rotation.y = npcYaw(def);
+  }
+
+  private lod: Lod = 'full';
+  /** Chọn mức chi tiết theo khoảng cách tới camera. */
+  setDistance(dist: number): void {
+    const l = npcLod(dist, this.lod);
+    if (l === this.lod) return;
+    this.lod = l;
+    this.model.root.visible = l !== 'hidden';
+    if (l !== 'hidden') this.model.setLod(l);
   }
 
   setMarker(m: NpcMarker): void {
@@ -96,7 +108,7 @@ export class NpcView implements HitReceiver {
     const delta=target-this.root.rotation.y;
     this.root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-5*dt));
     const meditation=!close && this.def.id==='van_hac' && Math.sin(time*.24)>.46;
-    this.model.update(dt, { speed: Math.abs(velocity), flying:false, grounded:true, vy:0, meditation, talking },time);
+    if (this.lod !== 'hidden') this.model.update(dt, { speed: Math.abs(velocity), flying:false, grounded:true, vy:0, meditation, talking },time);
     this.marker.position.y = 3.55 + Math.sin(time * 3) * 0.08;
   }
 

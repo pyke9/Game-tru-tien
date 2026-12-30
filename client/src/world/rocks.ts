@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Heightfield } from '../../../shared/terrain';
 import type { RockSpot } from '../../../shared/world/rockLayout';
 import { ROCK_KINDS } from '../../../shared/world/rockLayout';
+import { LodInstances } from './lodInstances';
 import { displace, mergeColored } from './shared';
 
 /**
@@ -27,9 +28,9 @@ const KIND_DEFS: readonly RockKindDef[] = [
   { base: 0x676d68, ridge: 0x868d88, flat: 0.65, jitter: 0.3, noise: 0.46, seed: 6 },
 ];
 
-function rockGeometry(kind: number): THREE.BufferGeometry {
+function rockGeometry(kind: number, low = false): THREE.BufferGeometry {
   const def = KIND_DEFS[kind % KIND_DEFS.length];
-  const detail = kind % 2 === 0 ? 1 : 2;
+  const detail = (kind % 2 === 0 ? 1 : 2) - (low ? 1 : 0);
   const parts: { geo: THREE.BufferGeometry; color: THREE.ColorRepresentation; jitter?: number; seed?: number }[] = [];
 
   // Thân đá: cầu ico méo, chân chôn xuống đất, đỉnh vát.
@@ -70,7 +71,12 @@ function rockGeometry(kind: number): THREE.BufferGeometry {
   return geo;
 }
 
-export function createRocks(hf: Heightfield, spots: readonly RockSpot[], shadowMinHeight: number): THREE.Group {
+/** Đá vẽ ở mọi khoảng cách, xa thì bớt mặt. */
+const ROCK_RANGE = { far: 55, radius: 4000, shadow: 60 } as const;
+
+export function createRocks(hf: Heightfield, spots: readonly RockSpot[], shadowMinHeight: number): { group: THREE.Group; update(cam: THREE.Vector3, player: THREE.Vector3): void } {
+  const lods: LodInstances[] = [];
+  const last = new THREE.Vector3(Infinity, 0, 0);
   const group = new THREE.Group();
   group.name = 'decorative-rocks';
   const byKind: RockSpot[][] = Array.from({ length: ROCK_KINDS }, () => []);
@@ -100,8 +106,20 @@ export function createRocks(hf: Heightfield, spots: readonly RockSpot[], shadowM
     }
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
-    inst.userData.tallRock = hasTall;
-    group.add(inst);
+    const far = new THREE.InstancedMesh(rockGeometry(k, true), mat, list.length);
+    far.name = `${inst.name}-xa`;
+    far.receiveShadow = true;
+    inst.userData.tallRock = far.userData.tallRock = hasTall;
+    const lod = new LodInstances(inst, far);
+    lods.push(lod);
+    group.add(...lod.meshes);
   }
-  return group;
+  return {
+    group,
+    update(cam, player) {
+      if ((cam.x - last.x) ** 2 + (cam.z - last.z) ** 2 < 64) return;
+      last.copy(cam);
+      for (const l of lods) l.update(cam, player, ROCK_RANGE);
+    },
+  };
 }
