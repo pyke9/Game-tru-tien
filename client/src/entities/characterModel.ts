@@ -1,4 +1,5 @@
 import { Regalia } from './regalia';
+import { jadeFinish } from './surfaceFinish';
 import { adorn, brocade, lapel, mantle, type Style } from './xianxia';
 import { relief } from './ornament';
 import * as THREE from "three";
@@ -109,6 +110,10 @@ export interface AnimInput {
   talking?: boolean;
   seated?: number;
   seatHeight?: number;
+  /** Làm việc tại chỗ (thợ rèn gõ đe). */
+  working?: boolean;
+  /** Đang xoay người tại chỗ một góc lớn (NPC quay về người chơi). */
+  turning?: boolean;
   /** Tốc độ ngang, m/s. */
   speed: number;
   flying: boolean;
@@ -655,13 +660,7 @@ export class CharacterModel implements CharacterView {
         emissive: accent.clone().multiplyScalar(0.12),
       }),
       wood: std({ ...relief(lease,"grain",0.26), color: 0x5b3a22, roughness: 0.7 }),
-      jade: new THREE.MeshPhysicalMaterial({ clearcoat:0.76,clearcoatRoughness:0.14,
-        color: 0x5fcf9a,
-        roughness: 0.25,
-        metalness: 0.1,
-        emissive: 0x0d4a2a,
-        emissiveIntensity: 0.6,
-      }),
+      jade: new THREE.MeshPhysicalMaterial(jadeFinish),
       glow: std({ color: accent, emissive: accent, emissiveIntensity: 2.2 }),
       leather: std({ ...hide, color: 0x4a2f1f, roughness: 0.75 }),
     };

@@ -2,7 +2,16 @@ import { PLAZA_RADIUS, WATER_LEVEL, WORLD_SIZE } from '../constants';
 import { mulberry32, smoothstep } from '../rng';
 import type { Heightfield } from '../terrain';
 import { nearAltar } from './altar';
-import { trailMask } from './trails';
+import { scorch } from './serpentDen';
+import { onStructure } from '../structures';
+import { LANDING } from './buildings';
+import { CAVE_SPUR, TRAILS, trailMask } from './trails';
+
+const FIRST_TRAILS = TRAILS.filter((t) => t !== CAVE_SPUR);
+/** Chỗ trống quanh công trình: gốc cây không mọc xuyên nền, tán không trùm cửa. */
+const STRUCTURE_GAP = 1.6;
+/** Bãi trống quanh đài đáp để nhìn thấy đài khi bay tới và nhìn ra xa khi đứng trên đài. */
+const LANDING_CLEAR = 17;
 
 export type VegetationSpecies = 'pine' | 'broad' | 'blossom' | 'maple' | 'bamboo' | 'rock' | 'bush';
 
@@ -34,7 +43,7 @@ export function computeVegetationSpots(hf: Heightfield, attempts = PLACEMENT_ATT
     const h = hf.heightAt(x, z);
     const slope = hf.slopeAt(x, z);
     const d0 = Math.hypot(x, z);
-    if (h < WATER_LEVEL + 1.2 || d0 < PLAZA_RADIUS + 4 || trailMask(x, z) > 0.05) continue;
+    if (h < WATER_LEVEL + 1.2 || d0 < PLAZA_RADIUS + 4 || trailMask(x, z, FIRST_TRAILS) > 0.05) continue;
     const pick = rand();
     const spot: VegetationSpot = { x, y: h, z, s: 0.75 + rand() * 0.6, rot: rand() * Math.PI * 2 };
     if (slope > 0.75) {
@@ -68,7 +77,7 @@ export function computeVegetationSpots(hf: Heightfield, attempts = PLACEMENT_ATT
       if (spots.pine.length < 1700) spots.pine.push(spot);
     } else if (spots.broad.length < 1500) spots.broad.push(spot);
   }
-  // Dọn lôi đài sau khi rải để cây ở mọi nơi khác giữ nguyên chỗ.
-  for (const k of Object.keys(spots) as VegetationSpecies[]) spots[k] = spots[k].filter((s) => !nearAltar(s.x, s.z));
+  // Dọn lôi đài, công trình và đường vào động sau khi rải để cây ở mọi nơi khác giữ nguyên chỗ.
+  for (const k of Object.keys(spots) as VegetationSpecies[]) spots[k] = spots[k].filter((s) => !nearAltar(s.x, s.z) && trailMask(s.x, s.z, [CAVE_SPUR]) <= 0.05 && Math.hypot(s.x - LANDING.x, s.z - LANDING.z) > LANDING_CLEAR && scorch(s.x, s.z) <= 0 && !onStructure(hf, s.x, s.z, STRUCTURE_GAP));
   return spots;
 }

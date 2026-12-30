@@ -3,7 +3,7 @@ import { STATUS_NAMES } from '../../../shared/combat';
 import { getSkill, type SkillDef } from '../../../shared/data/skills';
 import { BEATS, ELEMENTS, beatenBy, dealsDamage, edge, harmonyOf, skillElement, type ElementId } from '../../../shared/elements';
 import type { SelfCombat, StatusView } from '../../../shared/protocol';
-import { glyph, SKILL_GLYPHS, type Glyph } from './icons';
+import { glyph, SKILL_GLYPHS, STATUS_GLYPHS, type Glyph } from './icons';
 
 const TARGET_LABELS: Record<SkillDef['target'], string> = {
   enemy: 'Một kẻ địch',
@@ -307,7 +307,7 @@ export class CombatUi {
     this.statuses.innerHTML = st
       .map((s) => {
         const sec = Math.max(0, Math.ceil((s.endTick - nowTick) / SIM_HZ));
-        return `<span class="status ${s.debuff ? 'debuff' : 'buff'}" title="${STATUS_NAMES[s.type]}">${s.name} ${sec}s</span>`;
+        return `<span class="status ${s.debuff ? 'debuff' : 'buff'}" title="${STATUS_NAMES[s.type]}">${glyph(STATUS_GLYPHS[s.type])}${s.name} ${sec}s</span>`;
       })
       .join('');
   }

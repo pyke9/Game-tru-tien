@@ -82,7 +82,7 @@ export const BREAKTHROUGHS: readonly BreakthroughDef[] = [
     waves: [['chase'], ['chase', 'scatter2'], ['cross'], ['chase', 'scatter3']],
     windupSec: 1.8, gapSec: 1.2, hitPct: 0.36, demonHp: 4.5, demonAtk: 1.2,
     demonPatterns: [['slash'], ['chase']], demonEverySec: 6,
-    unlocks: ['Ngự kiếm phi hành từ cấp 20', 'Trang bị và đan dược bậc 4'],
+    unlocks: ['Linh thức: dò linh mạch ở Cửa Động và Thạch Cốc để dưỡng thương, độn mạch', 'Ngự kiếm phi hành từ cấp 20', 'Trang bị và đan dược bậc 4'],
   },
   {
     realmId: 'kim_dan', cap: 30, pill: 'dan_ngung_dan', base: 0.3, title: 'Lục Trọng Tử Lôi Kiếp',

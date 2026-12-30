@@ -1,3 +1,4 @@
+import type { StatusType } from '../../../shared/combat';
 import type { ItemDef } from '../../../shared/data/items';
 import type { SkillDef } from '../../../shared/data/skills';
 import { ELEMENTS, skillElement, type ElementId } from '../../../shared/elements';
@@ -130,12 +131,37 @@ const GLYPHS = {
   crystal: '<path d="M24 3l8 10v22l-8 10-8-10V13z"/><path d="M24 3v42M16 13l8 5 8-5M12 22l-7 6v9l8 5M36 22l7 6v9l-8 5"/>',
   ember: '<path class="f" d="M25 3c2 9 13 13 13 26 0 9-6 15-14 15S10 38 10 29c0-7 5-9 7-15 2 3 4 5 5 5 4-5 2-11 3-16z"/><path class="cut" d="M24 38c-4-4-3-8 1-12 3 4 4 8-1 12z"/>',
   fang: '<path class="f" d="M12 6c10 2 24 14 22 38C24 32 12 24 12 6z"/><path d="M8 6h14"/>',
+  web: '<path d="M24 5v38M7.500 14.500l33 19M7.500 33.500l33-19"/><path d="M24 14l8.500 5v10L24 34l-8.500-5V19zM24 8l14 8v16l-14 8-14-8V16z"/>',
   scale: '<path d="M24 4c12 8 16 16 14 27-4 8-9 11-14 13-5-2-10-5-14-13C8 20 12 12 24 4z"/><path d="M14 20c6 5 14 5 20 0M12 30c7 5 17 5 24 0"/>',
   feather: '<path class="f" d="M42 5C24 6 11 16 11 35c17 1 30-9 31-30z"/><path class="cut" d="M34 13 14 32"/><path d="M14 32 5 43"/>',
   orb: '<circle cx="24" cy="24" r="17"/><circle class="f" cx="24" cy="24" r="8"/><path d="M12 18c2-4 5-6 9-7"/>',
   chest: '<path d="M6 20c0-8 5-11 10-11h16c5 0 10 3 10 11v19H6z"/><path d="M6 22h14M28 22h14"/><rect class="f" x="20" y="18" width="8" height="10" rx="1"/>',
   saddle: '<path d="M13 7C5 20 6 36 17 42l3-6c-6-5-6-16 0-26zM35 7c8 13 7 29-4 35l-3-6c6-5 6-16 0-26z"/><path d="M12 19h.1M12 29h.1M36 19h.1M36 29h.1"/>',
   egg: '<path d="M24 4c9 8 14 17 14 25a14 15 0 0 1-28 0c0-8 5-17 14-25z"/><path d="m11 26 6-4 5 6 5-6 5 6 6-4"/>',
+
+  // ---------- Trạng thái: hình đặc, ít nét để đọc được ở cỡ nhỏ ----------
+  stStun: '<path class="f" d="m24 3 6 14 15 1-11 10 3 15-13-8-13 8 3-15L3 18l15-1z"/>',
+  stRoot: '<path class="f" d="M20 4h8v17c8 1 14 6 16 15l-6 2c-2-6-5-8-9-9l3 15h-7l-1-12-1 12h-7l3-15c-4 1-7 3-9 9l-6-2c2-9 8-14 16-15z"/>',
+  stSlow: '<path class="f" d="M9 3h30v6h-3c0 8-5 11-8 15 3 4 8 7 8 15h3v6H9v-6h3c0-8 5-11 8-15-3-4-8-7-8-15H9z"/>',
+  stSilence: '<path class="f" d="M4 17h9l12-11v36L13 31H4z"/><path stroke-width="5" d="m31 17 13 14M44 17 31 31"/>',
+  stConfuse: '<path stroke-width="5" d="M24 25c0-5 8-4 8 2 0 9-16 9-16-2 0-15 26-14 26 3 0 8-5 13-11 15"/>',
+  stBind: '<path stroke-width="5" d="M14 14 34 34M34 14 14 34"/><rect stroke-width="4" x="5" y="5" width="38" height="38" rx="4"/>',
+  stDot: '<path class="f" d="M14 4c6 9 9 13 9 18a9 9 0 0 1-18 0c0-5 3-9 9-18zM35 20c5 8 8 11 8 16a8 8 0 0 1-16 0c0-5 3-8 8-16z"/>',
+  stHot: '<path class="f" d="M17 4h14v13h13v14H31v13H17V31H4V17h13z"/>',
+  stBuff: '<path class="f" d="m24 3 19 19-6 6-13-13-13 13-6-6zM24 21l19 19-6 6-13-13-13 13-6-6z"/>',
+  stStealth: '<path class="f" d="M24 11c9 0 16 5 21 13-5 8-12 13-21 13S8 32 3 24c5-8 12-13 21-13z"/><path class="cut" stroke-width="5" d="M10 43 38 5"/>',
+  stShield: '<path class="f" d="M24 3l18 6v14c0 11-7 18-18 23C13 41 6 34 6 23V9z"/>',
+  stGuard: '<path stroke-width="5" d="M24 5l17 6v12c0 10-7 16-17 21C14 39 7 33 7 23V11z"/><path class="f" d="M20 14h8v7h7v7h-7v7h-8v-7h-7v-7h7z"/>',
+  stMark: '<circle stroke-width="5" cx="24" cy="24" r="14"/><circle class="f" cx="24" cy="24" r="5"/><path stroke-width="5" d="M24 2v9M24 37v9M2 24h9M37 24h9"/>',
+
+  // ---------- Bản đồ ----------
+  map: '<path d="M5 11 17 6l14 5 12-5v31l-12 5-14-5-12 5z"/><path d="M17 6v31M31 11v31"/><path class="f" d="m24 16 3 5-3 5-3-5z"/>',
+  village: '<path class="f" d="M3 23 15 11l12 12h-3v15H6V23zM29 38V27l-4-4 9-9 11 11h-3v13z"/>',
+  gate: '<path class="f" d="M3 8c14 4 28 4 42 0l-2 8H5zM10 18h6v26h-6zM32 18h6v26h-6zM12 21h24v5H12z"/>',
+  cave: '<path class="f" fill-rule="evenodd" d="M3 42C6 22 14 6 25 6s18 16 20 36H33c0-10-3-17-9-17s-9 7-9 17z"/>',
+  altar: '<path class="f" d="M27 2 14 21h8l-3 12 14-19h-8zM5 36h38v7H5z"/>',
+  pavilion: '<path class="f" d="M24 3c4 6 11 9 21 10l-3 6H6l-3-6C13 12 20 9 24 3zM10 21h5v14h-5zM33 21h5v14h-5zM4 36h40v7H4z"/>',
+  anvil: '<path class="f" d="M4 12h40v8c-9 0-13 4-13 9h4v5H15v-5h4c0-5-5-9-15-9zM11 37h28v6H11z"/>',
 
   // ---------- Giao diện ----------
   bag: '<path d="M17 16C8 22 4 29 6 36c2 9 34 9 36 0 2-7-2-14-11-20z"/><path class="f" d="M14 5l5 3 5-4 5 4 5-3-4 11H18z"/><path d="M20 26c0 5 8 3 8 8M24 23v14"/>',
@@ -191,7 +217,7 @@ export const ITEM_GLYPHS: Record<string, Glyph> = {
   w_thien_co_2: 'compass', w_thien_co_3: 'bagua', w_bich_thuy_1: 'flute', w_u_minh_2: 'orb',
   pot_hp_1: 'pill', pot_hp_2: 'pill', pot_hp_3: 'pill', pot_mp_1: 'gourd', pot_mp_2: 'gourd', pot_mp_3: 'gourd',
   tay_tuy_dan: 'calm', dan_truc_co: 'lotus', dan_ngung_dan: 'orb', dan_ket_anh: 'goldBody', dan_hoa_than: 'stars',
-  mat_da_tru: 'hide', mat_long_soi: 'fur', mat_hac_mao: 'fur', mat_moc_dich: 'vial', mat_thach_phien: 'stone', mat_luyen_thach: 'crystal', mat_ho_phu: 'talismanGuard',
+  mat_da_tru: 'hide', mat_long_soi: 'fur', mat_hac_mao: 'fur', mat_loi_lan: 'scale', mat_ngan_ti: 'web', mat_moc_dich: 'vial', mat_vu_lo: 'leaf', dan_vu_lo: 'lotus', mat_thach_phien: 'stone', mat_luyen_thach: 'crystal', mat_ho_phu: 'talismanGuard',
   mat_tier_4: 'sand', mat_tier_5: 'gem', mat_tier_6: 'cloud', mat_tier_7: 'crystal',
   q_thit_tru: 'meat', q_moc_tinh: 'leaf', q_hoa_tam: 'ember',
   q_suong_lam: 'fang', q_hong_son: 'hide', q_bac_dam: 'drop', q_loi_dinh: 'stone', q_thien_hoa: 'ember', q_xich_van: 'scale', q_bich_nham: 'gem', q_hoa_mong: 'sand',
@@ -199,6 +225,12 @@ export const ITEM_GLYPHS: Record<string, Glyph> = {
   q_tich_van: 'cloud', q_tan_tinh: 'stars', q_co_moc: 'leaf', q_nhat_thuc: 'ember', q_quy_khu: 'wave',
   daily_luyen_khi: 'chest', daily_truc_co: 'chest', daily_kim_dan: 'chest', daily_nguyen_anh: 'chest', daily_hoa_than: 'chest',
   mount_van_ma: 'saddle', mount_ngoc_loc: 'saddle', mount_tu_lan: 'saddle', pet_tuyet_tho: 'egg', pet_linh_ho: 'egg', pet_thanh_dieu: 'egg',
+};
+
+/** Trạng thái trên người: mỗi loại một khối hình riêng, không chỉ khác màu. */
+export const STATUS_GLYPHS: Record<StatusType, Glyph> = {
+  stun: 'stStun', root: 'stRoot', slow: 'stSlow', silence: 'stSilence', confuse: 'stConfuse', bind: 'stBind', dot: 'stDot',
+  hot: 'stHot', buff: 'stBuff', stealth: 'stStealth', shield: 'stShield', guard: 'stGuard', mark: 'stMark',
 };
 
 /** null khi chưa có hình; nơi gọi tự lùi về chữ. */

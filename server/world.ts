@@ -63,6 +63,9 @@ import type { Logger } from './logger';
 import { Monster, MonsterManager, type MonsterWorld } from './monsters';
 import { PlayerSession } from './player';
 import { Expeditions } from './expeditions';
+import { EscortSystem } from './escort';
+import { FieldSystem } from './field';
+import { COUNTERS } from '../shared/field';
 import { EnvironmentSystem, type EnvironmentConfig } from './environment';
 import { dist2, hasStatus, secToTicks, statusViews, type Unit, type Vec3 } from './units';
 
@@ -140,6 +143,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   readonly trade: TradeSystem;
   readonly environment: EnvironmentSystem;
   readonly expeditions = new Expeditions(this);
+  readonly escort = new EscortSystem(this);
+  readonly field: FieldSystem;
   private nextId = 1;
   private log: Logger;
 
@@ -169,6 +174,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.chat = new ChatSystem(this, this.party, log.child('chat'), (p) => this.guilds.membersOf(p));
     this.trade = new TradeSystem(this, log.child('trade'));
     this.environment = new EnvironmentSystem(this, opts.environment);
+    this.field = new FieldSystem(this, hf, rng);
     const now = Date.now();
     this.stateStore = opts.serverState;
     this.scheduleEnabled = opts.spawnMonsters ?? true;
@@ -264,7 +270,10 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       return;
     }
     if (killer instanceof Summon) killer = killer.owner;
-    if (victim instanceof Monster && victim.expedition) return this.expeditions.killed(victim);
+    if (victim instanceof Monster && victim.expedition) {
+      if (!this.escort.killed(victim)) this.expeditions.killed(victim);
+      return;
+    }
     if (victim instanceof Monster && victim.trialOwner !== undefined) {
       const p = this.sessions.get(victim.trialOwner);
       if (p && (this.cultivation.killed(p, victim) || this.kin.killed(p, victim))) return;
@@ -335,8 +344,11 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     } else if (victim instanceof PlayerSession) {
       if (killer instanceof PlayerSession) this.daily.onPvpWin(killer, victim, this.tick);
       this.guilds.wars.onKill(killer, victim);
-      const by = killer ? `${killer.name}` : 'không rõ';
+      const move = killer instanceof Monster ? killer.lastMove : '';
+      const by = killer ? `${killer.name}${move ? ` (${move})` : ''}` : 'không rõ';
       this.log.info(`${victim.name} trọng thương bởi ${by}`);
+      // Nói rõ gục vì đòn nào và lần sau làm gì, thay vì chỉ báo trọng thương.
+      if (COUNTERS[move]) this.notify(victim, `Gục vì ${move} của ${killer!.name}. ${COUNTERS[move]}`, 'fail');
       if (killer instanceof PlayerSession) this.broadcast({ t: 'sys', text: `${killer.name} đã đánh trọng thương ${victim.name}!` });
     }
   }
@@ -368,7 +380,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
 
   /** Đang ở trong một thử thách riêng (ngoại truyện hoặc thiên kiếp). */
   inTrial(p: PlayerSession): boolean {
-    return !!this.quests.journey.view(p)?.trial || this.cultivation.active(p) || this.expeditions.busy(p) || this.kin.fighting(p);
+    return !!this.quests.journey.view(p)?.trial || this.cultivation.active(p) || this.expeditions.busy(p) || this.escort.busy(p) || this.kin.fighting(p);
   }
 
   private applyLevels(p: PlayerSession, breakCap: boolean): void {
@@ -554,6 +566,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     switch (msg.t) {
       case 'travel':
         return this.expeditions.action(s,msg.action);
+      case 'field':
+        return this.field.action(s, msg.id, msg.pick);
       case 'journey':
         return this.quests.journey.action(s,msg.stage,msg.action);
       case 'meditate':
@@ -958,7 +972,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     if (!this.sessions.has(s.id)) return;
     if (!s.alive || !this.inCombat(s)) return this.removeSession(s);
     s.auto = null;
-    s.cast = null;
+    this.combat.interrupt(s);
     s.inputs.length = 0;
     this.trade.onDisconnect(s);
     this.lingering.set(s.id, this.tick + secToTicks(MAX_LINGER_SEC));
@@ -1064,6 +1078,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.part('triệu hồi hết hạn', () => this.summons.expire(this.tick));
     this.part('chiến đấu', () => this.combat.update(this.allUnits(), this.sessions.values()));
     this.part('triệu hồi', () => this.summons.update(this.tick, id => this.getUnit(id)));
+    this.part('thực địa', () => this.field.update());
+    this.part('hộ tống', () => this.escort.update());
     this.part('du ký trước trận', () => this.expeditions.beforeCombat());
     this.part('quái', () => this.monsters.update());
     this.part('tài nguyên phái', () => this.combat.resources.update(1 / SIM_HZ, this.sessions.values(), this.tick));

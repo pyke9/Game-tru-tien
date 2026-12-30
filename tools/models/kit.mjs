@@ -163,7 +163,8 @@ const jaws = new Set(['Beard']);
 for (const [name, part, material, ratio] of items) for (const lod of [0, 1]) {
   if (lod && small.test(name)) continue;
   const hair = Array.isArray(part), src = hair ? onHead(lod ? part.filter((_, i) => i % (part[0].own ? 2 : 3) === 0) : part) : part; if (hair && jaws.has(name)) src.nor = L.weldedNormals(src);
-  const p = L.simplifyPart(src, lod ? (hair ? 0.6 : ratio * 0.28) : ratio, lod ? 0.06 : 0.012); tris[lod] += p.idx.length / 3; if (lod) p.m0 = null; p.col = null;
+  // `low`: mảnh dựng theo lưới có sẵn bản thưa, không giảm tự động để mép không bị rách.
+  const p = lod && src.low ? src.low : src.low ? src : L.simplifyPart(src, lod ? (hair ? 0.6 : ratio * 0.28) : ratio, lod ? 0.06 : 0.012); tris[lod] += p.idx.length / 3; if (lod) p.m0 = null; p.col = null;
   const mesh = doc.createMesh(name).addPrimitive(L.writePrim(doc, buf, p, material)); if (p.m0) mesh.setWeights(L.morphNames(p).map(() => 0)).setExtras({ targetNames: L.morphNames(p) });
   scene.addChild(doc.createNode(lod ? `${name}_LOD1` : name).setMesh(mesh).setSkin(skinDef));
 }

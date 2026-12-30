@@ -127,7 +127,7 @@ export class KinSystem {
     if (!npc) return;
     const stack = typeof slot === 'number' && Number.isInteger(slot) ? p.record.bag[slot] : null;
     const def = stack ? getItem(stack.id) : undefined;
-    const g = giftTaste(npc.id, def);
+    const g = giftTaste(npc.id, def, activePerk(p.record.kin, p.record.quests.done));
     if (!def || !g) return this.world.notice(p, `${npc.name} không nhận món này.`);
     const k = this.data(p);
     const today = this.world.daily.resetAt;

@@ -78,7 +78,7 @@ function huntMonster(q: QuestDef, st: UiState): string | null {
   const prog = objectiveProgress(q, st.quests.active[q.id] ?? [], (id) => countItem(st.bag, id));
   for (let i = 0; i < q.objectives.length; i++) {
     const o = q.objectives[i];
-    if (prog[i] >= objectiveTarget(o) || o.type === 'talk') continue;
+    if (prog[i] >= objectiveTarget(o) || o.type === 'talk' || o.type === 'field') continue;
     if (o.type === 'kill') return o.monster;
     const src = Object.entries(LOOT).find(([, t]) => t.drops.some((d) => d.item === o.item))?.[0];
     if (src) return src;
@@ -300,6 +300,9 @@ export class AutoPilot {
       const m = huntMonster(q, st);
       if (m) return { kind: 'hunt', monster: m, quest: q.name, grind: false };
     }
+    // Việc thực địa cần người chơi tự quan sát và phản ứng.
+    const field = active.find((q) => q.objectives.some((o) => o.type === 'field'));
+    if (field) return { kind: 'done', text: `«${field.name}» phải tự tay làm. ${field.hint} Mở bản đồ để xem đường.` };
     if (active.length > 0) return { kind: 'done', text: 'Không xác định được việc cần làm cho nhiệm vụ đang có, dừng tự động.' };
     // 4. Chưa có nhiệm vụ nào: nhận cái kế tiếp.
     const level = this.host.level();

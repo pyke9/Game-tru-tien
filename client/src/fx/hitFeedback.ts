@@ -10,7 +10,7 @@
  * - Đẩy thân trên: dịch nhóm `chest` tối đa 0,1 m theo hướng kẻ đánh → nạn nhân, về 0 ở 0,2 s.
  *   Không đụng `root.position` (vị trí snapshot do server giữ).
  */
-import type { HitKind } from '../../../shared/protocol';
+import type { CombatEvent, HitKind } from '../../../shared/protocol';
 import type { HitReceiver } from '../entities/modelApi';
 
 export interface HitEventIn {
@@ -99,6 +99,31 @@ export function planHitFeedback(
       victimKnock: !!knock,
     },
   };
+}
+
+/** Chữ, kiểu chữ và tiếng cho đòn không gây sát thương; mỗi kết quả một dấu hiệu, không dùng chung với đòn trúng. */
+export const NO_DAMAGE: Readonly<Record<'miss' | 'absorb' | 'immune', { text: string; sfx: 'whiff' | 'block' }>> = {
+  miss: { text: 'Trượt', sfx: 'whiff' },
+  absorb: { text: 'Khiên đỡ', sfx: 'block' },
+  immune: { text: 'Miễn thương', sfx: 'block' },
+};
+
+/** Gói tin này có đòn nào của `use` nhắm tới `self` không, kể cả bị khiên đỡ hay trượt; đòn kế tiếp của cùng kẻ địch không tính. */
+export function reached(batch: readonly CombatEvent[], use: Extract<CombatEvent, { k: 'use' }>, self: number): boolean {
+  for (let i = batch.indexOf(use) + 1; i < batch.length; i++) {
+    const e = batch[i];
+    if (e.k === 'use' && e.s === use.s) return false;
+    if (e.k === 'hit' && e.s === use.s && e.d === self && !e.p) return true;
+  }
+  return false;
+}
+
+/** Kết quả cú lao. `hit` là loại của gói `hit` đi kèm: khiên đỡ hết cũng được server báo `miss`. */
+export function chargeLabel(result: 'hit' | 'miss' | 'stun' | 'perfect', verb: 'Húc' | 'Vồ', hit?: HitKind): string {
+  if (result === 'perfect') return 'Né hoàn hảo · +15 thể lực';
+  if (result === 'stun') return 'Choáng · Phản công!';
+  if (result === 'hit') return `${verb} trúng!`;
+  return hit === 'absorb' ? `Khiên đỡ cú ${verb.toLowerCase()}` : `${verb} hụt`;
 }
 
 function hash32(x: number): number {

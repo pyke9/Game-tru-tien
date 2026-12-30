@@ -4,6 +4,7 @@ import { computeStats, expToNext, realmForLevel } from '../../../shared/progress
 import type { CharacterInfo } from '../../../shared/protocol';
 import { REALM_TINT } from '../entities/tribulationScene';
 import { glyph, type Glyph } from './icons';
+import { placeAt } from './places';
 import { GameWindow } from './window';
 import { CHAT_CHANNEL_NAMES, CHAT_MAX_LENGTH, type ChatChannel } from '../../../shared/social';
 
@@ -16,6 +17,7 @@ export const MENU = [
   ['skills', 'K', 'Kỹ năng', 'book'],
   ['cult', 'P', 'Tu luyện, linh căn', 'lotus'],
   ['quests', 'L', 'Nhiệm vụ', 'scroll'],
+  ['map', '`', 'Bản đồ (phím dưới Esc)', 'map'],
   ['kin', 'X', 'Nhân duyên, kỳ ngộ', 'knot'],
   ['path', 'R', 'Đạo đồ, mục tiêu', 'stars'],
   ['daily', 'I', 'Nhiệm vụ ngày', 'calendar'],
@@ -32,7 +34,7 @@ export type MenuId = (typeof MENU)[number][0];
 const KEY_HELP: readonly [string, readonly [string, string][]][] = [
   ['Di chuyển', [['W A S D', 'Đi'], ['Giữ chuột', 'Xoay góc nhìn'], ['Lăn chuột', 'Xa, gần'], ['Space', 'Nhảy, bay lên'], ['Shift', 'Né đòn'], ['F', 'Ngự kiếm'], ['V', 'Thiền']]],
   ['Chiến đấu', [['Tab', 'Chọn quái gần'], ['1', 'Đánh thường'], ['2 đến 9', 'Kỹ năng'], ['H, J', 'Đan sinh lực, linh lực'], ['T', 'Hiện pháp tướng (Hóa Thần)'], ['F1', 'Chọn bản thân'], ['Esc', 'Đóng cửa sổ, bỏ chọn']]],
-  ['Khác', [['E', 'Nói chuyện'], ['Q', 'Tự làm nhiệm vụ'], ['Z', 'Treo máy'], ['Enter', 'Chat'], ['F3', 'Thông số kỹ thuật'], ['F4', 'Đổi mức đồ họa']]],
+  ['Khác', [['E', 'Nói chuyện, tương tác'], ['Q', 'Tự làm nhiệm vụ'], ['Z', 'Treo máy'], ['Enter', 'Chat'], ['F3', 'Thông số kỹ thuật'], ['F4', 'Đổi mức đồ họa']]],
 ];
 
 /** Bảng phím tắt (F2), thay cho dòng chữ dài từng nằm cố định dưới màn hình. */
@@ -224,7 +226,8 @@ export class Hud {
   }
 
   setCoords(x: number, y: number, z: number): void {
-    this.coordsEl.textContent = `${x.toFixed(0)}, ${z.toFixed(0)} · cao ${y.toFixed(0)}`;
+    const at = placeAt(x, z);
+    this.coordsEl.textContent = `${at ? at.name + ' · ' : ''}${x.toFixed(0)}, ${z.toFixed(0)} · cao ${y.toFixed(0)}`;
   }
 
   message(text: string, kind: MessageKind): void {

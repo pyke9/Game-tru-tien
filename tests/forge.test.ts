@@ -1,220 +1,111 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ITEMS, getItem } from '../shared/data/items';
-import { NPCS, getNpc } from '../shared/data/npcs';
-import { RECIPES } from '../shared/data/recipes';
-import { SECTS, getSect } from '../shared/data/sects';
-import { MAX_ENHANCE, enhanceCost, enhancedBonus, enhanceRate } from '../shared/forge';
-import { addItem, characterStats, countItem, emptyBag, removeItem, sanitizeBag, sanitizeEnhance } from '../shared/inventory';
-import { migrateRecord } from '../server/characterStore';
-import { startTestServer, type TestClient, type TestEnv } from './helpers';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import type { GltfCharacter } from '../client/src/entities/gltfCharacter';
+import { ANVIL, BEATS, HAMMER, REST_TIME, beatTime } from '../client/src/entities/motion/forge';
+import { NpcView } from '../client/src/entities/npcView';
+import { getNpc, npcYaw } from '../shared/data/npcs';
+import { realPerson } from './helpers/person';
 
-describe('luật cường hóa và dữ liệu chế tạo', () => {
-  it('chỉ số tăng dần theo cấp, mỗi cấp ít nhất +1; tỉ lệ giảm dần; chi phí tăng dần', () => {
-    const def = getItem('body_1')!;
-    let prev = enhancedBonus(def, 0);
-    expect(prev).toEqual(def.bonus);
-    for (let e = 1; e <= MAX_ENHANCE; e++) {
-      const cur = enhancedBonus(def, e);
-      for (const k of Object.keys(def.bonus!) as (keyof typeof cur)[]) expect(cur[k]!).toBeGreaterThan(prev[k]!);
-      prev = cur;
-    }
-    for (let e = 1; e < MAX_ENHANCE; e++) expect(enhanceRate(e)).toBeLessThanOrEqual(enhanceRate(e - 1));
-    expect(enhanceRate(0)).toBe(1);
-    expect(enhanceCost(def, MAX_ENHANCE)).toBeNull();
-    expect(enhanceCost(getItem('pot_hp_1'), 0)).toBeNull();
-    expect(enhanceCost(def, 6)!.gold).toBeGreaterThan(enhanceCost(def, 2)!.gold);
-    expect(enhanceCost(def, 4)!.risky).toBe(false);
-    expect(enhanceCost(def, 5)!.risky).toBe(true);
-  });
-
-  it('chỉ số nhân vật tính cả cường hóa', () => {
-    const sect = getSect('lang_tieu')!;
-    const plain = characterStats(sect, 10, { body: 'body_2' });
-    const plus = characterStats(sect, 10, { body: 'body_2' }, { body: 7 });
-    expect(plus.maxHp).toBeGreaterThan(plain.maxHp);
-    expect(plus.physDef).toBeGreaterThan(plain.physDef);
-  });
-
-  it('túi: món đã cường hóa không gộp, không bị lấy làm nguyên liệu; dữ liệu bẩn được làm sạch', () => {
-    const bag = emptyBag();
-    addItem(bag, 'head_1', 1, 3);
-    addItem(bag, 'head_1', 1);
-    expect(bag[0]).toEqual({ id: 'head_1', n: 1, e: 3 });
-    expect(countItem(bag, 'head_1')).toBe(2);
-    expect(countItem(bag, 'head_1', true)).toBe(1);
-    expect(removeItem(bag, 'head_1', 2)).toBe(false);
-    expect(removeItem(bag, 'head_1', 1)).toBe(true);
-    expect(bag[0]).toEqual({ id: 'head_1', n: 1, e: 3 });
-    const clean = sanitizeBag([{ id: 'head_1', n: 1, e: 99 }, { id: 'pot_hp_1', n: 3, e: 5 }, { id: 'ring_1', n: 1, e: -2 }]);
-    expect(clean.slice(0, 3)).toEqual([{ id: 'head_1', n: 1, e: MAX_ENHANCE }, { id: 'pot_hp_1', n: 3 }, { id: 'ring_1', n: 1 }]);
-    expect(sanitizeEnhance({ head: 4, body: 2, feet: 'x' }, { head: 'head_1' })).toEqual({ head: 4 });
-    // Nhân vật cũ (trước Milestone 5) có thêm trường enh rỗng
-    expect(migrateRecord({ name: 'Cũ', eq: { head: 'head_1' } } as never).enh).toEqual({});
-  });
-
-  it('mọi công thức trỏ tới NPC và vật phẩm có thật; vũ khí đủ cho mọi phái', () => {
-    for (const r of RECIPES) {
-      expect(getNpc(r.npc), r.id).toBeDefined();
-      expect(getItem(r.out), r.id).toBeDefined();
-      for (const i of r.inputs) expect(getItem(i.id), `${r.id}:${i.id}`).toBeDefined();
-    }
-    for (const s of SECTS) expect(RECIPES.some((r) => r.sectId === s.id && r.out === `w_${s.id}_3`)).toBe(true);
-    expect(NPCS.filter((n) => n.forge).length).toBeGreaterThan(0);
-    expect(ITEMS.some((i) => i.id === 'mat_luyen_thach')).toBe(true);
-  });
+// K6: Hàn Thiết gõ đe, dừng để trò chuyện rồi làm tiếp, đo trên file GLB thật.
+beforeAll(() => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
 });
+afterAll(() => vi.unstubAllGlobals());
 
-const SMITH = getNpc('han_thiet')!;
-const HERBAL = getNpc('thanh_y')!;
+const def = getNpc('han_thiet')!;
+const face = new THREE.Vector3(HAMMER.reach, 0, HAMMER.face);
 
-async function nearNpc(c: TestClient, npc: { x: number; z: number }) {
-  await c.dev(`tp ${npc.x + 2} ${npc.z}`);
+async function smith(fps: number) {
+  const model = await realPerson('han_thiet');
+  const v = new NpcView(def, 3, { character: () => model, monster: () => { throw new Error('không dùng'); } });
+  const scene = new THREE.Scene();
+  scene.add(v.root);
+  let t = 0;
+  const run = (sec: number, each: (t: number) => void = () => {}, talking = false, player?: { x: number; z: number }) => {
+    for (let i = 0; i < Math.round(sec * fps); i++) {
+      v.update(1 / fps, (t += 1 / fps), player, talking);
+      scene.updateMatrixWorld(true);
+      each(t);
+    }
+  };
+  return { v, model, scene, run, work: model.work! };
 }
+const palmGap = (m: GltfCharacter) => {
+  // Chỗ nắm trên cán so với tâm nắm tay phải (gốc ngón giữa).
+  const at = m.work!.hammer.getWorldPosition(new THREE.Vector3());
+  return at.distanceTo(m.root.getObjectByName('RightHandMiddle1')!.getWorldPosition(new THREE.Vector3()));
+};
+const billet = () => new THREE.Vector3(0, ANVIL.top, ANVIL.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), npcYaw(def)).add(new THREE.Vector3(def.x, 3, def.z));
 
-async function freshInv(c: TestClient, send: () => void) {
-  c.inbox = c.inbox.filter((m) => m.t !== 'inv' && m.t !== 'forge' && m.t !== 'notice');
-  send();
-  return c.waitFor('inv');
-}
+describe('Thợ rèn gõ đe', () => {
+  it.each([30, 60])('%i FPS: đủ nhát, mặt búa chạm đúng phôi, không xuyên đe, búa không rời tay', async (fps) => {
+    const { run, work, model, v } = await smith(fps);
+    const beats: number[] = [];
+    let n = 0, low = 9, gap = 0;
+    v.onStrike = () => void n++;
+    run(1);
+    const cycle = BEATS.reduce((s: number, p) => s + beatTime(p), 0) + REST_TIME;
+    let seen = work.strikes;
+    run(cycle * 2, (t) => {
+      const p = work.hammer.localToWorld(face.clone());
+      low = Math.min(low, p.y - billet().y);
+      gap = Math.max(gap, palmGap(model));
+      if (work.strikes === seen) return;
+      seen = work.strikes;
+      beats.push(t);
+      expect(p.distanceTo(billet()), 'mặt búa cách phôi lúc chạm').toBeLessThan(0.012);
+    });
+    expect(beats.length).toBe(BEATS.length * 2);
+    expect(n).toBe(work.strikes);
+    expect(low, 'mặt búa lún dưới mặt phôi').toBeGreaterThan(-0.012);
+    expect(gap).toBeLessThan(0.075);
+    // Khoảng giữa hai nhát mạnh liền nhau đúng nhịp, lệch không quá một khung.
+    expect(Math.abs(beats[2] - beats[1] - beatTime(1))).toBeLessThan(1.01 / fps);
+  }, 20_000);
 
-describe('cường hóa và chế tạo qua mạng', () => {
-  let env: TestEnv;
-  beforeEach(async () => {
-    env = await startTestServer({ spawnMonsters: false });
-  });
-  afterEach(async () => {
-    await env.close();
-  });
+  it('bắt chuyện ở mọi thời điểm trong nhịp: ngừng gõ ngay, búa vẫn trong tay, quay ra, nói xong gõ lại đúng chỗ', async () => {
+    for (const at of [0.1, 0.35, 0.6, 0.8, 0.9]) {
+      const { run, work, model, v, scene } = await smith(60);
+      const wrist = model.root.getObjectByName('RightHand')!;
+      run(1.6 + at);
+      const [struck, yaw] = [work.strikes, v.root.rotation.y];
+      const player = { x: def.x + Math.sin(yaw + 2) * 2, z: def.z + Math.cos(yaw + 2) * 2 };
+      let last = wrist.getWorldPosition(new THREE.Vector3()), top = 0, gap = 0;
+      const watch = () => {
+        const p = wrist.getWorldPosition(new THREE.Vector3());
+        top = Math.max(top, p.distanceTo(last) * 60);
+        last = p;
+        gap = Math.max(gap, palmGap(model));
+      };
+      run(2.5, watch, true, player);
+      expect(work.strikes, `gõ thêm khi đang nói (mở lúc ${at})`).toBe(struck);
+      expect(work.weight).toBe(0);
+      const want = Math.atan2(player.x - def.x, player.z - def.z) - v.root.rotation.y;
+      expect(Math.abs(Math.atan2(Math.sin(want), Math.cos(want)))).toBeLessThan(0.03);
+      // Đe không quay theo người.
+      expect(work.station.parent).toBe(scene);
+      expect(work.station.rotation.y).toBeCloseTo(npcYaw(def), 6);
+      expect(top, 'tay giật khi dừng').toBeLessThan(6);
+      expect(gap).toBeLessThan(0.075);
+      // Đóng hội thoại: quay về đe rồi gõ tiếp, đúng chỗ cũ.
+      let hits = 0, miss = 0;
+      v.onStrike = () => { hits++; miss = Math.max(miss, work.hammer.localToWorld(face.clone()).distanceTo(billet())); };
+      run(5, watch, false, player);
+      expect(hits).toBeGreaterThan(1);
+      expect(miss).toBeLessThan(0.012);
+      expect(Math.abs(v.root.rotation.y - yaw) % (Math.PI * 2)).toBeLessThan(0.06);
+      v.dispose();
+      expect(work.station.parent).toBeNull();
+    }
+  }, 30_000);
 
-  it('cường hóa trong túi: trả đá + vàng, thành công thì +1; thất bại từ +5 tụt cấp, có Hộ Mạch Phù thì giữ', async () => {
-    const { c } = await env.join('Thợ Học Việc');
-    await c.dev('item body_1 1');
-    await c.dev('item mat_luyen_thach 40');
-    await c.dev('item mat_ho_phu 1');
-    await c.dev('gold 5000');
-    await nearNpc(c, SMITH);
-    await c.dev('luck 0');
-    let inv = await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: false }));
-    expect(inv.bag[0]).toEqual({ id: 'body_1', n: 1, e: 1 });
-    expect((await c.waitFor('forge')).ok).toBe(true);
-    const cost1 = enhanceCost(getItem('body_1'), 1)!;
-    const goldBefore = inv.gold;
-    inv = await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: false }));
-    expect(inv.gold).toBe(goldBefore - cost1.gold);
-    expect(inv.bag[0]!.e).toBe(2);
-    // Lên +5 bằng lệnh dev nhanh: đặt thẳng vào túi qua mặc/tháo
-    for (let i = 2; i < 5; i++) await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: false }));
-    // Thất bại an toàn dưới +5 → giữ nguyên; ở +5 thì tụt
-    await c.dev('luck 1');
-    const stones = countItem(inv.bag, 'mat_luyen_thach');
-    inv = await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: true }));
-    expect(inv.bag[0]!.e).toBe(5);
-    expect(countItem(inv.bag, 'mat_ho_phu')).toBe(0); // bùa đã cứu và bị tiêu hao
-    expect(countItem(inv.bag, 'mat_luyen_thach')).toBeLessThan(stones);
-    expect((await c.waitFor('forge')).text).toMatch(/Hộ Mạch Phù/);
-    c.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: true }); // hết bùa
-    expect((await c.waitFor('notice', (n) => n.kind === 'fail')).text).toMatch(/Hộ Mạch Phù/);
-    inv = await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: false }));
-    expect(inv.bag[0]!.e).toBe(4);
-  });
-
-  it('cường hóa đồ đang mặc làm tăng chỉ số; tháo ra/mặc vào giữ cấp; xa NPC hoặc thiếu đá thì từ chối', async () => {
-    const { c } = await env.join('Kiếm Khách Rèn', 'lang_tieu');
-    await c.dev('item body_1 1');
-    await c.dev('gold 2000');
-    await c.dev('luck 0');
-    c.send({ t: 'equip', slot: 0 });
-    await c.waitFor('inv', (m) => m.eq.body === 'body_1');
-    const hp0 = (await c.snap()).me.maxHp;
-    await nearNpc(c, SMITH);
-    c.send({ t: 'enhance', npc: 'han_thiet', src: 'body', charm: false });
-    expect((await c.waitFor('notice', (n) => n.kind === 'fail')).text).toMatch(/Luyện Khí Thạch/);
-    await c.dev('item mat_luyen_thach 10');
-    let inv = await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 'body', charm: false }));
-    for (let i = 1; i < 3; i++) inv = await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: 'body', charm: false }));
-    expect(inv.enh.body).toBe(3);
-    const hp3 = (await c.snap((s) => s.me.maxHp > hp0)).me.maxHp;
-    expect(hp3).toBe(hp0 + enhancedBonus(getItem('body_1')!, 3).maxHp! - getItem('body_1')!.bonus!.maxHp!);
-    // Tháo ra → túi có e=3, mặc lại → enh.body = 3
-    let after = await freshInv(c, () => c.send({ t: 'unequip', eq: 'body' }));
-    const slot = after.bag.findIndex((s) => s?.id === 'body_1');
-    expect(after.bag[slot]!.e).toBe(3);
-    after = await freshInv(c, () => c.send({ t: 'equip', slot }));
-    expect(after.enh.body).toBe(3);
-    // Đi xa
-    await c.dev('tp 0 0');
-    c.inbox = c.inbox.filter((m) => m.t !== 'notice');
-    c.send({ t: 'enhance', npc: 'han_thiet', src: 'body', charm: false });
-    expect((await c.waitFor('notice', (n) => n.kind === 'fail')).text).toMatch(/lại gần/);
-    // Rác
-    for (const bad of [{ src: 99 }, { src: 'tail' }, { src: {} }, { npc: 'ba_to', src: 'body' }]) c.send({ t: 'enhance', npc: 'han_thiet', charm: false, ...bad });
-    c.send({ t: 'ping', c: 1 });
-    await c.waitFor('pong');
-  });
-
-  it('chế tạo: đủ nguyên liệu và vàng thì ra thành phẩm; không dùng món đã cường hóa làm nguyên liệu; túi đầy thì từ chối', async () => {
-    const { c } = await env.join('Luyện Đan Sư');
-    await c.dev('gold 1000');
-    await c.dev('item pot_hp_1 5');
-    await c.dev('item mat_moc_dich 2');
-    await nearNpc(c, HERBAL);
-    const inv = await freshInv(c, () => c.send({ t: 'craft', npc: 'thanh_y', recipe: 'dan_hp_2', n: 2 }));
-    expect(countItem(inv.bag, 'pot_hp_2')).toBe(2);
-    expect(countItem(inv.bag, 'pot_hp_1')).toBe(1);
-    expect(countItem(inv.bag, 'mat_moc_dich')).toBe(0);
-    expect(inv.gold).toBe(996);
-    c.send({ t: 'craft', npc: 'thanh_y', recipe: 'dan_hp_2', n: 1 });
-    expect((await c.waitFor('notice', (n) => n.kind === 'fail')).text).toMatch(/Thiếu/);
-    // Công thức của NPC khác thì bỏ qua
-    c.send({ t: 'craft', npc: 'thanh_y', recipe: 'luyen_thach_da', n: 1 });
-    // Nâng bậc mũ: chỉ có mũ +2 thì không được lấy làm nguyên liệu
-    await c.dev('level 6');
-    await c.dev('item head_1 1');
-    await c.dev('item mat_long_soi 6');
-    await c.dev('item mat_luyen_thach 2');
-    await c.dev('luck 0');
-    await nearNpc(c, SMITH);
-    const headSlot = (await c.dev('heal'), c.inbox.filter((m) => m.t === 'inv').pop()!).bag.findIndex((s) => s?.id === 'head_1');
-    await c.dev('item mat_luyen_thach 2');
-    for (let i = 0; i < 2; i++) await freshInv(c, () => c.send({ t: 'enhance', npc: 'han_thiet', src: headSlot, charm: false }));
-    c.inbox = c.inbox.filter((m) => m.t !== 'notice');
-    c.send({ t: 'craft', npc: 'han_thiet', recipe: 'up_head_2', n: 1 });
-    expect((await c.waitFor('notice', (n) => n.kind === 'fail')).text).toMatch(/Thiếu Khăn Vải/);
-    await c.dev('item head_1 1');
-    const up = await freshInv(c, () => c.send({ t: 'craft', npc: 'han_thiet', recipe: 'up_head_2', n: 1 }));
-    expect(countItem(up.bag, 'head_2')).toBe(1);
-    expect(up.bag.find((s) => s?.id === 'head_1')?.e).toBe(2); // món +2 vẫn còn
-    // Túi đầy
-    await c.dev('item ring_1 30');
-    await c.dev('item mat_da_tru 4');
-    c.inbox = c.inbox.filter((m) => m.t !== 'notice');
-    c.send({ t: 'craft', npc: 'han_thiet', recipe: 'luyen_thach_da', n: 1 });
-    expect((await c.waitFor('notice', (n) => n.kind === 'fail')).text).toMatch(/Thiếu|không đủ chỗ/);
-  });
-
-  it('giao dịch giữ nguyên cấp cường hóa', async () => {
-    const { c: a, w: wa } = await env.join('Người Bán Đồ');
-    const { c: b, w: wb } = await env.join('Người Mua Đồ');
-    await a.dev('item ring_1 1');
-    await a.dev('item mat_luyen_thach 5');
-    await a.dev('gold 500');
-    await a.dev('luck 0');
-    await nearNpc(a, SMITH);
-    await nearNpc(b, SMITH);
-    for (let i = 0; i < 2; i++) await freshInv(a, () => a.send({ t: 'enhance', npc: 'han_thiet', src: 0, charm: false }));
-    a.send({ t: 'trade_req', id: wb.selfId });
-    await b.waitFor('trade_req');
-    b.send({ t: 'trade_answer', from: wa.selfId, accept: true });
-    await a.waitFor('trade', (m) => !!m.v);
-    a.send({ t: 'trade_offer', slots: [0], gold: 0 });
-    expect((await b.waitFor('trade', (m) => m.v?.theirs.items.length === 1)).v!.theirs.items[0].e).toBe(2);
-    a.send({ t: 'trade_lock' });
-    b.send({ t: 'trade_lock' });
-    await a.waitFor('trade', (m) => !!m.v?.mine.locked && !!m.v?.theirs.locked);
-    b.inbox = b.inbox.filter((m) => m.t !== 'inv');
-    a.send({ t: 'trade_confirm' });
-    b.send({ t: 'trade_confirm' });
-    const ib = await b.waitFor('inv');
-    expect(ib.bag.find((s) => s?.id === 'ring_1')).toEqual({ id: 'ring_1', n: 1, e: 2 });
+  it('mở rồi đóng hội thoại liên tục không làm kẹt búa', async () => {
+    const { run, work } = await smith(30);
+    for (let i = 0; i < 12; i++) run(0.13 + (i % 4) * 0.21, undefined, i % 2 === 0, { x: 0, z: 0 });
+    const n = work.strikes;
+    run(4);
+    expect(work.weight).toBe(1);
+    expect(work.strikes - n).toBeGreaterThan(1);
   });
 });

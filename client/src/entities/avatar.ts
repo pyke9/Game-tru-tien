@@ -1,9 +1,11 @@
 import { MountView, PetView } from './petView';
+import { slopeAlong } from './gait';
 import { transitionProgress, MOUNT_ON, MOUNT_OFF, MOUNT_OFF_FAST } from './motion/transitions';
 import * as THREE from 'three';
+import { CREST_RISE } from './crests';
 import { FORMS } from '../../../shared/path';
 import { DharmaView } from './dharmaView';
-import { getMonster, type MonsterDef } from '../../../shared/data/monsters';
+import { getMonster, type MonsterDef, type BossPose } from '../../../shared/data/monsters';
 import { FACTION_NAMES, getSect, type SectDef } from '../../../shared/data/sects';
 import type { CharacterInfo } from '../../../shared/protocol';
 import { appearanceError, decodeAppearance, defaultAppearance, type Appearance } from '../../../shared/appearance';
@@ -111,8 +113,13 @@ export class Avatar implements UnitView {
     this.root.add(this.dharma.root);
   }
 
-  private tag: THREE.Sprite;
-  private hpBar = new HpBar('#d9443a');
+  tag: THREE.Sprite;
+  readonly hpBar = new HpBar('#d9443a');
+
+  /** Lúc đông thì ẩn tên linh thú của người khác. */
+  hidePetTag(hide: boolean): void {
+    if (this.follower) this.follower.tag.visible = !hide;
+  }
 
   constructor(
     public info: CharacterInfo,
@@ -230,7 +237,9 @@ export class Avatar implements UnitView {
       this.ride.dispose();
       this.ride = undefined;
     }
-    const lift = (this.ride?.update(dt,a.speed) ?? 0)*this.seated;
+    const yaw = this.root.rotation.y;
+    const slope = this.ride && this.heightAt && a.grounded ? slopeAlong(at.x,at.z,yaw,this.heightAt,0.7) : 0;
+    const lift = (this.ride?.update(dt,a.speed,slope) ?? 0)*this.seated;
     if (this.ride) this.ride.root.scale.setScalar(Math.max(0.001,this.seated));
     this.model.update(dt, { ...a, level:this.level, speed:a.speed*(1-this.seated), seated:this.seated, seatHeight:lift, dead:this.dead }, time);
     if (this.dharma && !this.dharma.update(dt, { ...a, level: this.level }, time)) {
@@ -293,8 +302,8 @@ export class MonsterView implements UnitView {
   readonly element: ElementId | null;
   hpPct = 100;
   dead = false;
-  private tag: THREE.Sprite;
-  protected hpBar: HpBar;
+  readonly tag: THREE.Sprite;
+  readonly hpBar: HpBar;
 
   constructor(
     readonly id: number,
@@ -310,9 +319,10 @@ export class MonsterView implements UnitView {
     this.element = this.def.noElement ? null : monsterElement(this.def.id);
     const el = this.element && ELEMENTS[this.element];
     this.tag = createNameTag(this.def.name, `${this.def.boss ? 'Thủ lĩnh · ' : ''}Cấp ${level}`, nameColor, null, false, undefined, el ? { text: el.name, color: el.css } : undefined);
-    this.tag.position.y = this.height + 0.55;
+    const top = this.height + (CREST_RISE[this.def.id] ?? 0) * this.def.scale;
+    this.tag.position.y = top + 0.55;
     this.hpBar = new HpBar(this.def.boss ? '#ff8c1a' : '#d9443a');
-    this.hpBar.sprite.position.y = this.height + 0.1;
+    this.hpBar.sprite.position.y = top + 0.1;
     this.root.add(this.tag, this.hpBar.sprite);
     this.hitProxy = makeProxy(0.8 * this.def.scale, this.height, this);
     this.root.add(this.hitProxy);
@@ -330,11 +340,25 @@ export class MonsterView implements UnitView {
   }
 
   playAttack(): void {
+    this.dashing = false;
     this.model.playAttack();
   }
 
-  charge(duration: number): void {
-    this.model.charge(duration);
+  charge(duration: number, pose?: BossPose): void {
+    this.dashing = false;
+    this.model.charge(duration, pose);
+  }
+
+  setStance(on: boolean): void {
+    this.model.setStance?.(on);
+  }
+
+  /** Đang trong cú lao: đòn trúng tính theo chỗ thân quét qua, không theo khung của đòn đánh thường. */
+  dashing = false;
+  dash(): void {
+    this.dashing = true;
+    if (this.model.dash) this.model.dash();
+    else this.model.playAttack();
   }
 
   attackTiming(): AttackState {
@@ -364,8 +388,6 @@ export class MonsterView implements UnitView {
   update(dt: number, speed: number, time: number): void {
     // Con ở ngoài tầm vẽ thì khỏi tính chuyển động.
     if (this.root.visible) this.model.update(dt, speed, this.dead, time);
-    this.tag.visible = !this.dead;
-    if (this.dead) this.hpBar.sprite.visible = false;
   }
 
   dispose(): void {

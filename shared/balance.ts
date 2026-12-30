@@ -1,5 +1,5 @@
 import { getItem, TIER_LEVELS, weaponFor } from './data/items';
-import { getMonster, monsterExp, SPAWN_ZONES, type SpawnZone } from './data/monsters';
+import { getMonster, monsterExp, SPAWN_ZONES, TRIAL_ZONES, type SpawnZone } from './data/monsters';
 import { SECTS } from './data/sects';
 import { enhanceCost, MAX_ENHANCE } from './forge';
 import { expToNext, MAX_LEVEL, realmForLevel, REALMS } from './progression';
@@ -67,7 +67,7 @@ export const tierForLevel = (level:number) => TIER_LEVELS.filter(min=>min<=level
 // Parallel starting areas both lead to the next strictly higher entry level.
 export function zoneBudget(z:SpawnZone) {
   const quests = QUESTS.filter(q=>q.zoneId===z.id);
-  const next = Math.min(MAX_LEVEL,...SPAWN_ZONES.filter(n=>n.minLevel>z.minLevel).map(n=>n.minLevel));
+  const next = Math.min(MAX_LEVEL,...SPAWN_ZONES.filter(n=>n.minLevel>z.minLevel && !TRIAL_ZONES.has(n.id)).map(n=>n.minLevel));
   let required = 0;
   for (let l=z.minLevel;l<next;l++) required += expToNext(l);
   const exp = quests.reduce((sum,q)=>sum+q.rewards.exp,0);

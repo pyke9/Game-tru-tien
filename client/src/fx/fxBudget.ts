@@ -1,4 +1,5 @@
 import type { GfxQuality } from '../world/environment';
+import type { FxPhase } from './skillFx/types';
 
 export type FxRelation = 'self' | 'targetsSelf' | 'party' | 'other';
 export type OthersFx = 'full' | 'reduced' | 'minimal';
@@ -62,6 +63,34 @@ export function allocateFx(reqs: readonly FxRequest[], q: GfxQuality): Map<numbe
     if (light) lightsLeft--;
   }
   return result;
+}
+
+/** Bậc đông người theo số lần ra chiêu của người khác còn đang hiện. */
+export type Crowd = 0 | 1 | 2;
+export const CROWD_BUSY = 6;
+export const CROWD_PACKED = 12;
+export const crowdLevel = (uses: number): Crowd => (uses > CROWD_PACKED ? 2 : uses > CROWD_BUSY ? 1 : 0);
+
+/** Số vật thể hiệu ứng tối đa cùng lúc, và phần mà mỗi nhóm được dùng. Mình và đòn nhắm vào mình không bị chặn. */
+export const FX_OBJECTS: Readonly<Record<GfxQuality, number>> = { high: 160, low: 70 };
+const SHARE: Readonly<Record<FxRelation, number>> = { self: Infinity, targetsSelf: Infinity, party: 0.8, other: 0.55 };
+export const objectRoom = (rel: FxRelation, live: number, q: GfxQuality): boolean => live < FX_OBJECTS[q] * SHARE[rel];
+
+/** Hạt còn dùng được: người khác không được lấn phần dành cho mình. */
+export function particleRoom(rel: FxRelation, live: number, q: GfxQuality): number {
+  const total = FX_BUDGET[q].total;
+  const mine = rel === 'self' || rel === 'targetsSelf';
+  return Math.max(0, total * (mine ? 1 : 1 - FX_BUDGET.reservedSelf) - live);
+}
+
+/** Đông thì bỏ phần phụ trước, người lạ trước đồng đội; lớp đầu của pha tung chiêu và bay luôn giữ để còn thấy ai đang làm gì. */
+export function crowdLayers<T>(layers: readonly T[], phase: FxPhase, rel: FxRelation, crowd: Crowd): readonly T[] {
+  if (rel === 'self' || rel === 'targetsSelf' || crowd === 0) return layers;
+  const step = rel === 'other' ? crowd : crowd - 1;
+  const main = phase === 'release' || phase === 'travel';
+  if (step === 0) return phase === 'linger' ? [] : layers;
+  if (step === 1) return phase === 'linger' || phase === 'windup' ? [] : layers.slice(0, 1);
+  return main ? layers.slice(0, 1) : [];
 }
 
 function safeDistance(distance: number): number {

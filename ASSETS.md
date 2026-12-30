@@ -72,6 +72,8 @@ Trạng thái: bảng kiểm kê và ba mẫu đã duyệt. **Đã chạy trong 
 ### Quy cách đưa vào game
 
 - GLB 2.0, texture nằm trong file, mét, trục Y hướng lên, nhìn về +Z. File gốc 40.000 đến 125.000 tam giác nên phải giảm lưới.
+- Quy ước xương (`tests/rigContract.test.ts` kiểm tra): gốc ở mặt đất giữa hai chân, tay trái ở +X. Người dùng chung 65 xương tên kiểu `Hips`, `Spine2`, `RightHand`; tư thế nghỉ chữ T, hông cao 0,965 m, trục bàn tay trùng trục thế giới để gắn vũ khí. Clip người chỉ xoay khớp và dời `Hips`; đi, chạy tại chỗ. Clip `Attack` của quái đánh tới nơi ở giữa clip (50%).
+- Dùng lại clip cho người khác (`tests/clipReuse.test.ts`, mẫu là chào ôm quyền trong `client/src/entities/motion/salute.ts`): 65 xương cùng tên, cùng hướng nghỉ nên góc xoay chép thẳng, không cần ánh xạ. Cần để ý riêng: `Hips.position` tính theo hông cao 0,965 m, file có hông cao khác phải nhân lại; `Arm`, `ForeArm`, `Hand` của nữ ngắn hơn nam (xương vai ra cánh tay 13%, cánh tay 4%, cẳng tay 5%) nên hai tay chạm nhau hoặc chạm vật lệch khoảng 1 cm, cần khít hơn thì giải lại tay theo từng người; `UpLeg`, `Leg`, `Foot` khi đứng trên kiếm hoặc ngồi thú đã giải riêng trong `motion/legPose.ts`; ngón tay phải theo cỡ cán vũ khí. Quái và thú có bộ xương khác, không nhận clip này.
 - Mục tiêu sau khi giảm: quái thường 8.000 đến 15.000 tam giác, boss 25.000, người 20.000. Texture 1024, boss và người chơi 2048. Mỗi con thêm một bản nhẹ cho lúc ở xa.
 - Quái cần các clip `Idle`, `Walk`, `Run`, `Attack` (chạm đòn ở giữa clip), `Death`; boss thêm `Charge`. Tên clip gốc khác thì đổi khi xử lý.
 - Hai chân (H2) và bốn chân (H4) dùng xương. Loài khác ghi riêng ở cột Xương.
@@ -105,7 +107,16 @@ Clip: đứng, chào, nói chuyện, cử chỉ theo nghề. Xương H2.
 | Bà Tô | Chủ dược điếm | Bà lão búi tóc bạc, áo tím trầm | V: thân nữ và áo dài, đổi tóc, thêm nếp nhăn | Yếu |
 | Thanh Y | Thảo dược sư | Nữ trẻ, áo lụa hồng nhạt viền vàng | Dùng chung cách ghép với nữ Bích Thủy | Yếu |
 
-Nhân vật trong kỳ ngộ và nhiệm vụ mượn 5 NPC này và người chơi, không cần model riêng.
+Khách qua đường (đợt 11, **đã chạy trong game**, dựng bằng `tools/models/wayfarers.mjs`, ảnh `docs/dot-11-trong-game.png`):
+
+| Tên | File | Xuất hiện ở | Thiết kế |
+|---|---|---|---|
+| Lão ăn xin | `lao_an_xin.glb` | Kỳ ngộ gậy trúc | Râu tóc bạc rối, áo vải thô vá nhiều màu, gấu rách, gậy trúc sau lưng |
+| Hồ Phúc | `ho_phuc.glb` | Kỳ ngộ xe hàng | Thương nhân đẫy đà, ria mép, mũ chỏm viền vàng, áo gấm nâu khoác đỏ, túi và sổ |
+| Dân làng bị thương | `dan_lang.glb` | Cốt truyện riêng | Áo vải thô, khăn quấn đầu, băng chéo ngực và tay |
+| Thương nhân Ngọc Thảo | `ngoc_thao.glb` | Hành thương | Cô chủ trẻ, hai búi cài trâm, áo cộc gấm xanh ngọc, váy lụa vàng nhạt |
+
+Đệ tử lạc đường dùng model nam Lăng Tiêu; Vân Hạc dẫn đường dùng `van_hac.glb`.
 
 ### 3.3 Quái (31 mục)
 
@@ -147,7 +158,7 @@ Cột "Cách làm": **gốc** là dùng thẳng, **biến thể** là chung lư�
 
 Sói của V chỉ có Idle, Walk, Trot, Run, Sit, Bark: phải làm thêm `Attack` và `Death` trên xương có sẵn. Game vẫn giữ nguyên cỡ, tầm đánh và chỉ số của từng con.
 
-### 3.4 Triệu hồi và hình bóng (4 mục, không cần model mới)
+### 3.4 Triệu hồi và hình bóng (4 mục, **đã chạy trong game**, chất liệu ở `client/src/entities/spectre.ts`)
 
 | Tên | Cách làm |
 |---|---|
@@ -177,7 +188,7 @@ Sói của V chỉ có Idle, Walk, Trot, Run, Sit, Bark: phải làm thêm `Atta
 | Trượng | **Đã chạy trong game** (`truong.glb`): S: Bamboo Staff (bậc 1), japanese staff shakujo (bậc 2 trở lên) |
 | La bàn, phù giấy | **Đã chạy trong game** (`la_ban.glb`): S: Astrolabi de Barcelona vẽ lại mặt bát quái; lá phù cắt từ vải War Banner |
 | Phiên | **Đã chạy trong game** (`phien.glb`): S: War Banner, vẽ lại vải. Ảnh cả năm phái: `docs/vu-khi-2-trong-game.png` |
-| Búa rèn | Chưa có model phù hợp |
+| Búa rèn | **Đã chạy trong game** (`de_ren.glb`): đe, búa, kìm tự dựng cho dự án, ảnh `docs/tho-ren-han-thiet.jpg` |
 
 ### Đợt 1 của Bước 3 (đã chạy trong game: `docs/dot-1-*.png`)
 
@@ -273,6 +284,8 @@ Mặt nữ (ba người chơi và Thanh Y) đã làm lại theo góp ý: `tools/
 
 Tóc của sáu người chơi và Thanh Y dựng lại bằng `tools/models/hair.mjs`: uốn tấm tóc gốc của Old Wizard thành lọn dày ôm sọ, ảnh sợi mới, mái và mai ôm mặt, dải lụa buộc tóc (`Hair_Ribbon`). Mặt nam vẽ lại bằng `gentPaint` trong `maiden.mjs`.
 
+Cả bộ model đã nén từ 111,7 MB xuống 39,5 MB (41,8 MB sau Phần K) bằng `tools/models/pack.mjs` (chạy lại sau mỗi lần dựng model; `tests/modelPack.test.ts` báo lỗi nếu quên hoặc vượt 44 MB).
+
 Trượng và phù của hai phái này vẫn là hình dựng bằng code (`handWeapon.ts`), thay ở đợt vũ khí.
 
 ### Đợt 10 của Bước 3 (đã chạy trong game: `docs/dot-10-*.png`)
@@ -288,12 +301,38 @@ Trượng và phù của hai phái này vẫn là hình dựng bằng code (`han
 
 Kiểu tóc "trùm mũ" bật mảnh `Hood` (U Minh, Huyết Ảnh); phái không có mảnh này hiện tóc dài như trước. Vũ khí thay ở mục 3.6.
 
+### Đợt 11: Phần K của `asset-reference-study` (đã chạy trong game)
+
+| Tên | File | Thiết kế |
+|---|---|---|
+| Nham Lang | `nham_lang.glb`, 0,62 MB | Sói đá cùng họ Thanh Lang: vai gù phủ phiến đá, gai sống lưng, đuôi ngắn hình chùy |
+| Nham Giác Vương | `nham_giac_vuong.glb`, 0,80 MB | Boss hai pha: bốn sừng, mai đá liền; pha hai nứt giáp, lộ tinh thể hổ phách. Ảnh và video hai pha `docs/nham-giac-vuong-hai-pha.*` (quay trước khi đổi thế húc và nứt giáp), ba thế báo đòn `docs/nham-giac-vuong-ba-the.jpg` |
+| Lò rèn Hàn Thiết | `de_ren.glb`, 0,03 MB | Gõ đe theo nhịp, tia lửa, dừng tay khi có người nói chuyện |
+| Bộ Vân Lộ | `trang_phuc_nam.glb`, `trang_phuc_nu.glb`, 0,41 MB mỗi file | Áo dài nhiều lớp, khăn vai thêu mây, tà nhọn. Hiện ở áo bậc 4 và 7 của Lăng Tiêu |
+| Bộ Huyền Nhạc | cùng hai file trên | Áo ngắn, giáp vai và giáp tà ghép phiến, hộ uyển da. Hiện ở áo bậc 5 và 6 của Lăng Tiêu |
+| Kiếm hai bộ | `kiem_bo.glb`, 0,04 MB | Kiếm mảnh chắn mây và kiếm bản rộng chắn đá |
+
+So sánh ở cổng tây: `docs/so-sanh-cong-tay.jpg`. Hai con sói đá được tô sáng gấp khoảng 2,5 lần sau lần so này vì bản đầu gần như đen trong game.
+
+### Phần N của `asset-reference-study` (đã chạy trong game)
+
+| Tên | File | Thiết kế |
+|---|---|---|
+| Ngân Ti Chu | `ngan_ti_chu.glb`, 0,69 MB | Nhện chàm khớp bạc, hoa văn lam sáng trên bụng, tám mắt đỏ, lông tơ. Dựng bằng `tools/models/nhen.mjs`, chân bám dốc bằng `client/src/entities/spiderLegs.ts`. Ảnh `docs/ngan-ti-chu.jpg` |
+| Cá chép Vũng Cá | `ca_canh.glb`, 0,01 MB | Chín con cá trắng đỏ, vàng kim, loang mực, bơi giữa hoa súng. Dựng bằng `tools/models/ca-canh.mjs`, bơi trong `client/src/world/koiPond.ts`. Ảnh `docs/vung-ca.jpg` |
+| Xà Vương | `xa_vuong.glb`, 0,37 MB | Boss hai pha cùng bộ xương Lôi Xà: vảy tím đen viền vàng, năm sừng, râu dài. Pha đầu khoác xác cũ, pha hai mọc vây sét vàng. Ảnh `docs/xa-vuong-bai-thu.jpg` |
+| Lôi Xà | `loi_xa.glb`, 0,28 MB | Rắn cổ bạnh, vảy ngọc sẫm, tia sét dọc sống lưng, sừng ngà. Hình, ảnh vảy và động tác tự dựng (`tools/models/loi-xa.mjs`). Thân bám vết đi bằng `client/src/entities/serpentTail.ts`. Ảnh `docs/loi-xa-bai-thu.jpg` |
+
+### Cảnh quan từ cổng tây tới cửa động (Phần L của `asset-reference-study`, đã chạy trong game)
+
+Không dùng file tải về. Cây, đá, vách sinh hình trong `client/src/world/`. Ảnh lá, hoa, vỏ cây, đá, sỏi và lá rụng vẽ bằng code lúc khởi động. Bảng mẫu ở `.kiro/specs/asset-reference-study/landscape-samples.md`, ảnh ở `docs/canh-quan-*.jpg`.
+
 ### 3.7 Tổng kết
 
 - 58 mục sinh vật: 12 người chơi, 5 NPC, 31 quái, 4 hình bóng, 6 thú. Thêm 7 vũ khí.
 - Quái dùng 23 model gốc, trong đó 10 boss mỗi con một model.
 - Chi phí 0 credit. Dung lượng tải về ước khoảng 200 MB, sau khi giảm lưới và nén mục tiêu dưới 40 MB cho cả game.
-- Đủ 12 người chơi. Còn vũ khí của năm phái, 4 hình bóng và người trong kỳ ngộ.
+- Đủ 12 người chơi. Vũ khí năm phái, 4 hình bóng và khách qua đường đã xong; búa rèn của Hàn Thiết xong ở đợt 11.
 
 ## 4. Không cần file
 
@@ -305,3 +344,24 @@ Biểu tượng kỹ năng, vật phẩm, nút menu là hình SVG vẽ trong `cl
 - `client/src/entities/lazyMonster.ts`: quái tạo lúc file còn đang tải được thay bằng GLB khi tải xong.
 - `client/src/world/lodInstances.ts`: cây và đá ở xa dùng hình thưa đỉnh.
 - Đo tại quảng trường, 1600×900, Intel Iris Xe, mức Vừa, 5 người + 20 quái: khoảng 1800 lệnh vẽ, 49 FPS trước khi sửa; khoảng 740 lệnh vẽ, 64–67 FPS sau khi sửa.
+
+## Nguồn gốc bản thử chuyển động Dã Trư
+
+| Tệp | Tác giả và nguồn | Quyền phân phối ghi trong GLB | Lệnh dựng từ gốc repo |
+|---|---|---|---|
+| `client/public/models/da_tru.glb` và ảnh phụ `anh/` được GLB tham chiếu | [vinish.dev](https://vinish.dev/free-3d-models/), `wild-boar.glb` và phần lông từ `black-wolf.glb`, xem các chỉnh sửa ở [CREDITS.md](CREDITS.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), giữ ghi công, liên kết giấy phép và mô tả thay đổi | `node tools/models/boar.mjs "<thư mục nguồn>" da_tru` rồi `node tools/models/pack.mjs da_tru` |
+
+Hai lệnh dựng ghi vào thư mục model của dự án. Khi chỉ cần xem, chạy `node tools/reference/rig.mjs` từ GLB hiện có. Kiểm tra danh sách ảnh dùng chung qua trường images của GLB. Dữ liệu nghiên cứu RAR không thuộc bản thử này.
+
+## Bản thử Lăng Tiêu và Dã Trư
+
+Bốn GLB trong bảng cùng các ảnh phụ mang thông tin tác giả vinish.dev, giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) theo metadata GLB và [ghi công của dự án](CREDITS.md). Giữ ghi công, nguồn, liên kết giấy phép và mô tả thay đổi khi phân phối. Chỉ dùng các bản nguồn đã đối chiếu. Thay SRC bằng đường dẫn thư mục nguồn trong dấu ngoặc kép. Chạy từng lệnh dựng ở bản sao dự án vì công cụ ghi trực tiếp vào client/public/models.
+
+| Đích GLB | Đầu vào gốc | Lệnh dựng |
+|---|---|---|
+| nam_lang_tieu | old-wizard.glb, man-casual.glb | `node tools/models/human.mjs SRC hero` |
+| kiem | knight-longsword.glb, old-wizard.glb | `node tools/models/sword.mjs SRC` |
+| da_tru | wild-boar.glb, black-wolf.glb | `node tools/models/boar.mjs SRC da_tru` |
+| dong_tac_nguoi | old-wizard.glb và các gói A1, A2, A3, A4, A5, A7, A8 theo CREDITS.md | `node tools/models/clips.mjs SRC` |
+
+Chạy `node tools/models/pack.mjs all` sau khi dựng trọn bộ GLB chưa nén để chia sẻ ảnh giữa các model. Khi chỉ nén bốn file, vị trí lưu ảnh có thể khác. Để truy nguồn từng ảnh, chạy `node tools/reference/model-cost.mjs` rồi tra extras theo id tại nhóm current trong reference/reports/model-cost.json. Không dùng các ảnh mẫu RAR trong bản thử.

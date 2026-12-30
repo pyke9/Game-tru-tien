@@ -3,18 +3,27 @@ import type { Heightfield } from '../../../shared/terrain';
 import { buildAltar } from './altar';
 import { Ambient } from './ambient';
 import { buildSanctuary, setNightLights } from './architecture';
+import { createBuildings } from './buildings';
+import { Landmarks } from './landmarks';
 import { GrassField } from './grass';
 import { GFX, type GfxPreset } from './gfx';
 import { mergeStatic } from './mergeStatic';
-import { globalUniforms } from './shared';
+import { sceneWind } from '../entities/windState';
+import { globalUniforms, groundLight, nightLevel, seeHeight, seeThroughCopy } from './shared';
 import { SKY, SUN_DIR, applySkyState, setMountainStorm, createDistantMountains, createSkyDome } from './sky';
 import type { SkyState } from './skyState';
 import { createTerrain, setTerrainQuality, terrainWeatherUniforms } from './terrain';
 import { createWater, type WaterRenderer } from './water';
 import { WaterfallRenderer } from './waterfall';
 import { createRocks } from './rocks';
+import { SerpentDen } from './serpentDen';
+import { KoiPond } from './koiPond';
 import { ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../../shared/structures';
 import { Vegetation } from './vegetation';
+
+/** Phần ánh sáng nền tăng thêm lúc nửa đêm. */
+const NIGHT_LIFT = 0.8;
+const DAY_SKY = new THREE.Color(0xbfd6ee);
 
 export type GfxQuality = 'high' | 'low';
 
@@ -35,6 +44,9 @@ export class Environment {
   private flowers: GrassField;
   private vegetation: Vegetation;
   private ambient: Ambient;
+  private landmarks: Landmarks;
+  private den: SerpentDen;
+  private pond: KoiPond;
   private fill=new THREE.DirectionalLight(0xc2dbff,.2);
   private hemi: THREE.HemisphereLight;
   private scene: THREE.Scene;
@@ -43,8 +55,10 @@ export class Environment {
   readonly water: WaterRenderer;
   readonly waterfalls: WaterfallRenderer;
   private sunDir = SUN_DIR.clone();
+  private windTime = 0;
+  private windPower = 0;
 
-  constructor(scene: THREE.Scene, hf: Heightfield) {
+  constructor(scene: THREE.Scene, private hf: Heightfield) {
     this.scene = scene;
     scene.background = SKY.fog.clone();
     scene.fog = new THREE.FogExp2(SKY.fog.getHex(), 0.0021);
@@ -77,13 +91,24 @@ export class Environment {
     this.rocks = createRocks(hf, decorativeRocks(hf), ROCK_COLLIDE_HEIGHT);
     scene.add(this.rocks.group);
     this.grass = new GrassField(hf, 90000, 70, 'grass');
-    this.flowers = new GrassField(hf, 6000, 70, 'flower');
+    this.flowers = new GrassField(hf, 9000, 78, 'plant');
     scene.add(this.grass.mesh, this.flowers.mesh);
     this.vegetation = new Vegetation(hf);
     scene.add(this.vegetation.group);
     const sanctuary = buildSanctuary(hf);
     mergeStatic(sanctuary.group);
     scene.add(sanctuary.group);
+    for (const b of createBuildings(hf)) {
+      mergeStatic(b);
+      seeThroughCopy(b);
+      scene.add(b);
+    }
+    this.landmarks = new Landmarks(hf);
+    scene.add(this.landmarks.group);
+    this.den = new SerpentDen(hf);
+    scene.add(this.den.group);
+    this.pond = new KoiPond(hf);
+    scene.add(this.pond.group);
     this.ambient = new Ambient(sanctuary.incense);
     scene.add(this.ambient.group);
   }
@@ -100,19 +125,35 @@ export class Environment {
     this.grass.setCenter(pos);
     this.flowers.setCenter(pos);
     globalUniforms.uPlayer.value.copy(pos);
+    seeHeight.value = this.hf.heightAt(pos.x, pos.z);
   }
 
   update(time: number, camPos: THREE.Vector3, playerPos: THREE.Vector3, sky?: SkyState): void {
     globalUniforms.uTime.value = time;
-    // Gió đổi hướng / cường độ chậm theo thời gian.
-    const a = 0.6 + Math.sin(time * 0.05) * 0.5;
-    globalUniforms.uWind.value.set(Math.cos(a), Math.sin(a), 0.8 + Math.sin(time * 0.31) * 0.25 + Math.sin(time * 1.7) * 0.08);
+    // Cây cỏ dùng chung hướng và sức gió với áo choàng, tóc: trời quang gió nhẹ, mưa gió mạnh.
+    const dt = Math.min(0.1, Math.max(0, time - this.windTime));
+    this.windTime = time;
+    const wind = globalUniforms.uWind.value;
+    const ease = 1 - Math.exp(-dt * 0.8);
+    this.windPower += (sceneWind.strength - this.windPower) * ease;
+    wind.set(sceneWind.dirX, sceneWind.dirZ, (0.3 + this.windPower * 1.8) * (1 + Math.sin(time * 0.31) * 0.2 + Math.sin(time * 1.7) * 0.06));
+    globalUniforms.uGust.value.x += sceneWind.dirX * dt * (1.2 + this.windPower * 9);
+    globalUniforms.uGust.value.y += sceneWind.dirZ * dt * (1.2 + this.windPower * 9);
     if (sky) {
       this.sunDir.set(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z);
       this.sun.intensity = sky.sunIntensity * 2.6;
-      this.hemi.intensity = sky.ambient * 2.18;
-      this.fill.intensity=sky.ambient*.46;
+      const day = Math.min(1, sky.sunIntensity / 1.15);
+      nightLevel.value = 1 - day;
+      // Đêm nâng ánh sáng nền để người và quái áo tối vẫn tách khỏi cỏ.
+      const lift = 1 + (1 - day) * NIGHT_LIFT;
+      this.hemi.intensity = sky.ambient * 2.18 * lift;
+      this.fill.intensity = sky.ambient * 0.46 * lift;
       applySkyState(this.sky, sky);
+      // Cỏ tối theo giờ cùng mặt đất. Hai số chia là mức giữa trưa trong `skyState`.
+      groundLight.sunDir.value.copy(this.sunDir);
+      groundLight.sunColor.value.copy(SKY.sunColor).multiplyScalar(sky.sunIntensity / 1.15);
+      this.ambient.setDaylight(day);
+      groundLight.skyColor.value.setHex(0x86a0dc).lerp(DAY_SKY, day).multiplyScalar((sky.ambient / 0.35) * (0.88 + 0.12 * day));
       setMountainStorm(sky.storm ?? 0);
       this.scene.background = new THREE.Color(sky.fog);
       if (this.scene.fog instanceof THREE.FogExp2) {
@@ -120,14 +161,28 @@ export class Environment {
         this.scene.fog.density = sky.fogDensity > 0 ? sky.fogDensity : 0.0021;
       }
       setNightLights(sky.nightLights);
+      this.landmarks.setNight(sky.nightLights);
+      this.den.setNight(sky.nightLights);
       // Mặt nước phản chiếu màu trời / mặt trăng theo SkyState (7.3); mưa làm tăng độ nhám.
       this.water.setSky(sky, terrainWetness());
     }
     this.vegetation.updateVisible(camPos, playerPos);
     this.rocks.update(camPos, playerPos);
     this.waterfalls.update(time);
+    this.den.update(playerPos);
+    this.pond.update(playerPos, time);
     this.ambient.update(playerPos, time);
     void camPos;
+  }
+
+  /** Cỏ rạp quanh chân những con quái gần người chơi nhất; ra xa thì vùng rạp co dần rồi hết. */
+  treadGrass(beasts: Iterable<{ x: number; z: number; r: number }>, near: THREE.Vector3): void {
+    const by = [...beasts].map((b) => ({ ...b, d: Math.hypot(b.x - near.x, b.z - near.z) })).sort((a, b) => a.d - b.d);
+    globalUniforms.uBeasts.value.forEach((v, i) => {
+      const b = by[i];
+      if (b) v.set(b.x, b.z, b.r * (1 - THREE.MathUtils.smoothstep(b.d, 24, 32)));
+      else v.z = 0;
+    });
   }
 
   setQuality(preset: GfxPreset): void {

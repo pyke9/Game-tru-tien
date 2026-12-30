@@ -5,7 +5,8 @@ import { getPet } from '../../../shared/data/spiritPets';
 import type { BeastModelAsset } from '../assets';
 import type { GltfMonster } from './gltfMonster';
 import type { Lod } from './modelApi';
-import { beastFromFile, beastsLoading } from './modelLibrary';
+import { beastFromFile, holdModel, modelState } from './modelLibrary';
+import type { Hold } from './modelQueue';
 import { createNameTag } from './nameTag';
 
 // Bake colored parts together. Moving joints stay separate.
@@ -31,21 +32,38 @@ abstract class Companion {
   root = new THREE.Group();
   /** Model từ file GLB; chưa có thì null. */
   protected live: { view: GltfMonster; asset: BeastModelAsset } | null = null;
-  private settled = false;
+  /** Các mảnh của hình tạm, gỡ ra khi file GLB về sau. */
+  private stand: THREE.Object3D[] | null = null;
+  private hold: Hold | null = null;
+  private gone = false;
   private detail: Lod = 'full';
   constructor(readonly id:string) {}
   /** Dựng tạm bằng code khi không có file. */
   protected abstract build(): void;
   /** Gắn model khi file đã tải xong. */
   protected fit(species:string) {
-    if (this.settled) return;
+    if (this.live || this.gone) return;
+    this.hold ??= holdModel(`thu:${species}`, 5);
     this.live = beastFromFile(species);
-    if (!this.live && beastsLoading()) return;
-    this.settled = true;
     if (this.live) {
+      // Thiếu ảnh thì vẫn giữ để ảnh được tải lại cho con tạo sau.
+      if (!modelState(`thu:${species}`)) this.hold.drop();
+      for (const o of this.stand ?? []) this.drop(o);
+      this.stand = null;
       this.live.view.setLod(this.detail);
       this.root.add(this.live.view.root);
-    } else this.build();
+    } else if (!this.stand && modelState(`thu:${species}`) !== 'loading') {
+      const before = new Set(this.root.children);
+      this.build();
+      this.stand = this.root.children.filter((o) => !before.has(o));
+    }
+  }
+  private drop(root: THREE.Object3D) {
+    root.removeFromParent();
+    root.traverse(o=>{
+      if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); }
+      if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
+    });
   }
   setLod(l:Lod) {
     this.detail = l;
@@ -55,12 +73,9 @@ abstract class Companion {
     // Hình khối của file GLB dùng chung giữa các con, chỉ hủy phần riêng.
     this.live?.view.dispose();
     this.live = null;
-    this.settled = true;
-    this.root.removeFromParent();
-    this.root.traverse(o=>{
-      if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); }
-      if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
-    });
+    this.gone = true;
+    this.hold?.drop();
+    this.drop(this.root);
   }
 }
 
@@ -71,7 +86,9 @@ export class MountView extends Companion {
   private legs: THREE.Mesh[] = [];
   private phase = 0;
   private back?: THREE.Object3D;
-  private rest?: number;
+  private rest = 0;
+  private bob = 0;
+  private pitch = 0;
   constructor(id:string) {
     super(id);
     this.fit(id);
@@ -111,21 +128,27 @@ export class MountView extends Companion {
     }
     this.root.add(b.mesh());
   }
-  /** Trả độ nâng người cưỡi (mét). */
-  update(dt:number,speed:number) {
+  /**
+   * Trả độ nâng người cưỡi (mét). `slope`: độ dốc (tang) theo hướng đi, thú chúc hoặc ngửa theo để bốn chân
+   * bám đất; quay quanh gốc ngay dưới yên nên chỗ ngồi không xê dịch.
+   */
+  update(dt:number,speed:number,slope=0) {
     this.fit(this.id);
     if (this.live) {
       const { view, asset } = this.live;
-      view.update(dt,speed,false);
-      this.back ??= view.root.getObjectByName('Spine');
-      let bob = 0;
-      // Lưng nhấp nhô theo clip; chỉ đo khi thú đã hiện đủ cỡ.
-      if (this.back && this.root.scale.y > 0.99) {
-        const y = this.root.worldToLocal(this.back.getWorldPosition(new THREE.Vector3())).y;
-        this.rest ??= y;
-        bob = THREE.MathUtils.clamp(y-this.rest,-0.3,0.3);
+      const height = () => this.root.worldToLocal(this.back!.getWorldPosition(new THREE.Vector3())).y;
+      if (!this.back) {
+        // Mốc là lưng lúc thú đứng yên; đo ngay từ đầu để lên yên khi đang chạy không bị lệch chỗ ngồi.
+        this.back = view.root.getObjectByName('Spine');
+        view.update(0.001,0,false);
+        if (this.back) this.rest = height();
       }
-      return (asset.seat ?? SEAT)+bob;
+      view.update(dt,speed,false);
+      this.pitch = THREE.MathUtils.damp(this.pitch,-Math.atan(THREE.MathUtils.clamp(slope,-0.6,0.6)),10,dt);
+      this.root.rotation.x = this.pitch;
+      // Lưng nhấp nhô theo clip; khi thú đang hiện ra hay tan đi (cỡ gần 0) thì không đo được.
+      if (this.back && this.root.scale.y > 0.3) this.bob = THREE.MathUtils.clamp(height()-this.rest,-0.3,0.3);
+      return (asset.seat ?? SEAT)+this.bob;
     }
     this.phase += dt*speed*1.6;
     const swing = Math.min(1,speed/4)*Math.sin(this.phase)*0.55;
@@ -138,7 +161,7 @@ export class MountView extends Companion {
 export interface PetGround { x:number; y:number; z:number; yaw:number; heightAt?:(x:number,z:number)=>number }
 
 export class PetView extends Companion {
-  private tag: THREE.Sprite;
+  readonly tag: THREE.Sprite;
   private at?: THREE.Vector3;
   private yaw = 0;
   private lift = 0;

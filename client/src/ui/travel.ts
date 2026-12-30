@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { getNpc } from '../../../shared/data/npcs';
 import { center, modes, roles, seal, sites, type Point, type Role, type TravelView } from '../../../shared/expeditions';
+import { ESCORT } from '../../../shared/field';
 import type { Heightfield } from '../../../shared/terrain';
 import { NpcView } from '../entities/npcView';
+import { mergeStatic } from '../world/mergeStatic';
 
 type Pos={x:number;z:number;y:number};
 const colors={break:0xff9751,guard:0x50efaf,stop:0xc29aff,dodge:0xff6256};
@@ -22,6 +24,7 @@ export class TravelUi {
   private box=new THREE.BoxGeometry();
   private crystal=new THREE.OctahedronGeometry();
   private materials=new Map<number,THREE.MeshBasicMaterial>();
+  private owned:{dispose():void}[]=[];
   private place(g:THREE.Group,[x,z]:Point) {
     g.position.set(x,this.hf.heightAt(x,z),z);
   }
@@ -47,14 +50,28 @@ export class TravelUi {
     const cave=new THREE.Group();
     this.root.add(cave);
     this.place(cave,sites.chest);
-    for(const x of [-2,2]) this.part(cave,0x393746,x,1,0,1.6,5,5).rotation.z=x*.1;
-    this.part(cave,0x262337,0,3.4,0,5,1,5);
-    this.part(cave,0x181825,0,1,2,4,4,1);
+    // Vòm hang bằng đá tảng, cửa quay về phía bờ có ba vết móng.
+    const stone=[0x9a9ca3,0x7f828c].map(color=>new THREE.MeshStandardMaterial({color,flatShading:true,roughness:.95}));
+    const boulder=new THREE.DodecahedronGeometry(1);
+    this.owned.push(boulder,...stone);
+    for(let row=0;row<3;row++) for(let i=0;i<9;i++) {
+      const a=Math.PI*i/8, r=2.7-row*.12;
+      const m=new THREE.Mesh(boulder,stone[(i+row)%2]);
+      m.position.set(Math.cos(a)*r,Math.sin(a)*r*1.05,-1.5+row*1.5);
+      m.scale.setScalar(1+.18*Math.sin(i*2.3+row*1.7));
+      m.rotation.set(i,row*2,i*.7);
+      m.castShadow=m.receiveShadow=true;
+      cave.add(m);
+    }
+    this.part(cave,0x14141d,0,1.2,2.2,4.6,3.6,.8);
+    mergeStatic(cave);
     for(const pt of [[-149,158],[-156,165],[-163,172],[-168,176]] as Point[]) {
       const rock=new THREE.Group();
       this.root.add(rock);
       this.place(rock,pt);
-      this.part(rock,0x464259,0,.5,0,1.4,1.4,1);
+      const slab:THREE.Mesh=this.part(rock,0x464259,0,.5,0,1.4,1.4,1);
+      slab.material=stone[1];
+      slab.castShadow=slab.receiveShadow=true;
       for(const x of [-.28,0,.28]) this.part(rock,0xffd668,x,.64,-.51,.08,.8,.05).rotation.z=.32;
     }
     for(let i=0;i<6;i++) this.part(this.halo,0xfce09a,Math.cos(i*Math.PI/3)*.52,2.2,Math.sin(i*Math.PI/3)*.52,.07,.16,.07,true);
@@ -99,6 +116,13 @@ export class TravelUi {
   }
   move(p:Pos) {
     if(this.halo.visible) this.halo.position.set(p.x,p.y,p.z);
+    const v=this.latest?.[0];
+    if(!v||v.run) return;
+    // Đứng cạnh rương thì nói cách mở, không bắt người chơi tự đoán phím.
+    const near=!v.won.includes('chest')&&Math.hypot(sites.chest[0]-p.x,sites.chest[1]-p.z)<6;
+    this.badge.hidden=!near;
+    this.badge.classList.toggle('near',near);
+    if(near) this.badge.textContent=v.clue?'U · Mở rương':'Rương còn ấn · Trả nhiệm vụ Lang Vương để giải';
   }
   draw(v:TravelView,p:Pos) {
     this.latest=[v,p];
@@ -120,7 +144,8 @@ export class TravelUi {
       g.visible=!!r?.tasks.includes(role);
       if(g.visible&&r) this.place(g,seal(r.mode,role));
     }
-    this.badge.hidden=!r;
+    if(r) this.badge.hidden=false;
+    if(r) this.badge.classList.remove('near');
     if(r) this.badge.textContent='U · '+modes[r.mode]+' '+r.seconds+'s';
     if(this.panel.hidden) return;
     const range=([x,z]:Point)=>Math.hypot(x-p.x,z-p.z);
@@ -148,7 +173,13 @@ export class TravelUi {
       button('leave','Rút cả đội');
       return;
     }
+    if(v.escort) {
+      line('Đang hộ tống dược xa. Thắp mốc phía trước, chặn sói, sửa xe khi gãy trục.');
+      button('leave','Rút cả đoàn');
+      return;
+    }
     line('Lần đầu vượt mỗi hoạt động +100 vàng');
+    button('escort','Hộ tống dược xa · bang 2–5',ESCORT.route[0],8);
     for(const k of ['village','tower','dungeon','pair','guild'] as const)
       button(k,modes[k]+({village:' · 1–5',tower:' · '+v.floor+'/3',dungeon:' · 3–5',pair:' · 2',guild:' · 2–5'})[k],center(k),7);
     line('\nCùng chọn trong 60s để ghép đội. Sư đồ cần khác cấp. Đỉnh tháp tặng hào quang.');
@@ -172,7 +203,7 @@ export class TravelUi {
   }
   dispose() {
     this.badge.remove(); this.panel.remove(); this.root.removeFromParent();
-    this.trader.dispose(); this.box.dispose();this.crystal.dispose();
+    this.trader.dispose(); this.box.dispose();this.crystal.dispose();for(const o of this.owned) o.dispose();
     for(const m of this.materials.values()) m.dispose();
   }
 }

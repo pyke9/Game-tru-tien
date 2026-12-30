@@ -74,6 +74,18 @@ Chạy `npx vitest run tests/wolfTrial.test.ts tests/encounters.test.ts tests/qu
 
 Bản thử đầu với trang bị bậc 3 có 4/6 phái thua. Đã đổi hệ số máu Lang Vương từ 8 xuống 6, công từ 1,6 xuống 1,15 và cấp sói con từ 9 xuống 5. Cả 6/6 phái thắng kịch bản cuối. Kết quả này xác nhận có đường thắng trong phòng thử. Chưa đo tỷ lệ thắng ở bãi thật với quái xung quanh, nhiều hạt giống hay người điều khiển trực tiếp.
 
+### Săn Mồi · ba lượt chết (30/12/2026)
+
+Nhân vật Lăng Tiêu cấp 12, máu để thấp, cố ý bỏ qua từng cảnh báo. Lượt chạy bằng kịch bản trên máy chủ thật, chưa phải người chơi mới. Dòng nguyên nhân là chữ game hiện cho người chơi.
+
+| Lượt | Lỗi cố ý | Nguyên nhân game báo | Cách sống được gợi ý |
+|---|---|---|---|
+| 1 | Đứng yên trước vệt đỏ | Săn Mồi | Né ngang, dụ vào đá, đánh dồn |
+| 2 | Đứng trong vòng hống | Phong Lang Hống | Chạy ra khỏi vòng, đánh dồn |
+| 3 | Không núp khi tụ tuyệt kỹ | Hắc Phong Tuyệt Sát | Núp sau đá, đánh dồn |
+
+Cả ba cách đối phó Săn Mồi đã được thử riêng và đều có tác dụng.
+
 ### Kiểm tra hồi quy
 
 Đã chạy typecheck, build và toàn bộ 408 test trong 70 file với VTL_REPLAY=1. Chạy lại riêng 16 test liên quan cũng đạt. Đã chỉnh cấp nhân vật trong test đàn sói và test choáng để nhân vật sống qua đòn đánh trước khi đo di chuyển. Chưa xem trực tiếp HUD trong trình duyệt. Khi chơi thử cần kiểm tra thanh phá thế, chỉ báo núp đá, khả năng đọc đếm ngược và độ rõ của lời nhắc Q.

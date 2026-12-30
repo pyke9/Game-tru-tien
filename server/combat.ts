@@ -1,3 +1,4 @@
+import { OPENING } from '../shared/field';
 import { mountControl, type MountSystem } from './mount';
 import type { BossSystem } from './boss';
 import { DEBUFF_TYPES } from '../shared/combat';
@@ -21,7 +22,7 @@ import { edge, hitElement, matchup, type ElementId } from '../shared/elements';
 import { basicAttack, getSkill, type SkillDef } from '../shared/data/skills';
 import { pvpPower } from '../shared/pvp';
 import type { CombatEvent } from '../shared/protocol';
-import { inTelegraph, telegraphWindup, type TelegraphDef } from '../shared/telegraph';
+import { inTelegraph, isDash, isHealZone, telegraphWindup, type TelegraphDef } from '../shared/telegraph';
 import type { Monster } from './monsters';
 import type { PlayerSession } from './player';
 import {
@@ -401,11 +402,13 @@ export class CombatSystem {
       case 'silence':
       case 'stun':
       case 'root':
+        this.expose(src, dst);
         if (isMonster(dst) && dst.def.boss) return 0; // boss miễn khống chế
         this.addStatus(src, dst, sk, e.type, e.duration, { name: sk.name });
-        if (isPlayer(dst) && e.type !== 'bind') dst.cast = null;
+        if (isPlayer(dst) && e.type !== 'bind') this.interrupt(dst, e.type === 'stun' ? 'Bị choáng, vận công thất bại.' : 'Vận công bị cắt ngang.');
         return 0;
       case 'slow':
+        this.expose(src, dst);
         this.addStatus(src, dst, sk, 'slow', e.duration, { pct: e.pct, name: sk.name });
         return 0;
       case 'buff':
@@ -500,14 +503,8 @@ export class CombatSystem {
     dst.hp -= amount;
     if (src && dealt > 0 && !periodic && dst.hp > 0 && isMonster(dst) && dst.elite
         && effectiveSide(src).kind === 'player' && this.tick >= dst.breakReady) {
-      dst.guard += dst.pendingSpecial ? 50 : 25;
-      if (dst.guard >= 100) {
-        dst.guard = 0;
-        dst.breakReady = this.tick + secToTicks(7);
-        this.cancelMonsterSpecial(dst);
-        dst.charge = null;
-        this.addStatus(src, dst, { id: 'guard_break', damageType: 'physical' }, 'stun', 2, { name: 'Phá thế' });
-      }
+      dst.guard += (dst.pendingSpecial ? 50 : 25) + this.exploit(src, dst);
+      if (dst.guard >= 100) this.breakGuard(src, dst);
     }
     this.world.bosses?.damage(src, dst, dealt);
     if (src && src !== dst && dealt > 0) {
@@ -525,6 +522,39 @@ export class CombatSystem {
     }
     if (dst.hp <= 0) this.kill(src, dst);
     return dealt;
+  }
+
+  /** Thanh phá thế đầy: hủy chiêu đang vận và choáng 2 giây. */
+  breakGuard(src: Unit, m: Monster): void {
+    m.guard = 0;
+    m.opening = null;
+    m.breakReady = this.tick + secToTicks(7);
+    this.cancelMonsterSpecial(m);
+    m.charge = null;
+    this.addStatus(src, m, { id: 'guard_break', damageType: 'physical' }, 'stun', 2, { name: 'Phá thế' });
+  }
+
+  /** Chiêu khống chế lên tinh anh mở sơ hở, kể cả khi thủ lĩnh miễn khống chế. Mỗi lần mở phải cách nhau. */
+  private expose(src: Unit, dst: Unit): void {
+    const by = effectiveSide(src);
+    if (!isMonster(dst) || !dst.elite || by.kind !== 'player' || !dst.alive || this.tick < Math.max(dst.openReady, dst.breakReady)) return;
+    dst.opening = { by: by.id, until: this.tick + secToTicks(OPENING.seconds), allies: OPENING.allyHits, own: true };
+    dst.openReady = this.tick + secToTicks(OPENING.cooldown);
+    this.emit({ k: 'open', s: by.id, d: dst.id }, dst.pos());
+  }
+
+  /** Phần phá thế cộng thêm khi đánh vào sơ hở: đồng đội tối đa hai đòn, người mở một đòn nhỏ. */
+  private exploit(src: Unit, m: Monster): number {
+    const o = m.opening;
+    if (!o || o.until <= this.tick) return 0;
+    if (effectiveSide(src).id === o.by) {
+      if (!o.own) return 0;
+      o.own = false;
+      return OPENING.self;
+    }
+    if (o.allies <= 0) return 0;
+    o.allies--;
+    return OPENING.ally;
   }
 
   heal(src: Unit, dst: Unit, amount: number, crit: boolean, periodic: boolean): void {
@@ -650,14 +680,20 @@ export class CombatSystem {
     p.mp = Math.min(p.maxMp, p.mp + Math.ceil(p.maxMp * (inCombat ? 0.01 : 0.04)));
   }
 
+  /** Hủy chiêu đang vận và báo cho client dừng hình, âm của chiêu đó. */
+  interrupt(p: PlayerSession, reason?: string): void {
+    if (!p.cast) return;
+    p.cast = null;
+    this.emit({ k: 'int', s: p.id }, p.pos());
+    if (reason) this.world.notice(p, reason);
+  }
+
   private updateCast(p: PlayerSession): void {
     const c = p.cast;
     if (!c) return;
     const moved = Math.hypot(p.state.x - c.x, p.state.z - c.z) > 0.4;
     if (moved || hasStatus(p, 'stun')) {
-      p.cast = null;
-      this.emit({ k: 'int', s: p.id }, p.pos());
-      this.world.notice(p, moved ? 'Di chuyển làm gián đoạn vận công.' : 'Bị choáng, vận công thất bại.');
+      this.interrupt(p, moved ? 'Di chuyển làm gián đoạn vận công.' : 'Bị choáng, vận công thất bại.');
       return;
     }
     if (this.tick < c.end) return;
@@ -700,6 +736,7 @@ export class CombatSystem {
   monsterAttack(m: Monster, t: Unit): void {
     const ranged = m.def.attackRange > 5;
     this.emit({ k: 'use', s: m.id, sk: ranged ? 'mon_ranged' : 'mon_melee', d: t.id }, m.pos());
+    m.lastMove = 'đòn thường';
     this.strike(m, t, 1, m.def.damageType);
   }
 
@@ -710,7 +747,7 @@ export class CombatSystem {
     const atTick = this.tick + secToTicks(windup);
     const cx = m.x;
     const cz = m.z;
-    const yaw = m.yaw();
+    const yaw = m.yaw() + (sp.turn ?? 0);
     m.pendingSpecial = { atTick, cx, cz, yaw, skill: sp };
     this.emit(
       {
@@ -725,6 +762,7 @@ export class CombatSystem {
         ...(sp.angle !== undefined ? { a: sp.angle } : {}),
         ...(sp.width !== undefined ? { w: sp.width } : {}),
         at: Date.now() + windup * 1000,
+        ...(sp.pose ? { p: sp.pose } : {}),
       },
       m.pos(),
     );
@@ -736,11 +774,12 @@ export class CombatSystem {
     const sp = pending.skill;
     m.pendingSpecial = null;
     this.emit({ k: 'use', s: m.id, sk: 'mon_special', d: null }, m.pos());
-    if (m.def.id === 'moc_linh') {
+    m.lastMove = sp.name;
+    if (isHealZone(m.def.id)) {
       this.heal(m, m, Math.ceil(m.maxHp * 0.3), false, false);
       return;
     }
-    if (m.def.id === 'da_tru' || (sp.shape === 'line' && (m.def.id === 'thanh_lang' || m.def.id === 'hac_phong_vuong'))) {
+    if (isDash(m.def.id, sp.shape)) {
       m.charge = { yaw: pending.yaw, remaining: sp.radius, touched: new Set(), skill: sp };
       return;
     }

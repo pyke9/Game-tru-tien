@@ -1,0 +1,19 @@
+﻿<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Vân Tiêu Lục · Phòng thử chuyển động</title>
+<style>
+body{margin:0;background:#101d23;color:#edf4ee;font:15px system-ui}main{height:60vh}canvas{display:block}
+section,header{max-width:1080px;margin:auto;padding:12px 4%}header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between}strong{font:24px Georgia;color:#efd394}button,select{background:#26404b;color:inherit;border:1px solid #49717f;padding:8px;border-radius:6px;cursor:pointer}
+input{accent-color:#e9c78d}#time{width:100%;margin:18px 0}small,output{color:#aad0c5}
+</style><body>
+<header><strong>Dã Trư · Chuyển động</strong><output id="status">Đang đọc GLB…</output></header>
+<main></main>
+<section><nav><select id="clip" aria-label="Chuyển động"></select><button id="play">Tạm dừng</button>
+<button id="back">−1 khung</button><button id="forward">+1 khung</button><output id="frame"></output></nav>
+<input type="range" id="time" aria-label="Vị trí clip" min="0" step="0.001" value="0">
+<nav><label><input type="checkbox" id="bones"> Xương</label><label><input type="checkbox" id="uv"> Ô UV</label>
+<label><input type="checkbox" id="lod"> LOD 1</label><label><input type="checkbox" id="light"> Nền sáng</label>
+<button id="reset">Đặt lại góc</button></nav>
+<p><small>Kéo để xoay · Cuộn để thu phóng · Bước thời gian 1/30 giây</small></p>
+<small>Wild Boar và Black Wolf · vinish.dev · CC BY 4.0 · Đã chỉnh sửa cho Vân Tiêu Lục</small></section>
+<!--app--></body></html>

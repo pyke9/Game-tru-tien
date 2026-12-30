@@ -6,7 +6,7 @@ const place = (x: number, z: number) => ({ x,z });
 export const episodes = {
   alarm: ['Trống báo nguy', 'Lý Tuần Sơn gọi cứu viện! Đến gặp anh ở cổng tây khi thú rừng tràn xuống thôn.', place(-21,7)],
   boar: ['Mũi nanh trong sương', 'Đứng ngoài cổng. Khi thấy vệt húc, né ngang bằng Shift và phím hướng. Không cần giết Dã Trư.', gate],
-  choice: ['Một người, hai ngả', 'Lý Tuần Sơn chỉ về phía con dốc. Một dân làng bị thương, trong khi cổng thôn sắp vỡ.', gate],
+  choice: ['Một người, hai ngả', 'Lý Tuần Sơn chỉ về phía con dốc. Một dân làng bị thương, trong khi cổng thôn sắp vỡ. Bên nào bạn giúp sẽ trả ơn trước trận Lang Vương.', gate],
   rescue: ['Dưới chân dốc', 'Tìm người bị thương và dùng băng vải của đội tuần sơn.', place(-50,15)],
   gate: ['Giữ cổng tây', 'Hạ hai đợt sói trước khi chúng phá cổng. Đừng rời vòng phòng thủ.', gate],
   chief: ['Nanh Chúa', 'Dùng chiêu môn phái khi Nanh Chúa lấy đà để phá thế. Dùng Tab chọn quái, phím 1 đánh thường.', place(-55,7)],

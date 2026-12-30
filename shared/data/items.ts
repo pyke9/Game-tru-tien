@@ -231,11 +231,18 @@ const SPECIAL: ItemDef[] = [
     id: 'pot_mp_2', name: 'Đại Tụ Linh Đan', kind: 'consumable', rarity: 'fine', stack: 20, sell: 6, buy: 30,
     use: { mp: 240, cooldownGroup: 'pot_mp', cooldown: 10 }, description: 'Hồi ngay 240 linh lực.',
   },
+  {
+    id: 'dan_vu_lo', name: 'Vũ Lộ Đan', kind: 'consumable', rarity: 'rare', stack: 20, sell: 10, buy: 0,
+    use: { hp: 450, mp: 240, cooldownGroup: 'pot_hp', cooldown: 10 }, description: 'Hồi ngay 450 sinh lực và 240 linh lực. Chung hồi chiêu với đan sinh lực.',
+  },
   // Nguyên liệu (bán lấy vàng; sau này dùng để chế tạo)
   { id: 'mat_da_tru', name: 'Da Dã Trư', kind: 'material', rarity: 'common', stack: 50, sell: 3, buy: 0, description: 'Da thô, thợ rèn sẽ mua.' },
   { id: 'mat_long_soi', name: 'Lông Sói', kind: 'material', rarity: 'common', stack: 50, sell: 5, buy: 0, description: 'Lông sói mềm, dùng lót áo.' },
+  { id: 'mat_vu_lo', name: 'Vũ Lộ Thảo', kind: 'material', rarity: 'fine', stack: 50, sell: 8, buy: 0, description: 'Thảo ven đường tây và rừng trúc, chỉ nở khi trời mưa, tuyết hoặc sương. Sau thác Hồ An lúc nào cũng có một khóm.' },
   { id: 'mat_moc_dich', name: 'Mộc Linh Dịch', kind: 'material', rarity: 'common', stack: 50, sell: 7, buy: 0, description: 'Nhựa cây có linh khí nhạt.' },
   { id: 'mat_thach_phien', name: 'Thạch Phiến', kind: 'material', rarity: 'common', stack: 50, sell: 9, buy: 0, description: 'Mảnh đá vỡ từ thân Thạch Khôi.' },
+  { id: 'mat_ngan_ti', name: 'Ngân Ti', kind: 'material', rarity: 'common', stack: 50, sell: 9, buy: 0, description: 'Tơ bạc của Ngân Ti Chu, mảnh mà dai. Thợ rèn mua lại.' },
+  { id: 'mat_loi_lan', name: 'Lôi Lân', kind: 'material', rarity: 'common', stack: 50, sell: 11, buy: 0, description: 'Vảy Lôi Xà, chạm vào còn tê tay. Thợ rèn mua lại.' },
   { id: 'mat_hac_mao', name: 'Hắc Lang Mao', kind: 'material', rarity: 'common', stack: 50, sell: 10, buy: 0, description: 'Lông sói đen óng ánh.' },
   // Nguyên liệu luyện khí (Milestone 5)
   {

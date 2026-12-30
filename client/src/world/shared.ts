@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { ALTAR_FLOOR, nearAltar } from '../../../shared/world/altar';
 import { PLAZA_RADIUS, SPAWN_PLATEAU_RADIUS, WATER_LEVEL } from '../../../shared/constants';
 import type { Heightfield } from '../../../shared/terrain';
+import { scorch } from '../../../shared/world/serpentDen';
+import { onFloor } from '../../../shared/structures';
 import { TRAILS, trailMask } from '../../../shared/world/trails';
+
+import { grassZones, ZONE_SLOTS } from '../fx/groundZones';
 
 export { PLAZA_RADIUS, TRAILS };
 
@@ -13,13 +17,39 @@ export { PLAZA_RADIUS, TRAILS };
  * - Hàm noise / hash GLSL.
  */
 
+/** Mức đêm của cảnh: 0 giữa ngày, 1 nửa đêm. Quái đọc để tăng viền sáng. */
+export const nightLevel = { value: 0 };
+
+/** Số quái gần nhất làm rạp cỏ quanh chân. */
+export const BEAST_SLOTS = 6;
+
 export const globalUniforms = {
   uTime: { value: 0 },
   /** Hướng gió (xz) và cường độ. */
   uWind: { value: new THREE.Vector3(0.8, 0.45, 1) },
+  /** Quãng đường luồng gió đã đi (m). Cộng dồn từng khung nên gió đổi hướng không làm thảm cỏ giật. */
+  /** Quái đứng gần: x, z, bán kính cỏ rạp (0 là ô trống). */
+  uBeasts: { value: Array.from({ length: BEAST_SLOTS }, () => new THREE.Vector3()) },
+  uGust: { value: new THREE.Vector2() },
   /** Vị trí người chơi (cho cỏ rẽ ra khi đi qua). */
   uPlayer: { value: new THREE.Vector3() },
 };
+
+/** Ánh sáng theo giờ cho cỏ và hoa, vì shader riêng của chúng không đọc đèn của cảnh. */
+export const groundLight = {
+  sunDir: { value: new THREE.Vector3(0.55, 0.42, 0.35).normalize() },
+  sunColor: { value: new THREE.Color(0xffe2b0) },
+  skyColor: { value: new THREE.Color(0xbfd6ee) },
+};
+
+/**
+ * Một luồng gió chung cho cỏ, hoa, bụi và cây: 0..1 tại điểm `p`. `lag` (m) để vật nặng nhận gió trễ hơn.
+ * Cần `GLSL_NOISE` đứng trước.
+ */
+export const GLSL_GUST = /* glsl */ `
+uniform float uTime; uniform vec3 uWind; uniform vec2 uGust;
+float windGust(vec2 p, float lag) { return vnoise((p - uWind.xy * lag - uGust) * 0.045); }
+`;
 
 /** Bí danh giữ tương thích: mặt nạ đường mòn lấy từ Trail_Network dùng chung. */
 export const roadMask = trailMask;
@@ -61,7 +91,7 @@ export function heightTexture(hf: Heightfield): THREE.DataTexture {
       const plaza = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), PLAZA_RADIUS - 1, PLAZA_RADIUS + 1.5);
       data[i * 4] = hf.data[i];
       data[i * 4 + 1] = road;
-      data[i * 4 + 2] = Math.max(road, plaza, nearAltar(x, z, ALTAR_FLOOR + 0.5) ? 1 : 0);
+      data[i * 4 + 2] = Math.max(road, plaza, scorch(x, z), nearAltar(x, z, ALTAR_FLOOR + 0.5) || onFloor(hf, x, z, step * 1.42) ? 1 : 0);
       data[i * 4 + 3] = 1;
     }
   }
@@ -123,10 +153,11 @@ export function addWind(mat: THREE.Material, strength = 0.15, bendFrom = 1.5, fr
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = globalUniforms.uTime;
     shader.uniforms.uWind = globalUniforms.uWind;
+    shader.uniforms.uGust = globalUniforms.uGust;
     // Lá mỏng: mặt sau nhận sáng như mặt trước.
     if (thinLeaf) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime;\nuniform vec3 uWind;`)
+      .replace('#include <common>', `#include <common>\n${GLSL_NOISE}\n${GLSL_GUST}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -137,7 +168,8 @@ export function addWind(mat: THREE.Material, strength = 0.15, bendFrom = 1.5, fr
           #endif
           float k = max(0.0, position.y - ${bendFrom.toFixed(2)});
           float ph = dot(wpos.xz, vec2(0.11, 0.07));
-          float sway = sin(uTime * ${freq.toFixed(2)} + ph) * 0.7 + sin(uTime * ${(freq * 2.7).toFixed(2)} + ph * 2.3) * 0.3;
+          // Cây nặng nhận luồng gió trễ 6 m so với cỏ và ngả nhiều hơn là rung.
+          float sway = windGust(wpos.xz, 6.0) * 1.1 + sin(uTime * ${freq.toFixed(2)} + ph) * 0.4 + sin(uTime * ${(freq * 2.7).toFixed(2)} + ph * 2.3) * 0.2;
           transformed.xz += uWind.xy * sway * k * ${strength.toFixed(3)} * uWind.z;
           transformed.y -= abs(sway) * k * ${(strength * 0.15).toFixed(3)};
         }`,
@@ -145,6 +177,76 @@ export function addWind(mat: THREE.Material, strength = 0.15, bendFrom = 1.5, fr
   };
   mat.customProgramCacheKey = () => `wind-${strength}-${bendFrom}-${freq}-${thinLeaf}`;
 }
+
+/** Khoảng cách vẽ cây; cây tan dần trước mốc này thay vì biến mất. */
+export const treeFade = { value: 240 };
+
+/**
+ * Cây và đá đứng giữa camera với nhân vật, hoặc với vùng báo đòn, thì tan thành chấm thưa để nhìn xuyên qua.
+ * Bóng đổ giữ nguyên. Gọi sau `addWind`.
+ */
+export function seeThrough(mat: THREE.Material, fadeFar = false): void {
+  const before = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null;
+  const key = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    before?.call(mat, shader, renderer);
+    Object.assign(shader.uniforms, { uSeeWho: globalUniforms.uPlayer, uSeeFar: treeFade, uZoneA: grassZones.uZoneA, uZoneB: grassZones.uZoneB, uSeeY: seeHeight });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSee;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        #ifdef USE_INSTANCING
+          vSee = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vSee = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vSee; uniform vec3 uSeeWho; uniform float uSeeFar; uniform float uSeeY;
+        uniform vec4 uZoneA[${ZONE_SLOTS}]; uniform vec4 uZoneB[${ZONE_SLOTS}];
+        float seeCut(vec3 to, float r) {
+          vec3 d = to - cameraPosition; float len = length(d); d /= len;
+          float t = dot(vSee - cameraPosition, d);
+          if (t <= 0.0 || t > len - 0.5) return 0.0;
+          float w = length(vSee - cameraPosition - d * t) / (r * max(0.25, t / len));
+          return 1.0 - smoothstep(0.7, 1.0, w);
+        }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        // Sát ống kính thì tan hẳn, nếu không một tán cây choán nửa màn hình.
+        float cut = max(seeCut(uSeeWho + vec3(0.0, 1.0, 0.0), 1.7), 1.08 * (1.0 - smoothstep(3.0, 6.5, distance(vSee, cameraPosition))));
+        for (int i = 0; i < ${ZONE_SLOTS}; i++) {
+          if (uZoneB[i].w <= 0.0) continue;
+          bool lane = uZoneA[i].w > 1.5;
+          vec2 mid = uZoneA[i].xy + (lane ? vec2(sin(uZoneA[i].z), cos(uZoneA[i].z)) * uZoneB[i].x * 0.5 : vec2(0.0));
+          cut = max(cut, uZoneB[i].w * seeCut(vec3(mid.x, uSeeY, mid.y), lane ? uZoneB[i].x * 0.5 + 1.0 : uZoneB[i].x + 1.0));
+        }
+        ${fadeFar ? 'cut = max(cut, smoothstep(uSeeFar - 14.0, uSeeFar, distance(vSee.xz, cameraPosition.xz)) * 1.2);' : ''}
+        if (cut > 0.0 && cut * 0.94 > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
+  };
+  mat.customProgramCacheKey = () => `${key}|see-${fadeFar}`;
+}
+
+/** Bản sao theo kịp đèn bật tắt của bản gốc. */
+export function syncSeeThrough(): void {
+  for (const [from, to] of seeCopies) if (from instanceof THREE.MeshStandardMaterial) (to as THREE.MeshStandardMaterial).emissiveIntensity = from.emissiveIntensity;
+}
+
+const seeCopies = new Map<THREE.Material, THREE.Material>();
+/** Cho mọi vật liệu trong nhóm tan khi che nhân vật, dùng bản sao để công trình khác không bị ảnh hưởng. Gọi sau `mergeStatic`. */
+export function seeThroughCopy(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    let copy = seeCopies.get(o.material);
+    if (!copy) {
+      copy = (o.material as THREE.Material).clone();
+      seeThrough(copy);
+      seeCopies.set(o.material, copy);
+    }
+    o.material = copy;
+  });
+}
+
+/** Độ cao mặt đất quanh người chơi, dùng làm độ cao vùng báo đòn. */
+export const seeHeight = { value: 0 };
 
 /** Gộp nhiều hình thành một (không index, có màu đỉnh) — dùng dựng cây, nhà, quái. */
 export function mergeColored(parts: { geo: THREE.BufferGeometry; color: THREE.ColorRepresentation; jitter?: number; seed?: number }[]): THREE.BufferGeometry {

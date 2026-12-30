@@ -77,6 +77,11 @@ export const NPCS: readonly NpcDef[] = [
     trim: 0xffebcb,
     greeting: 'Cỏ cây trong núi đều có linh tính. Ngươi có ngửi thấy mùi gió từ rừng Mộc Linh không?',
   },
+  {
+    id: 'to_lam', name: 'Tố Lam', title: 'Họa sư địa đồ',
+    x: -12, z: -9, robe: 0x344678, trim: 0xf4c978,
+    greeting: 'Đừng giẫm lên góc giấy ấy! Ta vừa vẽ xong con đường phía tây. Ngươi có nhận ra khúc quanh này không?',
+  },
 ];
 
 const byId = new Map(NPCS.map((n) => [n.id, n]));

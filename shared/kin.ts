@@ -42,10 +42,13 @@ export const PERK = {
   gold: 1.25,
   /** Thanh Y: mỗi mẻ đan có chừng này cơ hội dư một phần. */
   brew: 0.25,
+  /** Tố Lam: điểm hảo cảm thêm khi tặng ai đó đúng món họ thích. */
+  gift: 1,
 } as const;
 
 const pct = (v: number) => Math.round(Math.abs(v) * 100) + '%';
 export const PERKS: Record<string, { name: string; text: string }> = {
+  to_lam: { name: 'Bút ký tri âm', text: `Tặng ai đúng món họ thích được thêm ${PERK.gift} điểm hảo cảm.` },
   van_hac: { name: 'Khai tâm', text: `Tâm cảnh nhận từ nhiệm vụ, thủ lĩnh, kỳ ngộ tăng ${pct(PERK.mindMul - 1)}.` },
   han_thiet: { name: 'Lửa quen tay', text: `Cường hóa tốn ít hơn ${pct(1 - PERK.enhanceGold)} vàng.` },
   ba_to: { name: 'Khách nhà', text: `Đan ở dược điếm rẻ hơn ${pct(1 - PERK.shop)}.` },
@@ -154,11 +157,11 @@ export function activePerk(k: Kin | undefined, done: readonly string[]): string 
 
 export type GiftTaste = 'liked' | 'plain' | 'disliked';
 /** Khẩu vị với một món; null nếu NPC không nhận (đồ hiếm, đồ nhiệm vụ, trang bị, thú, rương). */
-export function giftTaste(npc: string, item: ItemDef | undefined): { taste: GiftTaste; n: number; points: number } | null {
+export function giftTaste(npc: string, item: ItemDef | undefined, perk?: string | null): { taste: GiftTaste; n: number; points: number } | null {
   const t = TASTES[npc];
   if (!t || !item) return null;
   const liked = t.likes.find((l) => l.id === item.id);
-  if (liked) return { taste: 'liked', n: liked.n, points: BOND.giftLiked };
+  if (liked) return { taste: 'liked', n: liked.n, points: BOND.giftLiked + (perk === 'to_lam' ? PERK.gift : 0) };
   if (t.dislikes.includes(item.id)) return { taste: 'disliked', n: 1, points: BOND.giftDisliked };
   // Đồ hiếm không nhận làm quà xã giao, tránh lỡ tay mất đan phá cảnh.
   const givable = (item.rarity === 'common' || item.rarity === 'fine') && (item.kind === 'material' || !!(item.use && (item.use.hp || item.use.mp)));

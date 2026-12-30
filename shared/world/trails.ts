@@ -17,6 +17,9 @@ export interface Trail {
 /** Bề rộng dải viền chuyển dần từ mặt đường sang cỏ (mét). */
 export const TRAIL_EDGE = 1.5;
 
+/** Đường rẽ từ đường Thảo Nguyên vào cửa động. Thêm sau khi cây đã rải nên không được tham gia rải cây (xem vegetationLayout). */
+export const CAVE_SPUR: Trail = { id: 'trail_cua_dong', zoneId: null, width: 3.4, pts: [[-92, 2.5], [-99, -14], [-104.5, -31]] };
+
 export const TRAILS: readonly Trail[] = [
   { id: 'trail_thao_nguyen', zoneId: 'thao_nguyen_lang', width: 4.8, pts: [[-30, 0], [-70, 4], [-130, 0]] },
   { id: 'trail_moc_linh', zoneId: 'moc_linh_lam', width: 4.2, pts: [[-130, 0], [-175, -40], [-173, -100]] },
@@ -25,6 +28,7 @@ export const TRAILS: readonly Trail[] = [
   { id: 'trail_rung_truc', zoneId: 'rung_truc_dong', width: 4.4, pts: [[-24, 18], [-45, 45], [-64, 64]] },
   { id: 'trail_doi_bac', zoneId: 'doi_bac', width: 4.0, pts: [[-64, 64], [-40, 95], [-28, 106]] },
   { id: 'trail_bac', zoneId: null, width: 3.2, pts: [[0, -30], [0, -64]] },
+  CAVE_SPUR,
 ];
 
 /** Khoảng cách từ (x, z) tới đoạn thẳng a-b. */
@@ -38,9 +42,9 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
 }
 
 /** 0 = không phải đường, 1 = giữa mặt đường. Từ mép đường trở ra chuyển dần trong `TRAIL_EDGE` mét. */
-export function trailMask(x: number, z: number): number {
+export function trailMask(x: number, z: number, trails: readonly Trail[] = TRAILS): number {
   let best = 0;
-  for (const trail of TRAILS) {
+  for (const trail of trails) {
     const half = trail.width / 2;
     const outer = half + TRAIL_EDGE;
     for (let i = 0; i < trail.pts.length - 1; i++) {

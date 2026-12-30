@@ -196,6 +196,55 @@ describe('hảo cảm trên máy chủ', () => {
     expect(activePerk(k.data(p), p.record.quests.done)).toBeNull();
   });
 
+  it('ơn Tố Lam: thêm điểm cho món được thích ở mọi người, không đổi món thường hay món bị ghét', async () => {
+    const { world, p, goto, bond } = await setup();
+    const k = world.kin;
+    const give = (npc: string, id: string, n: number) => {
+      goto(npc);
+      k.data(p).gifts = { day: 0, to: [] };
+      p.record.bag = emptyBag();
+      addItem(p.record.bag, id, n);
+      const before = k.points(p, npc);
+      k.gift(p, npc, p.record.bag.findIndex((s) => s?.id === id));
+      return k.points(p, npc) - before;
+    };
+    const liked = TASTES.ba_to.likes[0];
+    bond('ba_to', 30);
+    expect(give('ba_to', liked.id, liked.n)).toBe(BOND.giftLiked);
+    bond('to_lam', 80);
+    goto('to_lam');
+    k.pick(p, 'to_lam');
+    expect(k.perk(p, 'to_lam')).toBe(true);
+    expect(give('ba_to', liked.id, liked.n)).toBe(BOND.giftLiked + PERK.gift);
+    expect(give('ba_to', TASTES.ba_to.dislikes[0], 1)).toBe(BOND.giftDisliked);
+    expect(give('to_lam', 'pot_hp_1', 1)).toBe(BOND.giftPlain);
+  });
+
+  it('nhiệm vụ của Tố Lam: thân mới nhận được, hỏi đủ hai người rồi mới trả', async () => {
+    const { world, p, goto, bond } = await setup();
+    const q = world.quests, has = () => !!p.record.quests.active.kin_to_lam;
+    goto('to_lam');
+    q.accept(p, 'kin_to_lam');
+    expect(has()).toBe(false);
+    bond('to_lam', 50);
+    q.accept(p, 'kin_to_lam');
+    expect(has()).toBe(true);
+    for (const npc of ['van_hac', 'ly_tuan_son']) {
+      goto('to_lam');
+      q.turnIn(p, 'kin_to_lam');
+      expect(p.record.quests.done).not.toContain('kin_to_lam');
+      goto(npc);
+      q.talk(p, npc);
+    }
+    goto('to_lam');
+    q.turnIn(p, 'kin_to_lam');
+    expect(p.record.quests.done).toContain('kin_to_lam');
+    expect(countItem(p.record.bag, 'pot_mp_2')).toBe(2);
+    expect(world.kin.points(p, 'to_lam')).toBe(50 + BOND.perQuest);
+    world.kin.talk(p, 'lam_3', 'moi');
+    expect(world.kin.data(p).talks.lam_3).toBe('moi');
+  });
+
   it('trả nhiệm vụ cộng điểm và báo khi lên bậc', async () => {
     const { world, p, bond } = await setup();
     const q = getQuest('kin_ba_to')!;

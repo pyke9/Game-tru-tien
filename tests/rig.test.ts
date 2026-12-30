@@ -94,30 +94,24 @@ describe('Quái tạo lúc file còn đang tải', () => {
     const animations = ['Idle', 'Attack'].map((n) => new T.AnimationClip(n, 1, []));
     let open = () => {};
     const gate = new Promise<void>((r) => (open = r));
-    vi.doMock('three/examples/jsm/loaders/GLTFLoader.js', () => ({
-      GLTFLoader: class {
-        setMeshoptDecoder() { return this; }
-        async loadAsync(url: string) {
-          await gate;
-          if (!url.includes('thanh_lang')) throw new Error('bỏ qua');
-          return { scene, animations };
-        }
-      },
-    }));
+    const load = async (url: string) => {
+      await gate;
+      if (!url.includes('thanh_lang')) throw new Error('bỏ qua');
+      return { scene, animations, missing: [] };
+    };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { preloadModels } = await import('../client/src/entities/modelLibrary');
+    const { startModels } = await import('../client/src/entities/modelLibrary');
     const { proceduralFactory } = await import('../client/src/entities/modelApi');
     const { GltfMonster } = await import('../client/src/entities/gltfMonster');
     const { getMonster } = await import('../shared/data/monsters');
-    const done = preloadModels();
+    const queue = startModels(undefined, load);
     const view = proceduralFactory.monster(getMonster('thanh_lang')!);
     expect(view.root.children).toHaveLength(0);
     expect(view.height).toBeGreaterThan(0.5);
     open();
-    await done;
+    await vi.waitFor(() => expect(queue.active).toBe(false));
     expect(view.root.children).toHaveLength(1);
     expect((view as unknown as { view: unknown }).view).toBeInstanceOf(GltfMonster);
     warn.mockRestore();
-    vi.doUnmock('three/examples/jsm/loaders/GLTFLoader.js');
   });
 });

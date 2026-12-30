@@ -69,7 +69,7 @@ ví dụ `GAME_PORT=7778 GAME_DATA_DIR=<thư mục tạm>`, rồi mở client v�
 | Esc | Đóng cửa sổ trên cùng; không còn cửa sổ thì bỏ mục tiêu, dừng đánh thường |
 | O hoặc nút ⚙ (góc phải trên) | Cửa sổ Hệ thống: âm lượng tổng / nhạc / hiệu ứng, tắt tiếng, chất lượng đồ họa, **đổi mật khẩu**, **về chọn nhân vật** |
 | F3 | Bảng debug |
-| X | Nhân duyên: hảo cảm năm NPC, ơn tri kỷ, kỳ ngộ đã gặp |
+| X | Nhân duyên: hảo cảm sáu NPC, ơn tri kỷ, kỳ ngộ đã gặp |
 | R | Đạo đồ: mục tiêu gần, vừa, xa; chí nguyện; pháp tướng |
 | T | Hiện pháp tướng khi khí thế đầy (từ Hóa Thần, cấp 61) |
 | F2 | Bảng trợ giúp phím |
@@ -150,7 +150,7 @@ Quảng trường (bán kính 40 m) là vùng an toàn: quái không vào đánh
   | `luck <0..1\|off>` | Ép kết quả cường hóa: `luck 0` luôn thành công, `luck 1` luôn thất bại, `luck off` ngẫu nhiên (áp dụng cho cả server) |
   | `enh <ô> <0..10>` | Đặt cấp cường hóa món đang mặc (`weapon`, `head`, `body`, `feet`, `ring`) |
 
-- **Phòng trưng bày model** (chỉ bản dev): http://localhost:5173/showroom.html — không cần server. Xếp hàng 6 môn phái, 5 NPC và mọi loại quái
+- **Phòng trưng bày model** (chỉ bản dev): http://localhost:5173/showroom.html — không cần server. Xếp hàng 6 môn phái, 6 NPC và mọi loại quái
   cạnh một hình nộm; nút chuyển trạng thái (đứng, chạy, nhảy, ngự kiếm, vận công, ẩn thân, trọng thương), Tấn công, Trúng đòn,
   và nút phát toàn bộ hiệu ứng kỹ năng của từng môn phái. Console: `__showroom` (`chars`, `monsters`, `camera`, `fx`, `setMode('run')`).
 - **Âm thanh** (chỉ bản dev): `__audio.settings`, `__audio.play('hit')`, `__audio.skill('zither')`, `__audio.setCombat(true)` (thêm lớp trống).

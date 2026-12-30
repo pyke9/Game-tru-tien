@@ -4,7 +4,7 @@ import { MIND } from '../shared/breakthrough';
 import type { World } from './world';
 import type { Heightfield } from '../shared/terrain';
 import { getNpc } from '../shared/data/npcs';
-import { getQuest, objectiveProgress, questAvailability, questComplete, type QuestDef } from '../shared/data/quests';
+import { getQuest, objectiveProgress, objectiveTarget, questAvailability, questComplete, type QuestDef } from '../shared/data/quests';
 import { addItem, countItem, removeItem } from '../shared/inventory';
 import type { ItemSystem } from './items';
 import type { Logger } from './logger';
@@ -96,6 +96,7 @@ export class QuestSystem {
     const items = this.rewardItems(p, q);
     const trial = p.record.bag.map((s) => (s ? { ...s } : null));
     for (const o of q.objectives) if (o.type === 'collect') removeItem(trial, o.item, o.count);
+      else if (o.type === 'field') removeItem(trial, o.item, countItem(trial, o.item));
     for (const it of items) {
       if (addItem(trial, it.id, it.n) > 0) return this.svc.notify(p, 'Túi không đủ chỗ nhận thưởng.', 'fail');
     }
@@ -138,6 +139,20 @@ export class QuestSystem {
       if (!before && questComplete(q, prog, this.bagCount(p))) this.announceReady(p, q);
     }
     if (changed) this.changed(p);
+  }
+
+  /** Xong một điểm thực địa. Mỗi điểm chỉ tính một lần cho mỗi người, lưu theo bit trong tiến độ. */
+  onField(p: PlayerSession, site: string, index: number): void {
+    for (const [id, prog] of Object.entries(p.record.quests.active)) {
+      const q = getQuest(id)!;
+      const i = q.objectives.findIndex((o) => o.type === 'field' && o.site === site);
+      if (i < 0 || (prog[i] ?? 0) & (1 << index)) continue;
+      const before = questComplete(q, prog, this.bagCount(p));
+      prog[i] = (prog[i] ?? 0) | (1 << index);
+      this.svc.notify(p, `${q.name}: ${objectiveProgress(q, prog, this.bagCount(p))[i]}/${objectiveTarget(q.objectives[i])}.`, 'quest');
+      if (!before && questComplete(q, prog, this.bagCount(p))) this.announceReady(p, q);
+      this.changed(p);
+    }
   }
 
   /** Sau khi nhặt vật phẩm: báo nếu nhiệm vụ thu thập vừa đủ. */

@@ -8,7 +8,7 @@ export const modes = {
   pair:'Sư đồ', mist:'Bí cảnh sương',
 };
 export type Mode = keyof typeof modes;
-export const awards = {...modes,chest:'Ấn Lang Vương',trade:'Ngọc thảo'};
+export const awards = {...modes,chest:'Ấn Lang Vương',trade:'Ngọc thảo',escort:'Hộ tống dược xa'};
 export type Award = keyof typeof awards;
 export interface Travel {
   won: Award[];
@@ -27,7 +27,7 @@ export function readTravel(t?: Travel): Travel {
 export interface Hall { name:string; layout:number; displays:string[] }
 export interface TravelView extends Travel {
   wet:boolean; seconds:number; merchant:Point; clue:boolean;
-  hall?:Hall; guests?:Hall[];
+  hall?:Hall; guests?:Hall[]; escort?:boolean;
   run?:{mode:Mode; floor:number; seconds:number; tasks:string[]; points:number; ward:number; enemy:number};
 }
 export const roles = {

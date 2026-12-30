@@ -2,6 +2,9 @@ import { PLAZA_RADIUS, SPAWN_PLATEAU_HEIGHT, STEP_UP } from './constants';
 import { SECTS } from './data/sects';
 import type { Heightfield } from './terrain';
 import { ALTAR_PILLAR, altarPillars, nearAltar } from './world/altar';
+import { RAIL_HEIGHT, STAIR_RISE, STAIR_RUN, buildings, toWorldXZ } from './world/buildings';
+import { CAVE_PILLAR, CAVE_PILLARS, POST_RADIUS, cavePosts } from './world/routes';
+import { CLIFFS, CLIFF_HEIGHT, CLIFF_RADIUS, OLD_TREE } from './world/scenery';
 import { ROCK_COLLIDE_HEIGHT, computeRockSpots, rockColliderRadius, type RockSpot } from './world/rockLayout';
 
 /**
@@ -182,6 +185,40 @@ function buildStructureColliders(hf: Heightfield): Collider[] {
 
   // Bậc đá từ quảng trường lên chính điện (rộng 6 m theo trục z)
   for (const st of approachSteps(hf)) out.push(box('bậc đá', st.x, 0, st.hw, APPROACH_HALF_WIDTH, 0, st.bottom, st.top, true));
+
+  for (const b of buildings(hf)) {
+    const Y = b.baseY;
+    for (const p of b.parts) {
+      const at = toWorldXZ(b, p.x, p.z);
+      if (p.kind === 'column') out.push(circle('cột', at.x, at.z, p.r, Y + p.y, Y + p.y + p.h));
+      else if (p.kind === 'slab') out.push(box('nền', at.x, at.z, p.w / 2, p.d / 2, b.rot, Y + p.bottom, Y + p.top, true));
+      else if (p.kind === 'roof') out.push(box('mái', at.x, at.z, p.w / 2, p.d / 2, b.rot, Y + p.y, Y + p.y + p.h, false, true));
+      else if (p.kind === 'rail') out.push(box('lan can', at.x, at.z, p.w / 2, 0.1, b.rot + (p.turn * Math.PI) / 2, Y + p.y, Y + p.y + RAIL_HEIGHT));
+      else if (p.kind === 'stairs') {
+        for (let i = 1; i <= p.steps; i++) {
+          const s = toWorldXZ(b, p.x, p.z + (i - 0.5) * STAIR_RUN);
+          const top = Y + p.top - i * STAIR_RISE;
+          out.push(box('bậc', s.x, s.z, p.w / 2, STAIR_RUN / 2 + 0.01, b.rot, top - 2, top, true));
+        }
+      }
+    }
+  }
+  for (const p of cavePosts()) {
+    const g = hf.heightAt(p.x, p.z);
+    out.push(circle('cột đèn', p.x, p.z, POST_RADIUS, g - 1, g + 3.2));
+  }
+  for (const p of CAVE_PILLARS) {
+    const g = hf.heightAt(p.x, p.z);
+    out.push(circle('trụ ngọc', p.x, p.z, CAVE_PILLAR.radius, g - 1, g + CAVE_PILLAR.height));
+  }
+  for (const c of CLIFFS) {
+    const g = hf.heightAt(c.x, c.z);
+    out.push(circle('vách đá', c.x, c.z, CLIFF_RADIUS * c.scale, g - 3, g + CLIFF_HEIGHT * c.scale));
+  }
+  {
+    const g = hf.heightAt(OLD_TREE.x, OLD_TREE.z);
+    out.push(circle('cổ thụ', OLD_TREE.x, OLD_TREE.z, OLD_TREE.trunk, g - 1, g + 5));
+  }
   return out;
 }
 
@@ -201,7 +238,7 @@ export function structureColliders(hf: Heightfield): Collider[] {
 }
 
 /** Điểm (x, z) có nằm trong hình chiếu của một công trình (nới `pad`) không. */
-function hitsStructure(hf: Heightfield, x: number, z: number, pad: number): boolean {
+export function onStructure(hf: Heightfield, x: number, z: number, pad: number): boolean {
   for (const c of structureColliders(hf)) {
     if (Math.abs(x - c.x) > c.reach + pad || Math.abs(z - c.z) > c.reach + pad) continue;
     if (contains(c, x, z, pad)) return true;
@@ -216,7 +253,7 @@ export function decorativeRocks(hf: Heightfield): RockSpot[] {
   let list = rockCache.get(hf);
   if (!list) {
     // Chừa lề bằng bán kính cơ thể để không viên đá nào chạm tường / cột.
-    list = computeRockSpots(hf, (x, z) => nearAltar(x, z) || hitsStructure(hf, x, z, BODY_RADIUS + 0.4));
+    list = computeRockSpots(hf, (x, z) => nearAltar(x, z) || onStructure(hf, x, z, BODY_RADIUS + 0.4));
     rockCache.set(hf, list);
   }
   return list;
@@ -316,6 +353,54 @@ function contains(c: Collider, x: number, z: number, pad = 0): boolean {
   const lx = dx * c.cos - dz * c.sin;
   const lz = dx * c.sin + dz * c.cos;
   return Math.abs(lx) < c.hw + pad && Math.abs(lz) < c.hd + pad;
+}
+
+/** Điểm nằm trên nền hay bậc của công trình (nới `pad`): cỏ không mọc ở đây. */
+export function onFloor(hf: Heightfield, x: number, z: number, pad: number): boolean {
+  return structureColliders(hf).some((c) => c.floor && Math.abs(x - c.x) <= c.reach + pad && Math.abs(z - c.z) <= c.reach + pad && contains(c, x, z, pad));
+}
+
+/** Vật mảnh hơn mức này không đẩy camera, nếu không camera sẽ giật mỗi khi lướt qua cột. */
+const CAMERA_MIN_WIDTH = 0.6;
+
+/** Quãng đường từ (x, y, z) theo hướng đơn vị (dx, dy, dz) tới vật chắn tầm nhìn đầu tiên, tối đa `max`. Tính cả mái. */
+export function sightDistance(hf: Heightfield, x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {
+  let best = max;
+  for (const c of collidersFor(hf)) {
+    if ((c.shape === 'circle' ? c.r : Math.min(c.hw, c.hd)) < CAMERA_MIN_WIDTH) continue;
+    if (Math.abs(x - c.x) > c.reach + max || Math.abs(z - c.z) > c.reach + max) continue;
+    let t0 = 0;
+    let t1 = best;
+    const slab = (o: number, d: number, lo: number, hi: number) => {
+      if (Math.abs(d) < 1e-9) {
+        if (o < lo || o > hi) t1 = -1;
+        return;
+      }
+      const a = (lo - o) / d;
+      const b = (hi - o) / d;
+      t0 = Math.max(t0, Math.min(a, b));
+      t1 = Math.min(t1, Math.max(a, b));
+    };
+    slab(y, dy, c.bottom, c.top);
+    const ox = x - c.x;
+    const oz = z - c.z;
+    if (c.shape === 'box') {
+      slab(ox * c.cos - oz * c.sin, dx * c.cos - dz * c.sin, -c.hw, c.hw);
+      slab(ox * c.sin + oz * c.cos, dx * c.sin + dz * c.cos, -c.hd, c.hd);
+    } else {
+      const a = dx * dx + dz * dz;
+      const b = ox * dx + oz * dz;
+      const disc = b * b - a * (ox * ox + oz * oz - c.r * c.r);
+      if (a < 1e-9 ? ox * ox + oz * oz > c.r * c.r : disc < 0) continue;
+      if (a >= 1e-9) {
+        t0 = Math.max(t0, (-b - Math.sqrt(disc)) / a);
+        t1 = Math.min(t1, (-b + Math.sqrt(disc)) / a);
+      }
+    }
+    // Đang đứng sẵn bên trong khối thì bỏ qua khối đó.
+    if (t0 <= t1 && t0 > 0) best = Math.min(best, t0);
+  }
+  return best;
 }
 
 /** Nền công trình cao nhất dưới chân (đứng lên được từ độ cao `feetY`), hoặc -Infinity. */

@@ -7,17 +7,21 @@ import { createNameTag } from './nameTag';
 import { seedFromId } from './motion/expression';
 
 /** Ngoại hình từng NPC (kiểu tóc, dáng đứng, đạo cụ). */
-const NPC_STYLE: Record<string, NpcStyle> = {
+export const NPC_STYLE: Record<string, NpcStyle> = {
   van_hac: 'elder',
   han_thiet: 'smith',
   ba_to: 'granny',
   ly_tuan_son: 'guard',
   thanh_y: 'healer',
+  to_lam: 'trader',
 };
 
 export type NpcMarker = 'available' | 'ready' | 'pending' | null;
 
 /** NPC đứng yên ở quảng trường: dùng lại model nhân vật với màu áo riêng, có dấu ! / ? trên đầu. */
+/** Bắt đầu tải người trong làng khi còn cách chừng này mét, xa hơn tầm hiện xa nhất (85 m) một đoạn đường bay. */
+const NPC_FETCH = 150;
+
 export class NpcView implements HitReceiver {
   flashHit(): void { this.model.flashHit(); }
   knock(x: number, z: number): void { this.model.knock(x, z); }
@@ -27,6 +31,7 @@ export class NpcView implements HitReceiver {
   readonly hitProxy: THREE.Mesh;
   private model: CharacterView;
   private marker: THREE.Sprite;
+  readonly tag: THREE.Sprite;
   private markerState: NpcMarker = null;
   private textures = new Map<string, THREE.CanvasTexture>();
 
@@ -38,11 +43,13 @@ export class NpcView implements HitReceiver {
   ) {
     const base = getSect('lang_tieu')!;
     this.model = factory.character({ ...base, color: def.robe, accent: def.trim }, undefined, style);
+    // Mọi người trong thế giới được tạo sẵn; lại gần mới tải file của họ.
+    this.model.near?.(Infinity);
     this.model.setBlinkSeed(seedFromId(def.id));
     this.root.add(this.model.root);
-    const tag = createNameTag(def.name, `‹ ${def.title} ›`, '#9fe8a8');
-    tag.position.y = 2.75;
-    this.root.add(tag);
+    this.tag = createNameTag(def.name, `‹ ${def.title} ›`, '#9fe8a8');
+    this.tag.position.y = 2.75;
+    this.root.add(this.tag);
     this.marker = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, transparent: true }));
     this.marker.scale.set(0.9, 0.9, 1);
     this.marker.position.y = 3.55;
@@ -58,7 +65,20 @@ export class NpcView implements HitReceiver {
     this.root.rotation.y = npcYaw(def);
   }
 
+  private turning = false;
+  private heard = 0;
+  /** Búa vừa chạm đe, để phát tiếng. */
+  onStrike: ((power: number) => void) | null = null;
+  setVisible(on: boolean): void {
+    this.root.visible = on;
+    const s = this.model.work?.station;
+    if (s) s.visible = on;
+  }
   private lod: Lod = 'full';
+  /** Khoảng cách tới người chơi, để xếp thứ tự tải; làm tròn cho khỏi xếp lại hàng ở mỗi bước chân. */
+  setNear(dist: number): void {
+    this.model.near?.(dist < NPC_FETCH ? Math.round(dist / 5) * 5 : Infinity);
+  }
   /** Chọn mức chi tiết theo khoảng cách tới camera. */
   setDistance(dist: number): void {
     const l = npcLod(dist, this.lod);
@@ -98,17 +118,31 @@ export class NpcView implements HitReceiver {
 
   update(dt: number, time: number, player?: {x:number,z:number}, talking=false): void {
     const dx=(player?.x ?? Infinity)-this.def.x, dz=(player?.z ?? Infinity)-this.def.z;
-    const close=talking || Math.hypot(dx,dz)<4;
+    const work=this.model.work;
+    // Đang gõ đe thì khách lại gần vẫn làm tiếp; bắt chuyện mới dừng, hạ búa xong mới quay ra.
+    const close=talking || (!work && Math.hypot(dx,dz)<4);
     const guard=this.def.id==='ly_tuan_son';
     const old=this.root.position.x;
     const offset=guard && !close ? .48*Math.sin(time*1.6) : 0;
     this.root.position.x=THREE.MathUtils.damp(old,this.def.x+offset,5,dt);
     const velocity=dt>0 ? (this.root.position.x-old)/dt : 0;
-    const target=close ? Math.atan2(dx,dz) : Math.abs(velocity)>.12 ? Math.sign(velocity)*Math.PI/2 : npcYaw(this.def);
+    const target=close && (work?.weight ?? 0)<.35 ? Math.atan2(dx,dz) : Math.abs(velocity)>.12 ? Math.sign(velocity)*Math.PI/2 : npcYaw(this.def);
     const delta=target-this.root.rotation.y;
-    this.root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-5*dt));
+    const off=Math.atan2(Math.sin(delta),Math.cos(delta));
+    this.root.rotation.y+=off*(1-Math.exp(-5*dt));
+    // Bắt đầu bước khi còn lệch nhiều, thôi bước khi gần thẳng: hai ngưỡng khác nhau để chân không bật tắt.
+    this.turning=Math.abs(off)>(this.turning ? .12 : .45);
     const meditation=!close && this.def.id==='van_hac' && Math.sin(time*.24)>.46;
-    if (this.lod !== 'hidden') this.model.update(dt, { speed: Math.abs(velocity), flying:false, grounded:true, vy:0, meditation, talking },time);
+    if (this.lod !== 'hidden') this.model.update(dt, { speed: Math.abs(velocity), flying:false, grounded:true, vy:0, meditation, talking, turning:this.turning, working:!!work && !talking && Math.abs(off)<.06 },time);
+    if (work && this.root.parent) {
+      // Đe đứng yên trong cảnh, không quay theo người.
+      if (work.station.parent!==this.root.parent) {
+        this.root.parent.add(work.station);
+        work.station.position.set(this.def.x,this.root.position.y,this.def.z);
+        work.station.rotation.y=npcYaw(this.def);
+      }
+      if (work.strikes!==this.heard) { this.heard=work.strikes; if (this.lod==='full') this.onStrike?.(work.power); }
+    }
     this.marker.position.y = 3.55 + Math.sin(time * 3) * 0.08;
   }
 

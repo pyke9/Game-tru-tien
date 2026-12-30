@@ -1,4 +1,5 @@
 import { HUNTING_GROUNDS } from './monsters';
+import { doneCount, type FieldSite } from '../field';
 import { MAX_LEVEL, expToNext } from '../progression';
 
 /**
@@ -9,7 +10,9 @@ import { MAX_LEVEL, expToNext } from '../progression';
 export type Objective =
   | { type: 'kill'; monster: string; count: number }
   | { type: 'collect'; item: string; count: number }
-  | { type: 'talk'; npc: string };
+  | { type: 'talk'; npc: string }
+  /** Việc tại chỗ (dẫn sét, giải ảo). Tín vật `item` nhặt từ bản cũ vẫn được tính. */
+  | { type: 'field'; site: FieldSite; count: number; item: string };
 
 export interface QuestReward {
   exp: number;
@@ -67,6 +70,24 @@ const FIELD_NOTES: Record<string, [string, string]> = {
   quy_khu: ['Nước từ mọi khe suối đổ về vực mà vực không đầy. Kẻ canh vực đã mở mắt.', 'đóng miệng vực trước khi nó nuốt tới sơn môn'],
 };
 
+/** Vùng có việc riêng thay cho vòng săn rồi nhặt. */
+const FIELD_WORK: Record<FieldSite, { name: string; offer: string; hint: string; progress: string; complete: string }> = {
+  loi_dinh: {
+    name: 'Dẫn sét khỏi tháp canh',
+    offer: 'Sét cứ nhằm tháp canh mà đánh, lính gác không dám lên. Ta đã dựng ba cột sắt trên Đỉnh Lôi Âm. Hãy cắm bùa, đứng cạnh cột cho sét ngắm vào ngươi, rồi rời đi trước khi nó giáng xuống. Mỗi cột cần hai tia.',
+    hint: 'Dẫn sét vào ba cột sắt trên Đỉnh Lôi Âm (93, -301).',
+    progress: 'Sét rơi xa cột thì uổng, đứng lì tại chỗ thì cháy áo. Đứng cạnh cột, thấy vòng sáng hiện thì rời ra.',
+    complete: 'Đêm qua sấm vẫn nổ mà tháp canh không còn rung. Lính gác nhờ ta cảm ơn ngươi.',
+  },
+  hoa_mong: {
+    name: 'Giải mộng Rừng Hoa',
+    offer: 'Người ngủ dưới tán hoa đều bị mộng giữ lại. Ta đặt sẵn ba lư hương trong Rừng Hoa Mộng. Châm hương lên, hoa sẽ hiện ra, chỉ một bông là thật. Nghe lời hương mách rồi chạm đúng bông đó hai lần, mộng sẽ tan.',
+    hint: 'Châm ba lư hương ở Rừng Hoa Mộng (355, 174), tìm bông hoa thật.',
+    progress: 'Đừng vội chạm. Mỗi lư hương mách một dấu hiệu khác nhau.',
+    complete: 'Họ tỉnh cả rồi! Ai cũng kể mơ thấy một người đi qua, bẻ gãy từng lớp mộng. Là ngươi đấy.',
+  },
+};
+
 function expeditionQuests(): QuestDef[] {
   const result: QuestDef[] = [];
   let requires = 'lang_vuong';
@@ -101,6 +122,16 @@ function expeditionQuests(): QuestDef[] {
     const amount = monster.boss ? 1 : 3;
     const collect = 'Thu ' + amount + ' ' + relic + ' từ ' + monster.name + ' ở ' + g.name + '.';
     requires = g.id + '_relic';
+    const work = FIELD_WORK[g.id as FieldSite];
+    if (work) {
+      result.push({
+        id: requires, zoneId: g.id, requires: huntId, level: maxLevel, giver: 'thanh_y', turnIn: 'thanh_y',
+        objectives: [{ type: 'field', site: g.id as FieldSite, count: 3, item: 'q_' + g.id }],
+        rewards: { ...reward(maxLevel), items: [{ id: 'mat_tier_' + g.tier, n: 3 }] },
+        ...work,
+      });
+      continue;
+    }
     result.push({
       id: requires, zoneId: g.id, name: 'Truy tìm ' + relic, requires: huntId, level: maxLevel,
       giver: 'thanh_y', turnIn: 'thanh_y',
@@ -239,6 +270,35 @@ export const QUESTS: readonly QuestDef[] = [
     complete: 'Ngươi xứng danh Diệt Lang. Mở Thành tựu (Y) để xem manh mối bí cảnh.',
     hint: 'Hạ Hắc Phong Lang Vương ở giữa Hắc Phong Cốc.',
   },
+  // Nhánh phụ của lò rèn: không nằm trên tuyến chính nên bỏ qua vẫn đi tiếp được.
+  {
+    id: 'da_biet_di', zoneId: 'nham_ai',
+    name: 'Đá biết đi',
+    giver: 'han_thiet',
+    turnIn: 'han_thiet',
+    level: 10,
+    requires: 'thach_tam',
+    objectives: [{ type: 'kill', monster: 'nham_lang', count: 6 }],
+    rewards: { exp: 8600, gold: 220, items: [{ id: 'mat_luyen_thach', n: 6 }] },
+    offer: 'Xe đá của ta bị chặn ở Nham Ải, phía tây Thạch Cốc. Phu xe thề là sói, mà búa bổ vào thì tóe lửa. Ngươi ra đó dẹp sáu con giúp ta.',
+    progress: 'Con nào cào đất cúi đầu là sắp húc. Né sang bên, đừng lùi thẳng.',
+    complete: 'Mảnh này rắn hơn đá Thạch Khôi. Sói thường không mọc được thứ này, hẳn có con đầu đàn.',
+    hint: 'Hạ Nham Lang ở Nham Ải, phía tây Thạch Cốc.',
+  },
+  {
+    id: 'nham_giac', zoneId: 'dai_nham_giac',
+    name: 'Bốn sừng trên bãi đá',
+    giver: 'han_thiet',
+    turnIn: 'han_thiet',
+    level: 12,
+    requires: 'da_biet_di',
+    objectives: [{ type: 'kill', monster: 'nham_giac_vuong', count: 1 }],
+    rewards: { exp: 6000, gold: 500, items: [{ id: 'body_thach_tam', n: 1 }] },
+    offer: 'Cuối Nham Ải có con sói bốn sừng khoác giáp đá. Giáp còn thì nó đánh phía trước. Giáp vỡ rồi thì coi chừng cái đuôi. Rủ thêm đồng môn mà đi.',
+    progress: 'Nó quay lưng giơ đuôi là phải chạy lên phía đầu nó, nghe chưa.',
+    complete: 'Giáp vỡ thành từng tảng thế này à... Ta mài lại cho ngươi một bộ, mặc vào mà nhớ mùi đá.',
+    hint: 'Hạ Nham Giác Vương ở cuối Nham Ải.',
+  },
   ...expeditionQuests(),
   // ---------- Nhiệm vụ riêng, mở khi đã thân thiết ----------
   {
@@ -286,6 +346,15 @@ export const QUESTS: readonly QuestDef[] = [
     complete: 'Hàn Thiết rèn cho ta cuốc mới à? Có khắc cả một chiếc lá này. Ông ấy bảo là... vết búa lỡ tay? Ừ, tất nhiên rồi.',
     hint: 'Xin cuốc của Hàn Thiết, hạ Mộc Linh ở rừng Mộc Linh.',
   },
+  {
+    id: 'kin_to_lam', name: 'Đường về theo tiếng chuông', giver: 'to_lam', turnIn: 'to_lam', level: 7, bond: 2,
+    objectives: [{ type: 'talk', npc: 'van_hac' }, { type: 'talk', npc: 'ly_tuan_son' }],
+    rewards: { exp: 1800, gold: 60, items: [{ id: 'pot_mp_2', n: 2 }] },
+    offer: 'Sương xuống là chẳng thấy cổng núi nữa. Hỏi Vân Hạc về giờ chuông chiều và Lý Tuần Sơn xem đi tới đâu còn nghe rõ nhé.',
+    progress: 'Ta đang chờ tin từ trưởng lão và đội tuần sơn.',
+    complete: 'Tận khúc quanh phía tây vẫn nghe được ư? Ta sẽ chấm một giọt mực vàng ở đó. Từ nay ai lạc cũng biết lúc nào cần lắng tai.',
+    hint: 'Hỏi Vân Hạc và Lý Tuần Sơn rồi trở lại gặp Tố Lam.',
+  },
 ];
 
 const byId = new Map(QUESTS.map((q) => [q.id, q]));
@@ -330,6 +399,7 @@ export function objectiveProgress(q: QuestDef, prog: number[], countInBag: (id: 
   return q.objectives.map((o, i) => {
     if (o.type === 'collect') return Math.min(o.count, countInBag(o.item));
     if (o.type === 'talk') return Math.min(1, prog[i] ?? 0);
+    if (o.type === 'field') return Math.min(o.count, doneCount(prog[i] ?? 0) + countInBag(o.item));
     return Math.min(o.count, prog[i] ?? 0);
   });
 }

@@ -23,6 +23,7 @@ interface SkyUniforms {
   moonDir: { value: THREE.Vector3 };
   sunColor: { value: THREE.Color };
   stars: { value: number };
+  day: { value: number };
 }
 
 /** Vòm trời: gradient + đĩa mặt trời + quầng + mây fbm trôi theo thời gian. Luôn đi theo camera. */
@@ -41,12 +42,13 @@ export function createSkyDome(): THREE.Mesh {
       moonDir: { value: SUN_DIR.clone().negate() },
       sunColor: { value: SKY.sunColor },
       stars: { value: 0 },
+      day: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform float stars; uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunColor;
+      uniform float uTime; uniform float stars; uniform float day; uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunColor;
       varying vec3 vDir;
       ${GLSL_NOISE}
       void main() {
@@ -70,6 +72,7 @@ export function createSkyDome(): THREE.Mesh {
           n = n * 0.7 + fbm(uv * 3.2 - vec2(t * 1.7, 0.0)) * 0.3;
           float cover = smoothstep(0.48, 0.78, n) * smoothstep(0.0, 0.12, h);
           vec3 cloudLit = mix(vec3(0.82, 0.86, 0.93), vec3(1.0, 0.97, 0.92), pow(s, 3.0));
+          cloudLit *= mix(vec3(0.13, 0.16, 0.26), vec3(1.0), day);
           float shade = smoothstep(0.5, 0.9, n);
           vec3 cloud = mix(cloudLit, cloudLit * vec3(0.78, 0.8, 0.88), shade * 0.6);
           col = mix(col, cloud, cover * 0.92);
@@ -95,6 +98,10 @@ export function applySkyState(mesh: THREE.Mesh, state: SkyState): void {
   u.sunDir.value.set(state.sunDir.x, state.sunDir.y, state.sunDir.z);
   u.moonDir.value.set(state.moonDir.x, state.moonDir.y, state.moonDir.z);
   u.stars.value = state.stars;
+  const day = Math.min(1, state.sunIntensity / 1.15);
+  u.day.value = day;
+  mountainDay.value = day;
+  mountainHaze.value.setHex(state.fog);
 }
 
 /**
@@ -102,6 +109,9 @@ export function applySkyState(mesh: THREE.Mesh, state: SkyState): void {
  * tự tô màu sương mù (không dùng fog chuẩn để vẫn thấy được ở 1–2 km).
  */
 const mountainStorm = { value: 0 };
+/** Màu sương và độ sáng của núi xa theo giờ: ban đêm núi chìm xuống nền trời thay vì trắng sáng. */
+const mountainHaze = { value: SKY.fog.clone() };
+const mountainDay = { value: 1 };
 /** Núi xa tối và ngả tím theo thiên kiếp (0..1). */
 export const setMountainStorm = (k: number) => { mountainStorm.value = k; };
 
@@ -142,15 +152,21 @@ export function createDistantMountains(): THREE.Group {
       depthWrite: li === 0,
       transparent: false,
       side: THREE.DoubleSide,
-      uniforms: { base: { value: new THREE.Color(L.color) }, haze: { value: SKY.fog }, hz: { value: L.haze }, top: { value: L.h }, uStorm: mountainStorm },
-      vertexShader: /* glsl */ `varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      uniforms: { base: { value: new THREE.Color(L.color) }, haze: mountainHaze, uDay: mountainDay, hz: { value: L.haze }, top: { value: L.h }, uStorm: mountainStorm, uTime: globalUniforms.uTime, uLayer: { value: li } },
+      vertexShader: /* glsl */ `varying float vY; varying vec2 vRim; void main(){ vY = position.y; vRim = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 base; uniform vec3 haze; uniform float hz; uniform float top; uniform float uStorm; varying float vY;
+        uniform vec3 base; uniform vec3 haze; uniform float hz; uniform float top; uniform float uStorm; uniform float uDay; uniform float uTime; uniform float uLayer; varying float vY; varying vec2 vRim;
+        ${GLSL_NOISE}
         void main(){
           float t = clamp(vY / top, 0.0, 1.0);
-          vec3 c = mix(base * 0.85, base * 1.12, t);
+          vec3 c = mix(base * 0.85, base * 1.12, t) * mix(vec3(0.16, 0.19, 0.3), vec3(1.0), uDay);
           // Chân núi chìm trong sương.
           c = mix(c, haze, hz + (1.0 - hz) * (1.0 - smoothstep(0.0, 0.45, t)) * 0.7);
+          // Dải sương mỏng trôi giữa các lớp núi: mỗi lớp một tốc độ, tách núi gần khỏi núi xa.
+          vec2 drift = vRim * 0.0085 + vec2(uTime * (0.004 + uLayer * 0.0015), uLayer * 7.0);
+          float veil = vnoise(drift + vec2(0.0, vY * 0.012)) * 0.65 + vnoise(drift * 2.7 + vY * 0.02) * 0.35;
+          float line = 0.16 + 0.12 * vnoise(vRim * 0.004 + uLayer * 3.0);
+          c = mix(c, haze * 1.04, smoothstep(0.32, 0.72, veil) * (1.0 - smoothstep(0.0, 0.26, abs(t - line))) * 0.75);
           c = mix(c, c * vec3(0.24, 0.2, 0.36), uStorm);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>

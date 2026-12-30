@@ -177,7 +177,13 @@ export class MonsterModel implements MonsterModelApi {
             const a=.45+i*.36;
             b.gem([sign*(.22+.32*Math.sin(a)),.37+.32*Math.cos(a),-.21],[.065,worldBoss?.48:.31,.07],i%2?tint:color,-sign*a,-.25);
           }
-        } else {
+        } else if(shape==='serpent'){
+          // Cổ bạnh hai bên và gai sau gáy.
+          for(let i=0;i<4;i++) b.gem([sign*(.11+.05*Math.sin(i*.9)),.62+i*.14,-.15+i*.03],[.1,.1,.03],i%2?tint:color,sign*.5);
+        } else if(shape==='spider'){
+          // Hoa văn sáng dọc lưng bụng.
+          for(let i=0;i<3;i++) b.gem([sign*(.05+i*.045),.855-i*.012,-.34-i*.09],[.05,.02,.07],i%2?tint:0x8fe6ff,sign*-.3);
+        } else if(shape==='golem'){
           for(let i=0;i<(worldBoss?4:2);i++){
             const x=sign*(.43+i*.13),h=(worldBoss?.56:.29)-i*.05;
             b.gem([x,.75,-.18],[.134,h,.14],i%2?color:tint,-sign*.26);
@@ -215,6 +221,12 @@ export class MonsterModel implements MonsterModelApi {
       case 'spirit':
         this.height = this.buildSpirit();
         break;
+      case 'serpent':
+        this.height = this.buildSerpent();
+        break;
+      case 'spider':
+        this.height = this.buildSpider();
+        break;
       case 'golem':
       default:
         this.height = this.buildGolem();
@@ -236,7 +248,7 @@ export class MonsterModel implements MonsterModelApi {
   // ======================= Dựng hình =======================
 
   private mat(p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-    const pattern=({wolf:'fur',boar:'scale',golem:'stone',spirit:'silk'} as const)[this.def.shape];
+    const pattern=({wolf:'fur',boar:'scale',golem:'stone',spirit:'silk',serpent:'scale',spider:'fur'} as const)[this.def.shape];
     return new THREE.MeshStandardMaterial({ roughness: 0.85, ...(p.map?relief(this.lease,pattern,.42):{}), ...p });
   }
 
@@ -644,6 +656,54 @@ export class MonsterModel implements MonsterModelApi {
   }
 
   /** Hào quang tối dưới chân boss. */
+  /** Hình tạm khi chưa tải được file: thân hai khúc, tám chân gập gối. */
+  private buildSpider(): number {
+    const skin = this.mat({ map: surfaceTexture('fur', this.def.color), roughness: 0.8 });
+    const pale = this.mat({ color: 0xd8e2ee, roughness: 0.6 });
+    const eye = this.mat({ color: 0xff4a78, emissive: 0xff2a58, emissiveIntensity: 1 });
+    this.head.position.set(0, 0.5, 0.15);
+    this.torso.add(this.head);
+    this.add(this.head, lumpy(new THREE.SphereGeometry(0.17, 14, 10).scale(1, 0.7, 1.3), 0.04, 3), skin);
+    this.add(this.torso, lumpy(new THREE.SphereGeometry(0.27, 16, 12).scale(1, 0.9, 1.3), 0.05, 5), skin, 0, 0.62, -0.42);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 2; i++) this.add(this.head, new THREE.SphereGeometry(0.025, 8, 6), eye, s * (0.04 + i * 0.05), 0.05, 0.2 - i * 0.03).castShadow = false;
+      for (let i = 0; i < 4; i++) {
+        const a = [0.75, 1.3, 1.85, 2.45][i], out = new THREE.Vector3(Math.sin(a) * s, 0, Math.cos(a)), hip = new THREE.Vector3(0, 0.5, 0.05).addScaledVector(out, 0.12);
+        const knee = hip.clone().addScaledVector(out, 0.35).setY(0.85), foot = hip.clone().addScaledVector(out, 0.8).setY(0.02);
+        this.add(this.torso, new THREE.TubeGeometry(new THREE.LineCurve3(hip, knee), 4, 0.035, 7), skin);
+        this.add(this.torso, new THREE.TubeGeometry(new THREE.LineCurve3(knee, foot), 4, 0.024, 7), i % 2 ? pale : skin);
+      }
+    }
+    return 0.99;
+  }
+
+  /** Hình tạm khi chưa tải được file: cổ ngóc, thân nối đốt nằm trên đất. */
+  private buildSerpent(): number {
+    const skin = this.mat({ map: surfaceTexture('fur', this.def.color), roughness: 0.55 });
+    const pale = this.mat({ color: 0xe9d6a4, roughness: 0.6 });
+    const eye = this.mat({ color: 0xffc53d, emissive: 0xffa520, emissiveIntensity: 1 });
+    const rise = [[0, 0.13, 0], [0, 0.32, -0.12], [0, 0.62, -0.16], [0, 0.95, -0.04], [0, 1.24, 0.12]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    this.add(this.torso, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rise), 18, 0.13, 10), skin);
+    this.head.position.set(0, 1.3, 0.2);
+    this.torso.add(this.head);
+    this.add(this.head, lumpy(new THREE.SphereGeometry(0.17, 14, 10).scale(1, 0.7, 1.4), 0.05, 3), skin);
+    for (const s of [-1, 1]) {
+      this.add(this.head, new THREE.SphereGeometry(0.03, 8, 6), eye, s * 0.12, 0.05, 0.12).castShadow = false;
+      this.add(this.head, new THREE.ConeGeometry(0.03, 0.3, 7).rotateX(-2), pale, s * 0.1, 0.13, -0.18);
+    }
+    let parent: THREE.Object3D = this.torso;
+    for (let i = 0; i < 14; i++) {
+      const g = new THREE.Group();
+      g.position.set(0, i ? 0 : 0.13, i ? -0.24 : 0);
+      const r = 0.13 * (1 - 0.055 * i);
+      this.add(g, new THREE.CapsuleGeometry(r, 0.2, 4, 10).rotateX(Math.PI / 2), skin, 0, 0, -0.12);
+      parent.add(g);
+      this.tail.push(g);
+      parent = g;
+    }
+    return 1.57;
+  }
+
   private buildAura(color: number, radius: number): void {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -824,6 +884,13 @@ export class MonsterModel implements MonsterModelApi {
       this.forearms.forEach((f) => (f.rotation.x = -0.6 - wind * 0.4 + strike * 0.4));
       this.head.rotation.y = Math.sin(time * 0.4) * 0.3;
       this.glows[0].emissiveIntensity = 3 * (1 - d) * (1 + wind * 1.5 + strike);
+    } else if (shape === 'spider') {
+      this.torso.position.y = Math.abs(Math.sin(ph)) * 0.05 * run + breathe * 0.01;
+      this.torso.rotation.x = -wind * 0.3 + strike * 0.25;
+    } else if (shape === 'serpent') {
+      this.tail.forEach((g, i) => (g.rotation.y = Math.sin(ph * 0.9 - i * 0.75) * (0.16 + 0.16 * run) * (i ? 1 : 0.5)));
+      this.torso.rotation.x = -wind * 0.18 + strike * 0.3;
+      this.head.rotation.x = wind * 0.3 + breathe * 0.03;
     } else {
       // Thạch khôi: bước nặng nề, đung đưa thân, đòn đập hai tay xuống đất
       for (const L of this.legs) {

@@ -91,6 +91,8 @@ export const RECIPES: readonly RecipeDef[] = [
     inputs: [{ id: 'mat_tier_5', n: 8 }, { id: 'mat_tier_6', n: 16 }] },
   { id: 'tay_tuy_dan', npc: HERBAL, out: 'tay_tuy_dan', outN: 1, level: 31, gold: 500,
     inputs: [{ id: 'mat_tier_4', n: 5 }, { id: 'mat_tier_5', n: 5 }] },
+  { id: 'dan_vu_lo', npc: HERBAL, out: 'dan_vu_lo', outN: 2, level: 10, gold: 20,
+    inputs: [{ id: 'mat_vu_lo', n: 2 }, { id: 'mat_moc_dich', n: 2 }] },
   {
     id: 'dan_hp_2', npc: HERBAL, out: 'pot_hp_2', outN: 1, gold: 2, level: 1,
     inputs: [{ id: 'pot_hp_1', n: 2 }, { id: 'mat_moc_dich', n: 1 }],

@@ -101,7 +101,9 @@ export class Spectre {
     return m;
   }
 
-  dispose(): void {
+  /** `sources`: hủy luôn vật liệu gốc đã bị thay, khi model không tự giữ danh sách (quái). */
+  dispose(sources = false): void {
+    if (sources) for (const m of this.swaps.keys()) if (m.name !== 'ShadowOnly') m.dispose();
     for (const m of this.own) if (m.name !== 'ShadowOnly') m.dispose();
     this.own.clear();
     this.swaps.clear();
@@ -168,7 +170,7 @@ export function monsterSpectre(model: MonsterModelView, look: SpectreLook): Mons
     setTimeScale: (s) => model.setTimeScale(s),
     dispose() {
       model.dispose();
-      spectre.dispose();
+      spectre.dispose(true);
     },
   };
 }

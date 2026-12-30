@@ -1,11 +1,13 @@
+import type { ForgeWork } from './motion/forge';
 import type * as THREE from 'three';
 import type { Appearance } from '../../../shared/appearance';
-import type { MonsterDef } from '../../../shared/data/monsters';
+import type { BossPose, MonsterDef } from '../../../shared/data/monsters';
 import type { SectDef } from '../../../shared/data/sects';
 import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import { MonsterModel } from './monsterModel';
-import { humanSource, monsterFromFile, monsterLoading } from './modelLibrary';
+import { humanSource, modelState, monsterFromFile } from './modelLibrary';
+import { MONSTER_MODELS } from '../assets';
 import { humanModelId, villagerStyle, type NpcStyle } from './humanModels';
 import { GltfCharacter } from './gltfCharacter';
 import { LazyCharacter } from './lazyCharacter';
@@ -45,6 +47,8 @@ export type AttackState = { elapsed: number; phases: Readonly<AttackPhases> } | 
 
 export interface CharacterView extends HitReceiver {
   readonly root: THREE.Object3D;
+  /** Việc đang làm tại chỗ (thợ rèn): đồ nghề đứng yên trong cảnh, độ bận tay 0..1, số nhát đã gõ. Không có việc thì null. */
+  readonly work?: ForgeWork | null;
   update(dt: number, a: AnimInput, time: number): void;
   /** Bắt đầu đòn: lấy đà → ra đòn → thu đòn (4.3). */
   playAttack(variant?: 1 | 2): void;
@@ -76,6 +80,8 @@ export interface CharacterView extends HitReceiver {
   clearExpression(e: Expression): void;
   /** Seed lịch chớp mắt theo id nhân vật (4.18), dùng `seedFromId` trong `motion/expression.ts`. */
   setBlinkSeed(seed: number): void;
+  /** Khoảng cách tới camera khi file còn đang chờ tải: gần tải trước, `Infinity` là chưa cần. Model đã có thì không có hàm này. */
+  near?(dist: number): void;
   dispose(): void;
 }
 
@@ -85,11 +91,17 @@ export interface MonsterView extends HitReceiver {
   readonly height: number;
   update(dt: number, speed: number, dead: boolean, time: number): void;
   playAttack(): void;
-  /** Telegraph: phát tư thế tụ lực trong số giây còn lại; 0 để hủy. */
-  charge(duration: number): void;
+  /** Telegraph: phát tư thế tụ lực trong số giây còn lại; 0 để hủy. `pose` là clip riêng của chiêu, model không có thì dùng thế chung. */
+  charge(duration: number, pose?: BossPose): void;
+  /** Boss vào pha hai: đổi thế đứng và ngoại hình; model một pha thì bỏ qua. */
+  setStance?(on: boolean): void;
+  /** Báo đòn xong, lao đi: chạy hoặc vồ cho tới khi thân dừng dời chỗ. Model không có thì dùng `playAttack`. */
+  dash?(): void;
   /** Đổi giữa lưới đầy đủ và lưới nhẹ; model không có bản nhẹ thì bỏ qua. */
   setLod?(l: Lod): void;
   attackTiming(): AttackState;
+  /** Khoảng cách tới camera khi file còn đang chờ tải: gần tải trước, `Infinity` là chưa cần. Model đã có thì không có hàm này. */
+  near?(dist: number): void;
   dispose(): void;
 }
 
@@ -104,17 +116,17 @@ export const proceduralFactory: ModelFactory = {
   character(sect, ap, npc) {
     const old = () => new CharacterModel(sect, villagerStyle(npc), ap);
     const id = humanModelId(sect, ap, npc);
-    const src = id && humanSource(id);
-    if (!id || !src) return old();
-    if (src !== 'loading') return new GltfCharacter(sect, id, src, ap);
-    return new LazyCharacter(() => {
-      const now = humanSource(id);
-      return now && now !== 'loading' ? new GltfCharacter(sect, id, now, ap) : old();
-    });
+    if (!id) return old();
+    const now = () => {
+      const src = humanSource(id);
+      return src ? new GltfCharacter(sect, id, src, ap) : old();
+    };
+    const state = modelState(`nguoi:${id}`);
+    return state ? new LazyCharacter(`nguoi:${id}`, now, state === 'poor') : now();
   },
   monster(def) {
     const now = () => monsterFromFile(def) ?? new MonsterModel(def);
-    const asset = monsterLoading(def.id);
-    return asset ? new LazyMonster(def.id, (asset.height + (asset.hover ?? 0)) * def.scale, now) : now();
+    const state = modelState(`quai:${def.id}`), asset = MONSTER_MODELS[def.id];
+    return state && asset ? new LazyMonster(`quai:${def.id}`, (asset.height + (asset.hover ?? 0)) * def.scale, now, state === 'poor') : now();
   },
 };

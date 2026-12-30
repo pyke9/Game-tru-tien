@@ -14,6 +14,9 @@ export interface ActiveVoice {
   startedAt: number;
 }
 
+/** Tiếng báo đòn của quái: không bị chiêu nào giành chỗ. */
+export const THREAT_PRIORITY = 4;
+
 /** Pick the lowest-priority voice, then the oldest voice among equal priorities. */
 export function pickVoiceToSteal(active: readonly ActiveVoice[], incoming: number): number | null {
   if (active.length === 0) return null;

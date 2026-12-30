@@ -18,17 +18,40 @@ interface Effect {
   delay: number;
   tick(t: number, dt: number): void;
   onEnd?: () => void;
-  stopAt?: number;
-  stopDur?: number;
-  baseOpacity?: Map<THREE.Material, number>;
+  group: Group | null;
+  fade: Fade;
+  /** Độ đục do `tick` đặt và giá trị đã nhân lần cuối, để nhân lại mỗi khung mà không cộng dồn. */
+  mats?: { get(): number; set(v: number): void; base: number; written: number }[];
 }
+
+/** `left < 0`: chưa dừng. */
+interface Fade {
+  left: number;
+  dur: number;
+}
+
+/** Mọi thứ một lớp hiệu ứng sinh ra, kể cả phần hẹn giờ và phần nổ ở cuối đường bay. */
+interface Group {
+  fade: Fade;
+  alpha: number;
+  particles: number;
+}
+
+const running = (): Fade => ({ left: -1, dur: 0 });
+const stopping = (f: Fade): boolean => f.left >= 0;
+function beginStop(f: Fade, sec: number): void {
+  if (stopping(f)) return;
+  f.dur = Math.max(0, sec);
+  f.left = f.dur;
+}
+const level = (f: Fade): number => (!stopping(f) ? 1 : f.dur > 0 ? f.left / f.dur : 0);
 
 /** Handle hủy một hiệu ứng đang chạy; tương thích cấu trúc với `skillFx/types.ts`. */
 export interface EffectHandle {
   stop(fade?: number): void;
 }
 
-const additive = (color: THREE.ColorRepresentation, opacity = 0.9, map?: THREE.Texture) =>
+export const additive = (color: THREE.ColorRepresentation, opacity = 0.9, map?: THREE.Texture) =>
   new THREE.MeshBasicMaterial({ color, map: map ?? null, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 
 // ======================= Texture canvas (cache) =======================
@@ -48,7 +71,7 @@ function canvasTex(key: string, w: number, h: number, draw: (x: CanvasRenderingC
 }
 
 /** Vệt kiếm khí hình trăng khuyết: đầu sáng, đuôi mờ dần. */
-const crescentTex = () =>
+export const crescentTex = () =>
   canvasTex('crescent', 256, 256, (x) => {
     for (let i = 0; i < 60; i++) {
       const t = i / 59;
@@ -198,7 +221,7 @@ const talismanTex = () =>
   });
 
 /** Chấm sáng mềm (lửa, hồn ma, lóe sáng). */
-const glowTex = () =>
+export const glowTex = () =>
   canvasTex('glow', 64, 64, (x) => {
     const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -209,7 +232,7 @@ const glowTex = () =>
   });
 
 /** Cột sáng: đậm ở chân, mờ dần lên trên. */
-const beamTex = () =>
+export const beamTex = () =>
   canvasTex('beam', 8, 128, (x) => {
     const g = x.createLinearGradient(0, 128, 0, 0);
     g.addColorStop(0, 'rgba(255,255,255,0.9)');
@@ -247,6 +270,7 @@ class ParticlePool {
   private alpha: Float32Array;
   private vel: Float32Array;
   private meta: Float32Array; // age, life, gravity, drag, size0
+  private owner: (Group | null)[] = [];
   private geo = new THREE.BufferGeometry();
 
   constructor(
@@ -307,7 +331,12 @@ class ParticlePool {
     this.geo.setDrawRange(0, 0);
   }
 
-  emit(o: EmitOpts): void {
+  /** Hạt của một lớp vừa bị dừng tan hết trong `sec` giây. */
+  hurry(g: Group, sec: number): void {
+    for (let i = 0; i < this.n; i++) if (this.owner[i] === g) this.meta[i * 5 + 1] = Math.min(this.meta[i * 5 + 1], this.meta[i * 5] + Math.max(1e-3, sec));
+  }
+
+  emit(o: EmitOpts, owner: Group | null = null): void {
     const c = new THREE.Color(o.color);
     const speed = o.speed ?? 3;
     const spread = o.spread ?? 1;
@@ -316,6 +345,7 @@ class ParticlePool {
     for (let k = 0; k < o.count; k++) {
       if (this.n >= this.max) return;
       const i = this.n++;
+      this.owner[i] = owner;
       const area = o.area ?? 0;
       const ar = Math.sqrt(Math.random()) * area;
       const aa = Math.random() * Math.PI * 2;
@@ -381,6 +411,7 @@ class ParticlePool {
     for (let k = 0; k < 5; k++) this.meta[i * 5 + k] = this.meta[j * 5 + k];
     this.size[i] = this.size[j];
     this.alpha[i] = this.alpha[j];
+    this.owner[i] = this.owner[j];
   }
 }
 
@@ -392,6 +423,11 @@ export class FxManager {
   private smoke: ParticlePool;
   /** Tắt bớt hạt khi đồ họa thấp. */
   particleScale = 1;
+  /** Giảm chớp: điểm lóe mờ đi, sét không nhấp nháy. */
+  soft = false;
+  private group: Group | null = null;
+  /** Vật thể sinh ra trong lúc cập nhật, cần chạy khung đầu ngay để không lóe lên ở trạng thái gốc. */
+  private fresh: Effect[] | null = null;
 
   constructor(private scene: THREE.Scene) {
     // Tổng sức chứa khớp FX_BUDGET.high.total = 6000.
@@ -400,48 +436,102 @@ export class FxManager {
     scene.add(this.glow.points, this.smoke.points);
   }
 
-  private add(obj: THREE.Object3D, life: number, tick: Effect['tick'], onEnd?: () => void, delay = 0): EffectHandle {
-    obj.visible = delay <= 0;
-    this.scene.add(obj);
-    const effect: Effect = { obj, age: -delay, life, delay, tick, onEnd };
-    this.list.push(effect);
+  /** Hệ số độ sáng của các điểm lóe. */
+  get flare(): number {
+    return this.soft ? 0.35 : 1;
+  }
+
+  /** Hệ số số hạt của lớp đang dựng. */
+  get density(): number {
+    return this.group?.particles ?? this.particleScale;
+  }
+
+  /**
+   * Dựng một lớp: mọi thứ `build` tạo ra, ngay hoặc về sau, thuộc cùng một nhóm. Dừng nhóm thì cả vật thể, phần hẹn giờ
+   * và hạt của nó đều tan; lớp khác không bị ảnh hưởng. `alpha` làm mờ cả vật thể, `particles` nhân số hạt.
+   */
+  layer(opts: { alpha: number; particles: number }, build: () => void): EffectHandle {
+    const g: Group = { fade: running(), ...opts };
+    this.within(g, build);
     return {
       stop: (fade = 0) => {
-        if (!this.list.includes(effect)) return;
-        if (!(fade > 0)) {
-          effect.age = effect.life;
-          return;
-        }
-        effect.stopAt = Math.max(0, effect.age);
-        effect.stopDur = fade;
-        effect.baseOpacity = materialOpacities(effect.obj);
+        if (stopping(g.fade)) return;
+        beginStop(g.fade, fade);
+        this.glow.hurry(g, fade);
+        this.smoke.hurry(g, fade);
       },
     };
   }
 
+  private within(g: Group | null, run: () => void): void {
+    const prev = this.group;
+    this.group = g;
+    try {
+      run();
+    } finally {
+      this.group = prev;
+    }
+  }
+
+  add(obj: THREE.Object3D, life: number, tick: Effect['tick'], onEnd?: () => void, delay = 0): EffectHandle {
+    const group = this.group;
+    // Lớp đang tắt không sinh thêm gì.
+    if (group && stopping(group.fade)) {
+      dispose(obj);
+      return { stop: () => undefined };
+    }
+    obj.visible = delay <= 0;
+    this.scene.add(obj);
+    const effect: Effect = { obj, age: -delay, life, delay, tick, onEnd, group, fade: running() };
+    this.list.push(effect);
+    this.fresh?.push(effect);
+    return {
+      stop: (fade = 0) => beginStop(effect.fade, fade),
+    };
+  }
+
   update(dt: number): void {
+    const fades = new Set<Fade>();
+    const fresh: Effect[] = (this.fresh = []);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
+      for (const f of [e.fade, e.group?.fade]) {
+        if (!f || !stopping(f) || fades.has(f)) continue;
+        fades.add(f);
+        f.left = Math.max(0, f.left - dt);
+      }
+      const shown = level(e.fade) * (e.group ? level(e.group.fade) : 1);
       e.age += dt;
-      if (e.age < 0) continue;
+      // Phần hẹn giờ chưa hiện mà lớp đã dừng thì bỏ luôn.
+      if (e.age < 0 && shown === 1) continue;
+      if (e.age < 0 || shown <= 0) {
+        this.drop(i);
+        continue;
+      }
       e.obj.visible = true;
       const t = Math.min(1, e.age / e.life);
-      e.tick(t, dt);
-      let stopped = false;
-      if (e.stopAt !== undefined && e.stopDur !== undefined) {
-        const f = Math.min(1, Math.max(0, (e.age - e.stopAt) / e.stopDur));
-        applyOpacity(e.obj, e.baseOpacity, 1 - f);
-        stopped = f >= 1;
-      }
-      if (t >= 1 || stopped) {
-        this.scene.remove(e.obj);
-        dispose(e.obj);
-        this.list.splice(i, 1);
-        e.onEnd?.();
+      this.within(e.group, () => e.tick(t, dt));
+      dim(e, shown * (e.group?.alpha ?? 1));
+      if (t >= 1) {
+        this.drop(i);
+        // Chỉ nổ ở cuối khi chạy hết đường; bị dừng giữa chừng thì không.
+        if (e.onEnd && shown === 1) this.within(e.group, e.onEnd);
       }
     }
+    for (const e of fresh) {
+      if (e.age < 0) continue;
+      this.within(e.group, () => e.tick(0, 0));
+      dim(e, e.group?.alpha ?? 1);
+    }
+    this.fresh = null;
     this.glow.update(dt);
     this.smoke.update(dt);
+  }
+
+  private drop(i: number): void {
+    const [e] = this.list.splice(i, 1);
+    this.scene.remove(e.obj);
+    dispose(e.obj);
   }
 
   get count(): number {
@@ -459,12 +549,7 @@ export class FxManager {
 
   /** Dọn mọi effect/hạt đang sống, dùng khi reset Showroom/Benchmark. */
   clear(): void {
-    for (const effect of this.list) {
-      this.scene.remove(effect.obj);
-      dispose(effect.obj);
-      effect.onEnd?.();
-    }
-    this.list = [];
+    while (this.list.length) this.drop(this.list.length - 1);
     this.glow.clear();
     this.smoke.clear();
   }
@@ -482,12 +567,14 @@ export class FxManager {
     if (left > 0) this.glow.trim(this.glow.count - left);
   }
 
-  private sparks(o: EmitOpts): void {
-    this.glow.emit({ ...o, count: Math.max(1, Math.round(o.count * this.particleScale)) });
+  sparks(o: EmitOpts): void {
+    if (this.group && stopping(this.group.fade)) return;
+    this.glow.emit({ ...o, count: Math.max(1, Math.round(o.count * this.density)) }, this.group);
   }
 
-  private puff(o: EmitOpts): void {
-    this.smoke.emit({ ...o, count: Math.max(1, Math.round(o.count * this.particleScale)) });
+  puff(o: EmitOpts): void {
+    if (this.group && stopping(this.group.fade)) return;
+    this.smoke.emit({ ...o, count: Math.max(1, Math.round(o.count * this.density)) }, this.group);
   }
 
   // ======================= Điều phối theo kỹ năng / môn phái =======================
@@ -646,7 +733,7 @@ export class FxManager {
       const p = at();
       s.position.set(p.x, p.y + 1.25, p.z);
       s.scale.setScalar(0.8 + t * 3.2);
-      s.material.opacity = 1 - t;
+      s.material.opacity = (1 - t) * this.flare;
     });
   }
 
@@ -666,7 +753,7 @@ export class FxManager {
         shard.position.copy(d).multiplyScalar(t * 1.8);
         shard.rotation.x = shard.rotation.y = t * 8;
       }
-      applyOpacity(g, undefined, 1 - t);
+      for (const shard of g.children) ((shard as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - t);
     });
   }
 
@@ -719,7 +806,7 @@ export class FxManager {
     s.position.copy(p);
     this.add(s, 0.25, (t) => {
       s.scale.setScalar(1 + t * 2.5);
-      s.material.opacity = 1 - t;
+      s.material.opacity = (1 - t) * this.flare;
     });
     this.sparks({ at: p, count: 18, color, speed: 6, drag: 4, life: [0.2, 0.5], size: [0.08, 0.16] });
   }
@@ -1125,7 +1212,7 @@ export class FxManager {
       g,
       0.3,
       (t) => {
-        g.visible = Math.sin(t * 40) > -0.3;
+        g.visible = this.soft || Math.sin(t * 40) > -0.3;
         g.children.forEach((c) => {
           const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial;
           m.opacity = 1 - t;
@@ -1386,33 +1473,27 @@ function fresnelMat(color: number, power = 2.2): THREE.ShaderMaterial {
   });
 }
 
-function materialOpacities(o: THREE.Object3D): Map<THREE.Material, number> {
-  const out = new Map<THREE.Material, number>();
-  o.traverse((c) => {
-    if (!(c instanceof THREE.Mesh || c instanceof THREE.Line || c instanceof THREE.Sprite)) return;
-    const mats = Array.isArray(c.material) ? c.material : [c.material];
-    for (const m of mats) {
-      const alpha = m instanceof THREE.ShaderMaterial && m.uniforms.uAlpha ? Number(m.uniforms.uAlpha.value) : m.opacity;
-      out.set(m, Number.isFinite(alpha) ? alpha : 1);
-    }
-  });
-  return out;
-}
-
-function applyOpacity(o: THREE.Object3D, base: Map<THREE.Material, number> | undefined, factor: number): void {
-  const f = Math.max(0, Math.min(1, factor));
-  o.traverse((c) => {
-    if (!(c instanceof THREE.Mesh || c instanceof THREE.Line || c instanceof THREE.Sprite)) return;
-    const mats = Array.isArray(c.material) ? c.material : [c.material];
-    for (const m of mats) {
-      const alpha = base?.get(m) ?? 1;
-      if (m instanceof THREE.ShaderMaterial && m.uniforms.uAlpha) m.uniforms.uAlpha.value = alpha * f;
-      else {
-        m.transparent = true;
-        m.opacity = alpha * f;
-      }
-    }
-  });
+/** Nhân độ đục hiện tại của mọi vật liệu với `k`, tính lại từ giá trị `tick` vừa đặt. */
+function dim(e: Effect, k: number): void {
+  if (k >= 1 && !e.mats) return;
+  if (!e.mats) {
+    const seen = new Set<THREE.Material>();
+    e.obj.traverse((c) => {
+      if (c instanceof THREE.Mesh || c instanceof THREE.Line || c instanceof THREE.Sprite) for (const m of [c.material].flat() as THREE.Material[]) seen.add(m);
+    });
+    e.mats = [...seen].map((m) => {
+      const u = m instanceof THREE.ShaderMaterial ? (m.uniforms.uAlpha as { value: number } | undefined) : undefined;
+      return u
+        ? { get: () => u.value, set: (v: number) => void (u.value = v), base: u.value, written: NaN }
+        : { get: () => m.opacity, set: (v: number) => void (m.opacity = v), base: m.opacity, written: NaN };
+    });
+  }
+  for (const m of e.mats) {
+    const now = m.get();
+    if (now !== m.written) m.base = now;
+    m.written = m.base * k;
+    m.set(m.written);
+  }
 }
 
 function dispose(o: THREE.Object3D): void {
@@ -1422,6 +1503,7 @@ function dispose(o: THREE.Object3D): void {
       if (!(c instanceof THREE.Sprite)) c.geometry.dispose();
       // Texture dùng chung trong cache: không dispose map.
       (c.material as THREE.Material).dispose();
+      if (c instanceof THREE.InstancedMesh) c.dispose();
     }
   });
 }

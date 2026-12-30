@@ -73,6 +73,12 @@ describe('Model người từ file GLB', () => {
       expect(humanModelId({ ...lang, color: 0x123456 }, undefined, style), id).toBeNull();
     }
   });
+  it('khách qua đường có model riêng, không phụ thuộc màu áo', () => {
+    for (const [style, id] of [['beggar', 'lao_an_xin'], ['merchant', 'ho_phuc'], ['wounded', 'dan_lang'], ['trader', 'ngoc_thao']] as const) {
+      expect(humanModelId({ ...lang, color: 0x123456 }, undefined, style)).toBe(id);
+      expect(humanModelId(lang, undefined, style)).toBe(id);
+    }
+  });
   it('dân làng nhẹ dần theo khoảng cách và không nhấp nháy ở ranh giới', () => {
     expect([3, 20, 100, 300].map((d) => npcLod(d, 'hidden'))).toEqual(['full', 'reduced', 'proxy', 'hidden']);
     expect(npcLod(NPC_LOD.full * 1.1, 'full')).toBe('full');
@@ -82,7 +88,7 @@ describe('Model người từ file GLB', () => {
     const credits = readFileSync('CREDITS.md', 'utf8');
     for (const url of [HUMAN_CLIPS_URL, SWORD_URL, ...WEAPON_MODELS.map((m) => m.url), ...Object.values(HUMAN_MODELS).map((m) => m.url), ...Object.values({ ...MONSTER_MODELS, ...BEAST_MODELS }).map((m) => m.url)]) {
       expect(existsSync(`client/public${url}`), url).toBe(true);
-      expect(json(url).asset.copyright, url).toContain('CC BY 4.0');
+      expect(json(url).asset.copyright, url).toMatch(/CC BY 4\.0|original work for this project/);
       expect(credits, url).toContain(url.split('/').pop());
     }
     const names = json(HUMAN_CLIPS_URL).animations!.map((a) => a.name);

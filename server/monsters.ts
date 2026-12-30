@@ -1,8 +1,11 @@
 import { SIM_HZ } from '../shared/constants';
 import type { MonsterSpecial } from '../shared/data/monsters';
+import { twoPhase } from '../shared/data/bossFights';
 import { wolfCover } from '../shared/world/rockLayout';
 
 const leap: MonsterSpecial = { name: 'Vồ', shape: 'line', width: 2.5, radius: 8, windup: 0.85, cooldown: 6, coef: 1.2 };
+/** Pha cuồng hóa: khóa hướng rồi lao dài. Né ngang, dụ vào đá hoặc phá thế khi nó lấy đà. */
+const hunt: MonsterSpecial = { name: 'Săn Mồi', shape: 'line', width: 3, radius: 14, windup: 1.6, cooldown: 14, coef: 1.2 };
 const finale: MonsterSpecial = { name: 'Hắc Phong Tuyệt Sát', radius: 32, windup: 5, cooldown: 0, coef: 8 };
 const renewal: MonsterSpecial = { name: 'Hồi sinh lực', radius: 3, windup: 3, cooldown: 12, coef: 0 };
 import { resolveCollisions } from '../shared/structures';
@@ -10,11 +13,15 @@ import { moveModifiers } from '../shared/combat';
 import { MONSTERS, getMonster, monsterIndex, monsterStats, type MonsterDef, type SpawnZone } from '../shared/data/monsters';
 import { monsterElement, type ElementId } from '../shared/elements';
 import { groundHeight } from '../shared/movement';
-import { FLAG_COMBAT, FLAG_DEAD, FLAG_MOVING, MONSTER_ID_BASE, type MonsterTuple } from '../shared/protocol';
+import { DASH_SPEED, isDash } from '../shared/telegraph';
+import { FLAG_COMBAT, FLAG_DEAD, FLAG_MOVING, FLAG_STANCE, MONSTER_ID_BASE, type MonsterTuple } from '../shared/protocol';
 import type { Heightfield } from '../shared/terrain';
 import type { CombatSystem } from './combat';
 import type { Logger } from './logger';
 import { dist2, dist3, hasStatus, inSafeZone, isHostile, secToTicks, type Status, type Unit, type UnitStats, type Vec3 } from './units';
+
+/** Bầy sói đá: cú húc của chúng bị trói chân là hỏng. */
+const ROCK_KIN = new Set(['nham_lang', 'nham_giac_vuong']);
 
 type AiState = 'idle' | 'chase' | 'return';
 
@@ -56,6 +63,14 @@ export class Monster implements Unit {
   breakReady = 0;
   phase = 0;
   leapReady = 0;
+  huntReady = 0;
+  /** Tick dùng lại được từng chiêu của trận nhiều chiêu, theo tên. */
+  moveReady = new Map<string, number>();
+  /** Đòn vừa ra, để báo nguyên nhân khi người chơi gục. */
+  lastMove = '';
+  /** Sơ hở do khống chế mở ra; người khác đánh vào thì phá thế nhanh hơn. */
+  opening: { by: number; until: number; allies: number; own: boolean } | null = null;
+  openReady = 0;
   packOwner?: number;
   trialOwner?: number;
   expedition?: { members:Set<number>; locked:boolean; credit:(id:number)=>void };
@@ -65,7 +80,7 @@ export class Monster implements Unit {
   marks = new Map<number, { stage: number; end: number }>();
 
   get elite() {
-    return this.trialChief || this.def.id === 'hac_phong_vuong' || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
+    return this.trialChief || this.def.id === 'hac_phong_vuong' || !!twoPhase(this.def.id) || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
   }
 
   encounter(player: Unit, tick: number) {
@@ -74,9 +89,10 @@ export class Monster implements Unit {
     if (this.def.worldBoss || (!combo && !this.elite && !this.pendingSpecial)) return;
     const cast = this.pendingSpecial;
     return {
-      phase: this.phase, guard: this.elite ? this.guard : -1, combo,
+      phase: this.phase, ...(this.phase > 0 && twoPhase(this.def.id) ? { label: twoPhase(this.def.id)!.label } : {}), guard: this.elite ? this.guard : -1, combo,
       action: hasStatus(this, 'stun') ? 'Choáng · Phản công' : cast?.skill.name,
       until: cast?.atTick,
+      ...(this.opening && this.opening.until > tick ? { open: this.opening.until, mine: this.opening.by === player.id } : {}),
       resistant: this.breakReady > tick ? this.breakReady : undefined,
       covered: cast?.skill === finale && dist2(this, player.pos()) <= finale.radius + player.bodyRadius
         ? !player.flying() && wolfCover(this, player.pos()) : undefined,
@@ -169,7 +185,8 @@ export class Monster implements Unit {
 
   tuple(): MonsterTuple {
     const flags =
-      (this.alive ? 0 : FLAG_DEAD) | (this.moving ? FLAG_MOVING : 0) | (this.state === 'chase' ? FLAG_COMBAT : 0);
+      (this.alive ? 0 : FLAG_DEAD) | (this.moving ? FLAG_MOVING : 0) | (this.state === 'chase' ? FLAG_COMBAT : 0) |
+      (this.phase > 0 && twoPhase(this.def.id) ? FLAG_STANCE : 0);
     return [
       this.id,
       r2(this.x),
@@ -259,18 +276,23 @@ export class MonsterManager {
     for (const m of [...this.monsters.values()]) {
       if (!this.monsters.has(m.id)) continue;
       for (const [id, mark] of m.marks) if (mark.end <= tick) m.marks.delete(id);
-      if (m.alive && m.state === 'chase' && (m.pendingSpecial || m.charge || m.def.id === 'hac_phong_vuong') && !m.def.worldBoss) {
+      if (m.alive && m.state === 'chase' && (m.pendingSpecial || m.charge || m.def.id === 'hac_phong_vuong' || twoPhase(m.def.id)) && !m.def.worldBoss) {
         const target = this.pickTarget(m);
         if (!target || dist2(m, m.home) > m.def.leashRange) {
           this.startReturn(m);
           continue;
         }
         if (m.def.id === 'hac_phong_vuong') this.advanceWolf(m, target);
+        this.advanceFight(m);
       }
       const stopped = !m.alive || hasStatus(m, 'stun') || hasStatus(m, 'root') || hasStatus(m, 'bind');
-      if (m.charge && stopped) m.charge = null;
+      if (m.charge && stopped) {
+        m.charge = null;
+        // Đang lao mà bị chặn lại: báo client bỏ dáng lao, kẻo hình đánh tiếp cú đã hủy.
+        if (m.alive) this.combat.emit({ k: 'tgx', s: m.id }, m.pos());
+      }
       if (m.pendingSpecial) {
-        if (!m.alive || hasStatus(m, 'stun') || ((m.def.id === 'da_tru' || m.pendingSpecial.skill === leap) && stopped)) {
+        if (!m.alive || hasStatus(m, 'stun') || ((m.def.id === 'da_tru' || m.pendingSpecial.skill === leap || (ROCK_KIN.has(m.def.id) && isDash(m.def.id, m.pendingSpecial.skill.shape))) && stopped)) {
           this.combat.cancelMonsterSpecial(m);
           if (!m.alive) {
             this.updateDead(m, tick);
@@ -347,11 +369,43 @@ export class MonsterManager {
     }
   }
 
+  /** Boss hai pha hết máu pha đầu: vỡ giáp hoặc thoát xác. Đang choáng thì đợi tỉnh, để người chơi thấy trọn động tác. */
+  private advanceFight(m: Monster): void {
+    const f = twoPhase(m.def.id);
+    if (!f || m.phase > 0 || m.hp / m.maxHp > f.breakAt || hasStatus(m, 'stun')) return;
+    m.phase = 1;
+    this.combat.cancelMonsterSpecial(m);
+    m.charge = null;
+    m.guard = 0;
+    // Lúc vỡ giáp thì không phá thế được: ai cũng phải thấy nó đổi pha.
+    m.breakReady = Math.max(m.breakReady, this.world.tick + secToTicks(f.shift.windup!));
+    m.moveReady.clear();
+    m.specialReadyTick = this.world.tick + secToTicks(f.shift.windup! + f.rest);
+    this.combat.monsterSpecial(m, f.shift);
+  }
+
+  /** Chọn chiêu của boss hai pha; trả true khi đã ra chiêu. */
+  private fightMove(m: Monster, tp: Vec3, d: number, tick: number, held: boolean): boolean {
+    const f = twoPhase(m.def.id);
+    if (!f || tick < m.specialReadyTick) return false;
+    const dash = (shape?: string) => isDash(m.def.id, shape);
+    const mv = f.moves[m.phase].find((s) => tick >= (m.moveReady.get(s.name) ?? 0) && d <= s.radius - 1 && (!dash(s.shape) || (!held && d > 3)));
+    if (!mv) return false;
+    m.moveReady.set(mv.name, tick + secToTicks(mv.cooldown));
+    m.specialReadyTick = tick + secToTicks(mv.windup! + f.rest);
+    // Đòn đánh ra sau: quay lưng lại, đuôi chĩa về phía mục tiêu.
+    m.face(mv.turn === Math.PI ? { x: 2 * m.x - tp.x, y: tp.y, z: 2 * m.z - tp.z } : tp);
+    this.combat.monsterSpecial(m, mv);
+    return true;
+  }
+
   private resetEncounter(m: Monster): void {
     this.combat.cancelMonsterSpecial(m);
     m.charge = null;
     m.marks.clear();
-    m.guard = m.phase = m.breakReady = m.leapReady = m.specialReadyTick = 0;
+    m.guard = m.phase = m.breakReady = m.leapReady = m.huntReady = m.openReady = m.specialReadyTick = 0;
+    m.opening = null;
+    m.moveReady.clear();
     if (m.def.id === 'hac_phong_vuong') {
       for (const pup of this.monsters.values()) if (pup.packOwner === m.id) this.removeTemporary(pup);
     }
@@ -360,7 +414,7 @@ export class MonsterManager {
   private stepCharge(m: Monster): void {
     const c = m.charge!;
     // Quét từng đoạn ngắn để dừng trước đá, tường và cột mảnh.
-    let budget = Math.min(18 / SIM_HZ, c.remaining);
+    let budget = Math.min(DASH_SPEED / SIM_HZ, c.remaining);
     while (budget > 1e-6) {
       const step = Math.min(0.15, budget);
       const x = m.x + Math.sin(c.yaw) * step;
@@ -489,11 +543,19 @@ export class MonsterManager {
         return;
       }
     }
+    if (this.fightMove(m, tp, d, tick, rooted || hasStatus(m, 'bind'))) return;
     if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius
-        && (m.def.id !== 'da_tru' || (!rooted && !hasStatus(m, 'bind')))) {
+        && ((m.def.id !== 'da_tru' && !ROCK_KIN.has(m.def.id)) || (!rooted && !hasStatus(m, 'bind')))) {
       m.specialReadyTick = tick + secToTicks(m.def.special.cooldown);
       m.face(tp);
       this.combat.monsterSpecial(m);
+      return;
+    }
+    if (m.def.id === 'hac_phong_vuong' && m.phase === 2 && !rooted && !hasStatus(m, 'bind')
+        && tick >= m.huntReady && d <= hunt.radius - 2) {
+      m.huntReady = tick + secToTicks(hunt.cooldown);
+      m.face(tp);
+      this.combat.monsterSpecial(m, hunt);
       return;
     }
     if (d > reach) {

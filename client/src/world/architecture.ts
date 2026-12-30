@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SPAWN_PLATEAU_HEIGHT } from '../../../shared/constants';
 import { SECTS } from '../../../shared/data/sects';
 import type { Heightfield } from '../../../shared/terrain';
-import { PLAZA_RADIUS, addWind, displace, globalUniforms } from './shared';
+import { PLAZA_RADIUS, addWind, displace, globalUniforms, syncSeeThrough } from './shared';
 
 /**
  * Kiến trúc tiên môn dựng bằng code (không asset ngoài): mái cong vểnh góc lợp ngói, cột son, đèn lồng,
@@ -11,7 +11,7 @@ import { PLAZA_RADIUS, addWind, displace, globalUniforms } from './shared';
  * Công trình chỉ để trang trí (chưa có va chạm), nên đặt ở rìa, không chắn đường chính.
  */
 
-const MAT = {
+export const MAT = {
   red: new THREE.MeshStandardMaterial({ color: 0x9a2a1f, roughness: 0.55 }),
   darkWood: new THREE.MeshStandardMaterial({ color: 0x4a2a1c, roughness: 0.7 }),
   stone: new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.85 }),
@@ -25,7 +25,7 @@ const MAT = {
 };
 
 /** Ngói: màu lam đen, có sọc rãnh ngói theo chiều dốc (màu đỉnh). */
-const ROOF_TILE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
+export const ROOF_TILE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
 
 /** Đèn kiến trúc bật ở bình minh/hoàng hôn/đêm, tắt ban ngày. */
 export function setNightLights(on: boolean): void {
@@ -33,6 +33,7 @@ export function setNightLights(on: boolean): void {
   MAT.paper.emissiveIntensity = on ? 1.4 : 0.03;
   MAT.lanternGlow.opacity = on ? 1 : 0.08;
   MAT.lanternGlow.transparent = !on;
+  syncSeeThrough();
 }
 
 /**
@@ -70,7 +71,7 @@ export function curvedRoof(w: number, d: number, h: number, curl = 0.9, color = 
   return geo;
 }
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, shadow = true): THREE.Mesh {
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, shadow = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = shadow;
