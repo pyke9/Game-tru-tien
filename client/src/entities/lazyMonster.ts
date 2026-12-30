@@ -1,23 +1,31 @@
 import * as THREE from 'three';
 import type { BossPose } from '../../../shared/data/monsters';
 import type { AttackState, Lod, MonsterView } from './modelApi';
-import { onMonsterLoaded } from './modelLibrary';
+import { holdModel } from './modelLibrary';
+import type { Hold } from './modelQueue';
 
-/** Quái xuất hiện khi file còn đang tải: giữ chỗ trống, tải xong thì hiện model thật thay vì kẹt ở bản tạm. */
+/** Quái xuất hiện khi file còn đang tải: giữ chỗ trống, tải xong thì hiện model thật thay vì kẹt ở bản tạm. Tải lỗi thì hiện bản tạm và vẫn chờ file về. */
 export class LazyMonster implements MonsterView {
   readonly root = new THREE.Group();
   private view: MonsterView | null = null;
   private lod: Lod = 'full';
   private stance = false;
-  private readonly cancel: () => void;
+  private readonly hold: Hold;
 
-  constructor(id: string, readonly height: number, make: () => MonsterView) {
-    this.cancel = onMonsterLoaded(id, () => {
-      this.view = make();
-      this.view.setLod?.(this.lod);
-      this.view.setStance?.(this.stance);
-      this.root.add(this.view.root);
-    });
+  constructor(key: string, readonly height: number, private readonly make: () => MonsterView, now = false) {
+    this.hold = holdModel(key, 0, () => this.show());
+    if (now) this.show();
+  }
+  private show(): void {
+    const old = this.view;
+    const view = this.make();
+    view.setLod?.(this.lod);
+    view.setStance?.(this.stance);
+    this.view = view;
+    this.root.add(view.root);
+    if (!old) return;
+    this.root.remove(old.root);
+    old.dispose();
   }
   update(dt: number, speed: number, dead: boolean, time: number): void { this.view?.update(dt, speed, dead, time); }
   playAttack(): void { this.view?.playAttack(); }
@@ -35,8 +43,9 @@ export class LazyMonster implements MonsterView {
   setTimeScale(s: number): void { this.view?.setTimeScale(s); }
   flashHit(): void { this.view?.flashHit(); }
   knock(x: number, z: number): void { this.view?.knock(x, z); }
+  near(dist: number): void { this.hold.near(dist); }
   dispose(): void {
-    this.cancel();
+    this.hold.drop();
     this.view?.dispose();
     this.root.removeFromParent();
   }

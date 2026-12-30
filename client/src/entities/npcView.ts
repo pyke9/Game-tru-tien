@@ -18,6 +18,9 @@ const NPC_STYLE: Record<string, NpcStyle> = {
 export type NpcMarker = 'available' | 'ready' | 'pending' | null;
 
 /** NPC đứng yên ở quảng trường: dùng lại model nhân vật với màu áo riêng, có dấu ! / ? trên đầu. */
+/** Bắt đầu tải người trong làng khi còn cách chừng này mét, xa hơn tầm hiện xa nhất (85 m) một đoạn đường bay. */
+const NPC_FETCH = 150;
+
 export class NpcView implements HitReceiver {
   flashHit(): void { this.model.flashHit(); }
   knock(x: number, z: number): void { this.model.knock(x, z); }
@@ -39,6 +42,8 @@ export class NpcView implements HitReceiver {
   ) {
     const base = getSect('lang_tieu')!;
     this.model = factory.character({ ...base, color: def.robe, accent: def.trim }, undefined, style);
+    // Mọi người trong thế giới được tạo sẵn; lại gần mới tải file của họ.
+    this.model.near?.(Infinity);
     this.model.setBlinkSeed(seedFromId(def.id));
     this.root.add(this.model.root);
     this.tag = createNameTag(def.name, `‹ ${def.title} ›`, '#9fe8a8');
@@ -69,6 +74,10 @@ export class NpcView implements HitReceiver {
     if (s) s.visible = on;
   }
   private lod: Lod = 'full';
+  /** Khoảng cách tới người chơi, để xếp thứ tự tải; làm tròn cho khỏi xếp lại hàng ở mỗi bước chân. */
+  setNear(dist: number): void {
+    this.model.near?.(dist < NPC_FETCH ? Math.round(dist / 5) * 5 : Infinity);
+  }
   /** Chọn mức chi tiết theo khoảng cách tới camera. */
   setDistance(dist: number): void {
     const l = npcLod(dist, this.lod);

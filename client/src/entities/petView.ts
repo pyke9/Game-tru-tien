@@ -5,7 +5,8 @@ import { getPet } from '../../../shared/data/spiritPets';
 import type { BeastModelAsset } from '../assets';
 import type { GltfMonster } from './gltfMonster';
 import type { Lod } from './modelApi';
-import { beastFromFile, beastsLoading } from './modelLibrary';
+import { beastFromFile, holdModel, modelState } from './modelLibrary';
+import type { Hold } from './modelQueue';
 import { createNameTag } from './nameTag';
 
 // Bake colored parts together. Moving joints stay separate.
@@ -31,21 +32,38 @@ abstract class Companion {
   root = new THREE.Group();
   /** Model từ file GLB; chưa có thì null. */
   protected live: { view: GltfMonster; asset: BeastModelAsset } | null = null;
-  private settled = false;
+  /** Các mảnh của hình tạm, gỡ ra khi file GLB về sau. */
+  private stand: THREE.Object3D[] | null = null;
+  private hold: Hold | null = null;
+  private gone = false;
   private detail: Lod = 'full';
   constructor(readonly id:string) {}
   /** Dựng tạm bằng code khi không có file. */
   protected abstract build(): void;
   /** Gắn model khi file đã tải xong. */
   protected fit(species:string) {
-    if (this.settled) return;
+    if (this.live || this.gone) return;
+    this.hold ??= holdModel(`thu:${species}`, 5);
     this.live = beastFromFile(species);
-    if (!this.live && beastsLoading()) return;
-    this.settled = true;
     if (this.live) {
+      // Thiếu ảnh thì vẫn giữ để ảnh được tải lại cho con tạo sau.
+      if (!modelState(`thu:${species}`)) this.hold.drop();
+      for (const o of this.stand ?? []) this.drop(o);
+      this.stand = null;
       this.live.view.setLod(this.detail);
       this.root.add(this.live.view.root);
-    } else this.build();
+    } else if (!this.stand && modelState(`thu:${species}`) !== 'loading') {
+      const before = new Set(this.root.children);
+      this.build();
+      this.stand = this.root.children.filter((o) => !before.has(o));
+    }
+  }
+  private drop(root: THREE.Object3D) {
+    root.removeFromParent();
+    root.traverse(o=>{
+      if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); }
+      if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
+    });
   }
   setLod(l:Lod) {
     this.detail = l;
@@ -55,12 +73,9 @@ abstract class Companion {
     // Hình khối của file GLB dùng chung giữa các con, chỉ hủy phần riêng.
     this.live?.view.dispose();
     this.live = null;
-    this.settled = true;
-    this.root.removeFromParent();
-    this.root.traverse(o=>{
-      if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); }
-      if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
-    });
+    this.gone = true;
+    this.hold?.drop();
+    this.drop(this.root);
   }
 }
 

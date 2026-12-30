@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MONSTER_MODELS } from '../client/src/assets';
+import { BEAST_MODELS } from '../client/src/assets';
+import { HUMAN_MODELS } from '../client/src/entities/humanModels';
 import { Avatar } from '../client/src/entities/avatar';
-import { preloadModels } from '../client/src/entities/modelLibrary';
+import * as lib from '../client/src/entities/modelLibrary';
 import { SummonView } from '../client/src/entities/summonView';
 import { encodeAppearance, defaultAppearance } from '../shared/appearance';
 import { MOUNTS } from '../shared/data/mounts';
@@ -12,15 +12,14 @@ import { SPIRIT_PETS } from '../shared/data/spiritPets';
 import { SUMMONS } from '../shared/data/summons';
 import { getMonster } from '../shared/data/monsters';
 import type { CharacterInfo } from '../shared/protocol';
-import { loadGlb } from './helpers/glb';
+import { loadModels } from './helpers/models';
 
 // D7: linh thú, thú cưỡi, vật triệu hồi, pháp tướng rời cảnh không để sót vật thể hay tài nguyên. Dùng file GLB thật.
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: (_, k) => () => (k === 'measureText' ? { width: 10 } : { addColorStop() {} }), set: () => true });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation((url) => loadGlb((url as string).replace(/^.*\/|\.glb$/g, '')) as never);
-  const need = new Set(['ngan_linh', ...SUMMONS.map((s) => s.model)]);
-  await preloadModels(Object.fromEntries(Object.entries(MONSTER_MODELS).filter(([id]) => need.has(id))));
+  const need = ['ngan_linh', ...SUMMONS.map((s) => s.model)];
+  await loadModels(lib, [...need.map((id) => `quai:${id}`), ...Object.keys(BEAST_MODELS).map((id) => `thu:${id}`), ...Object.keys(HUMAN_MODELS).map((id) => `nguoi:${id}`)]);
 }, 60_000);
 afterAll(() => {
   vi.restoreAllMocks();

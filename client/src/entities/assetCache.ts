@@ -75,3 +75,24 @@ export class AssetLease {
     for (const h of held) h.cache.release(h.key);
   }
 }
+
+/**
+ * Việc bất đồng bộ làm một lần cho mỗi khóa: ai hỏi trong lúc đang làm hoặc sau khi xong đều nhận cùng kết quả.
+ * Lần làm lỗi bị quên đi để lần hỏi sau thử lại.
+ */
+export class OnceCache<K, V> {
+  private entries = new Map<K, Promise<V>>();
+  /** Số lần thực sự làm, để kiểm tra không tải trùng. */
+  made = 0;
+
+  get(key: K, make: () => Promise<V>): Promise<V> {
+    let p = this.entries.get(key);
+    if (!p) {
+      this.made++;
+      p = make();
+      this.entries.set(key, p);
+      p.catch(() => this.entries.delete(key));
+    }
+    return p;
+  }
+}

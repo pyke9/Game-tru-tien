@@ -53,12 +53,12 @@ export const OUTFIT_SWORDS_URL = '/models/kiem_bo.glb';
 /** Đe, kìm, phôi và búa của thợ rèn. */
 export const FORGE_URL = '/models/de_ren.glb';
 /** Vũ khí GLB của phái khác kiếm: kiểu dựng trong `shared/data/visuals.ts` → tên mảnh trong file. `worn`: món đeo lưng riêng (đàn), luôn hiện. */
-export const WEAPON_MODELS: readonly { url: string; parts: Readonly<Record<string, string>>; worn?: Readonly<Record<string, string>> }[] = [
-  { url: '/models/truong.glb', parts: { staffBamboo: 'Staff_T1', staffRings: 'Staff_T2', staffVajra: 'Staff_T3' } },
-  { url: '/models/la_ban.glb', parts: { talismanPaper: 'Charm_T1', talismanCompass: 'Disc_T2', talismanBagua: 'Disc_T3' } },
-  { url: '/models/quat.glb', parts: { fanBamboo: 'Fan_T1', fanSilk: 'Fan_T2', fanJade: 'Fan_T3' }, worn: { fanSilk: 'Qin_T2', fanJade: 'Qin_T3' } },
-  { url: '/models/phien.glb', parts: { bannerCloth: 'Banner_T1', bannerSoulOrb: 'Banner_T2', bannerNether: 'Banner_T3' } },
-  { url: '/models/song_nhan.glb', parts: { daggersIron: 'Daggers_T1', daggersHook: 'Daggers_T2', daggersBlood: 'Daggers_T3' } },
+export const WEAPON_MODELS: readonly { url: string; sect: string; parts: Readonly<Record<string, string>>; worn?: Readonly<Record<string, string>> }[] = [
+  { url: '/models/truong.glb', sect: 'huyen_nham', parts: { staffBamboo: 'Staff_T1', staffRings: 'Staff_T2', staffVajra: 'Staff_T3' } },
+  { url: '/models/la_ban.glb', sect: 'thien_co', parts: { talismanPaper: 'Charm_T1', talismanCompass: 'Disc_T2', talismanBagua: 'Disc_T3' } },
+  { url: '/models/quat.glb', sect: 'bich_thuy', parts: { fanBamboo: 'Fan_T1', fanSilk: 'Fan_T2', fanJade: 'Fan_T3' }, worn: { fanSilk: 'Qin_T2', fanJade: 'Qin_T3' } },
+  { url: '/models/phien.glb', sect: 'u_minh', parts: { bannerCloth: 'Banner_T1', bannerSoulOrb: 'Banner_T2', bannerNether: 'Banner_T3' } },
+  { url: '/models/song_nhan.glb', sect: 'huyet_anh', parts: { daggersIron: 'Daggers_T1', daggersHook: 'Daggers_T2', daggersBlood: 'Daggers_T3' } },
 ];
 
 /** Người này đã có file GLB chưa; chưa có thì trả null để dùng model dựng bằng code. */

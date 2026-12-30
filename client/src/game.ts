@@ -18,6 +18,7 @@ import { MONSTERS } from '../../shared/data/monsters';
 import { NPCS, NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import { FACTION_NAMES, getSect } from '../../shared/data/sects';
 import { sectSkills, type SkillDef } from '../../shared/data/skills';
+import { getSummon } from '../../shared/data/summons';
 import { surfaceHeight, stepMovement, staminaAt, type MoveInput, type MoveParams, type MoveState } from '../../shared/movement';
 import { FLIGHT_MIN_LEVEL, REALMS, canFly, realmForLevel } from '../../shared/progression';
 import {
@@ -61,6 +62,8 @@ import { NpcView } from './entities/npcView';
 import { LOD_INTERVAL, assignLod, assignMonsterLod } from './entities/lod';
 import type { Lod } from './entities/lod';
 import { buildQueue } from './entities/buildQueue';
+import { holdModel } from './entities/modelLibrary';
+import { SELF, type Hold } from './entities/modelQueue';
 import { updateSceneWind } from './entities/windState';
 import { setGlowQuality } from './entities/enhanceGlow';
 import { impactDue, scheduleImpact, type ImpactTime } from './entities/attackTiming';
@@ -369,6 +372,7 @@ export class Game {
     this.prevState = welcome.state;
     this.serverTick = welcome.tick;
     this.selfAvatar = new Avatar(this.self);
+    this.selfAvatar.model.near?.(SELF);
     this.selfAvatar.heightAt = (x, z) => surfaceHeight(this.hf, x, z, this.selfAvatar.root.position.y + 0.5);
     this.scene.add(this.selfAvatar.root);
     this.skillTexts = welcome.skillTexts ?? {};
@@ -824,6 +828,7 @@ export class Game {
     this.dangerCue.dispose();
     this.deployables.dispose();
     for (const npc of this.npcs) npc.dispose();
+    for (const h of this.owned.values()) h.drop();
     this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
     hideTooltip();
@@ -831,6 +836,10 @@ export class Game {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
     });
+    // Trả lại chỗ trong hàng tải model.
+    for (const e of this.entities.values()) e.view.dispose();
+    this.entities.clear();
+    this.selfAvatar.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
@@ -930,6 +939,8 @@ export class Game {
     }
     this.state = s;
 
+    // Vừa dịch chuyển tới thì người đứng gần phải vào hàng tải cùng lúc với quái ở xa.
+    this.nearNpcs();
     // Người chơi khác và quái trong tầm nhìn. Ai không còn trong snapshot thì gỡ khỏi cảnh.
     const seen = new Set<number>();
     for (const [id, x, y, z, yaw, flags, hp] of m.ps) {
@@ -1017,6 +1028,8 @@ export class Game {
     if (!e) {
       const view = create();
       view.root.position.set(s.x, s.y, s.z);
+      // Xếp hàng tải theo khoảng cách ngay từ đầu, không đợi lượt tính mức chi tiết.
+      view.model.near?.(Math.hypot(s.x - this.state.x, s.z - this.state.z));
       view.setHp(s.hp);
       view.dead = (s.flags & FLAG_DEAD) !== 0;
       this.scene.add(view.root);
@@ -1799,9 +1812,13 @@ export class Game {
     this.lodCounts = { full: 1, reduced: 0, proxy: 0, hidden: 0 };
     for (const lod of lv) this.lodCounts[lod]++;
     for (let i = 0; i < avatars.length; i++) avatars[i].setLod(lv[i]);
+    avatars.forEach((a, i) => a.model.near?.(dists[i]));
     this.selfAvatar.setLod('full');
+    this.selfAvatar.model.near?.(SELF);
+    this.holdOwned();
     const beasts: MonsterView[] = [];
     for (const e of this.entities.values()) if (e.view instanceof MonsterView && e.view.root.visible) beasts.push(e.view);
+    for (const e of this.entities.values()) if (e.view instanceof MonsterView) e.view.model.near?.(e.view.root.position.distanceTo(this.camera.position));
     const full = assignMonsterLod(
       beasts.map((b) => b.root.position.distanceTo(this.camera.position)),
       beasts.map((b) => b.fullDetail),
@@ -1809,6 +1826,18 @@ export class Game {
       this.quality,
     );
     beasts.forEach((b, i) => b.setFullDetail(full[i]));
+  }
+
+  /** Thú cưỡi, linh thú và vật triệu hồi của mình: tải sẵn sau khi mọi thứ quanh mình đã xong, để gọi ra là có. */
+  private readonly owned = new Map<string, Hold>();
+  private holdOwned(): void {
+    const me = this.me;
+    if (!me) return;
+    const keys = [...(me.mounts ?? []), ...(me.pets ?? []).map((p) => p.id)].map((id) => `thu:${id}`);
+    for (const k of sectSkills(this.selfAvatar.sect.id)) if (k.unlockLevel <= this.self.level) {
+      for (const e of k.effects) if (e.type === 'summon') keys.push(`quai:${getSummon(e.summonId)!.model}`);
+    }
+    for (const k of keys) if (!this.owned.has(k)) this.owned.set(k, holdModel(k, 1000));
   }
 
   /** Bảng tên: mục tiêu, kẻ đe dọa và đồng đội trước, còn lại nhường chỗ khi đông. */
@@ -1932,7 +1961,12 @@ export class Game {
     return f ? (f.ready ? '[E] ' : '') + f.text : '';
   }
 
+  private nearNpcs(): void {
+    for (const n of this.npcs) n.setNear(Math.hypot(n.def.x - this.state.x, n.def.z - this.state.z));
+  }
+
   private updateNpcs(dt: number): void {
+    this.nearNpcs();
     for (const n of this.npcs) {
       n.setVisible((n.def.x-this.state.x)**2+(n.def.z-this.state.z)**2 < GFX[this.preset].npcDist**2);
       if(n.root.visible) n.update(dt,this.time,this.state,this.dialog.isOpen && this.dialog.npc?.id===n.def.id);

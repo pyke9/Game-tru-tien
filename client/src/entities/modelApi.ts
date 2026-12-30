@@ -6,7 +6,8 @@ import type { SectDef } from '../../../shared/data/sects';
 import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import { MonsterModel } from './monsterModel';
-import { humanSource, monsterFromFile, monsterLoading } from './modelLibrary';
+import { humanSource, modelState, monsterFromFile } from './modelLibrary';
+import { MONSTER_MODELS } from '../assets';
 import { humanModelId, villagerStyle, type NpcStyle } from './humanModels';
 import { GltfCharacter } from './gltfCharacter';
 import { LazyCharacter } from './lazyCharacter';
@@ -79,6 +80,8 @@ export interface CharacterView extends HitReceiver {
   clearExpression(e: Expression): void;
   /** Seed lịch chớp mắt theo id nhân vật (4.18), dùng `seedFromId` trong `motion/expression.ts`. */
   setBlinkSeed(seed: number): void;
+  /** Khoảng cách tới camera khi file còn đang chờ tải: gần tải trước, `Infinity` là chưa cần. Model đã có thì không có hàm này. */
+  near?(dist: number): void;
   dispose(): void;
 }
 
@@ -97,6 +100,8 @@ export interface MonsterView extends HitReceiver {
   /** Đổi giữa lưới đầy đủ và lưới nhẹ; model không có bản nhẹ thì bỏ qua. */
   setLod?(l: Lod): void;
   attackTiming(): AttackState;
+  /** Khoảng cách tới camera khi file còn đang chờ tải: gần tải trước, `Infinity` là chưa cần. Model đã có thì không có hàm này. */
+  near?(dist: number): void;
   dispose(): void;
 }
 
@@ -111,17 +116,17 @@ export const proceduralFactory: ModelFactory = {
   character(sect, ap, npc) {
     const old = () => new CharacterModel(sect, villagerStyle(npc), ap);
     const id = humanModelId(sect, ap, npc);
-    const src = id && humanSource(id);
-    if (!id || !src) return old();
-    if (src !== 'loading') return new GltfCharacter(sect, id, src, ap);
-    return new LazyCharacter(() => {
-      const now = humanSource(id);
-      return now && now !== 'loading' ? new GltfCharacter(sect, id, now, ap) : old();
-    });
+    if (!id) return old();
+    const now = () => {
+      const src = humanSource(id);
+      return src ? new GltfCharacter(sect, id, src, ap) : old();
+    };
+    const state = modelState(`nguoi:${id}`);
+    return state ? new LazyCharacter(`nguoi:${id}`, now, state === 'poor') : now();
   },
   monster(def) {
     const now = () => monsterFromFile(def) ?? new MonsterModel(def);
-    const asset = monsterLoading(def.id);
-    return asset ? new LazyMonster(def.id, (asset.height + (asset.hover ?? 0)) * def.scale, now) : now();
+    const state = modelState(`quai:${def.id}`), asset = MONSTER_MODELS[def.id];
+    return state && asset ? new LazyMonster(`quai:${def.id}`, (asset.height + (asset.hover ?? 0)) * def.scale, now, state === 'poor') : now();
   },
 };

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { Mesh, MeshBasicMaterial, Texture } from 'three';
-import { shareImages } from '../client/src/entities/modelLibrary';
+import { IMAGE_TINTS } from '../client/src/entities/imageTints';
 
 const DIR = 'client/public/models';
 const files = readdirSync(DIR).filter((f) => f.endsWith('.glb'));
@@ -22,11 +21,7 @@ describe('model đã nén', () => {
     const all = [...files.map((f) => `${DIR}/${f}`), ...readdirSync(`${DIR}/anh`).map((f) => `${DIR}/anh/${f}`)];
     expect(all.reduce((n, f) => n + statSync(f).size, 0) / 1048576).toBeLessThan(44);
   });
-  it('ảnh chung chỉ giữ một nguồn, ảnh riêng để nguyên', () => {
-    const make = (name: string) => { const map = new Texture(); map.name = name; return new Mesh(undefined, new MeshBasicMaterial({ map })); };
-    const [a, b, c, d] = ['anh/thu.webp', 'anh/thu.webp', 'rieng', 'rieng'].map(make);
-    [a, b, c, d].forEach(shareImages);
-    expect(b.material.map!.source).toBe(a.material.map!.source);
-    expect(d.material.map!.source).not.toBe(c.material.map!.source);
+  it('mỗi ảnh chung có màu thay thế khi tải lỗi (tools/models/tints.mjs)', () => {
+    expect(Object.keys(IMAGE_TINTS).sort()).toEqual(readdirSync(`${DIR}/anh`).sort());
   });
 });
