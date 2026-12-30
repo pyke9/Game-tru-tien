@@ -186,7 +186,7 @@ export const MONSTER_ELEMENTS: Record<string, ElementId> = {
   da_tru: 'tho', thanh_lang: 'moc', moc_linh: 'moc', thach_khoi: 'tho', hac_lang: 'thuy', hac_phong_vuong: 'thuy',
   suong_lang: 'thuy', hong_tru: 'hoa', ngan_linh: 'kim', loi_khoi: 'moc', viem_lang: 'hoa', xich_vuong: 'hoa', ngoc_khoi: 'tho',
   diep_linh: 'moc', kim_tru: 'kim', nguyet_lang: 'thuy', tinh_quan: 'kim', bang_khoi: 'thuy', am_linh: 'thuy', huyet_vuong: 'hoa',
-  van_lang: 'moc', vo_cuc_vuong: 'tho', tich_lang: 'kim', tan_linh: 'thuy', co_tru: 'moc', thuc_khoi: 'hoa', quy_khu_chu: 'thuy', bach_nha: 'kim', liet_diem: 'hoa', ngan_ha: 'thuy', tran_thien: 'tho', nham_lang: 'tho', nham_giac_vuong: 'tho',
+  van_lang: 'moc', vo_cuc_vuong: 'tho', tich_lang: 'kim', tan_linh: 'thuy', co_tru: 'moc', thuc_khoi: 'hoa', quy_khu_chu: 'thuy', bach_nha: 'kim', liet_diem: 'hoa', ngan_ha: 'thuy', tran_thien: 'tho', nham_lang: 'tho', nham_giac_vuong: 'tho', loi_xa: 'moc', xa_vuong: 'moc', ngan_ti_chu: 'kim',
 };
 export const monsterElement = (id: string): ElementId | null => MONSTER_ELEMENTS[id] ?? null;
 

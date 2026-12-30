@@ -314,6 +314,15 @@ Kiểu tóc "trùm mũ" bật mảnh `Hood` (U Minh, Huyết Ảnh); phái khôn
 
 So sánh ở cổng tây: `docs/so-sanh-cong-tay.jpg`. Hai con sói đá được tô sáng gấp khoảng 2,5 lần sau lần so này vì bản đầu gần như đen trong game.
 
+### Phần N của `asset-reference-study` (đã chạy trong game)
+
+| Tên | File | Thiết kế |
+|---|---|---|
+| Ngân Ti Chu | `ngan_ti_chu.glb`, 0,69 MB | Nhện chàm khớp bạc, hoa văn lam sáng trên bụng, tám mắt đỏ, lông tơ. Dựng bằng `tools/models/nhen.mjs`, chân bám dốc bằng `client/src/entities/spiderLegs.ts`. Ảnh `docs/ngan-ti-chu.jpg` |
+| Cá chép Vũng Cá | `ca_canh.glb`, 0,01 MB | Chín con cá trắng đỏ, vàng kim, loang mực, bơi giữa hoa súng. Dựng bằng `tools/models/ca-canh.mjs`, bơi trong `client/src/world/koiPond.ts`. Ảnh `docs/vung-ca.jpg` |
+| Xà Vương | `xa_vuong.glb`, 0,37 MB | Boss hai pha cùng bộ xương Lôi Xà: vảy tím đen viền vàng, năm sừng, râu dài. Pha đầu khoác xác cũ, pha hai mọc vây sét vàng. Ảnh `docs/xa-vuong-bai-thu.jpg` |
+| Lôi Xà | `loi_xa.glb`, 0,28 MB | Rắn cổ bạnh, vảy ngọc sẫm, tia sét dọc sống lưng, sừng ngà. Hình, ảnh vảy và động tác tự dựng (`tools/models/loi-xa.mjs`). Thân bám vết đi bằng `client/src/entities/serpentTail.ts`. Ảnh `docs/loi-xa-bai-thu.jpg` |
+
 ### Cảnh quan từ cổng tây tới cửa động (Phần L của `asset-reference-study`, đã chạy trong game)
 
 Không dùng file tải về. Cây, đá, vách sinh hình trong `client/src/world/`. Ảnh lá, hoa, vỏ cây, đá, sỏi và lá rụng vẽ bằng code lúc khởi động. Bảng mẫu ở `.kiro/specs/asset-reference-study/landscape-samples.md`, ảnh ở `docs/canh-quan-*.jpg`.

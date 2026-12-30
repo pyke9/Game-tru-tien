@@ -88,10 +88,12 @@ function smallBits(pos, idx, far) {
 
 /** Lược tam giác thừa: giữ `keep` phần lưới, dừng sớm khi lệch quá `error` cỡ mảnh; bản nhìn xa lược mạnh hơn. Mặt (có biểu cảm) và mảnh nhỏ giữ nguyên. */
 const THIN = { near: [0.6, 0.006], far: [0.33, 0.03] };
-function thin(doc) {
+/** Thân tròn dài lược theo sai số chung sẽ thành khúc gãy góc: giữ gần nguyên lưới. */
+const ROUND = { near: [0.9, 0.0008], far: [0.8, 0.002] };
+function thin(doc, T = THIN) {
   const far = new Set(doc.getRoot().listNodes().filter((n) => /_LOD1$/.test(n.getName())).map((n) => n.getMesh()));
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
-    const [keep, error] = far.has(m) ? THIN.far : THIN.near, ix = p.getIndices(), P = p.getAttribute('POSITION'); if (!ix || p.listTargets().length || ix.getCount() < 1500) continue;
+    const [keep, error] = far.has(m) ? T.far : T.near, ix = p.getIndices(), P = p.getAttribute('POSITION'); if (!ix || p.listTargets().length || ix.getCount() < 1500) continue;
     const n = P.getCount(), pos = new Float32Array(n * 3), at = new Float32Array(n * 8), e = [], N = p.getAttribute('NORMAL'), U = p.getAttribute('TEXCOORD_0'), C = p.getAttribute('COLOR_0');
     for (let i = 0; i < n; i++) { P.getElement(i, e); pos.set(e.slice(0, 3), i * 3); if (N) { N.getElement(i, e); at.set(e.slice(0, 3), i * 8); } if (U) { U.getElement(i, e); at.set(e.slice(0, 2), i * 8 + 3); } if (C) { C.getElement(i, e); at.set(e.slice(0, 3), i * 8 + 5); } }
     const [idx] = L.MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(ix.getArray()), pos, 3, at, 8, [0.5, 0.5, 0.5, 4, 4, 0.4, 0.4, 0.4], far.has(m) && !C ? null : smallBits(pos, ix.getArray(), far.has(m)), Math.floor((ix.getCount() * keep) / 3) * 3, error, []);
@@ -151,7 +153,7 @@ const jobs = [];
 for (const f of want === 'all' ? readdirSync(DIR).filter((x) => x.endsWith('.glb')) : want.split(',').map((x) => x.replace(/(\.glb)?$/, '.glb'))) {
   if (/; packed$/.test(split(readFileSync(`${DIR}/${f}`))[0].asset.generator ?? '')) { console.log(f, 'đã nén'); continue; }
   const doc = (await L.io.read(`${DIR}/${f}`)).setLogger(new Logger(Logger.Verbosity.ERROR)), root = doc.getRoot();
-  roundOff(doc); await doc.transform(prune({ keepLeaves: true }), weld()); oneSkin(doc); await shrinkTextures(doc); thin(doc); dropStill(doc);
+  roundOff(doc); await doc.transform(prune({ keepLeaves: true }), weld()); oneSkin(doc); await shrinkTextures(doc); thin(doc, ['loi_xa.glb', 'xa_vuong.glb'].includes(f) ? ROUND : THIN); dropStill(doc);
   await doc.transform(prune({ keepLeaves: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 13, quantizeNormal: 8, quantizeTexcoord: 12, quantizeColor: 8, quantizationVolume: root.listSkins().length ? 'scene' : 'mesh' }));
   jobs.push({ f, before: statSync(`${DIR}/${f}`).size, glb: Buffer.from(await L.io.writeBinary(doc)), skins: root.listSkins().length });
 }

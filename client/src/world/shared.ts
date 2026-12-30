@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ALTAR_FLOOR, nearAltar } from '../../../shared/world/altar';
 import { PLAZA_RADIUS, SPAWN_PLATEAU_RADIUS, WATER_LEVEL } from '../../../shared/constants';
 import type { Heightfield } from '../../../shared/terrain';
+import { scorch } from '../../../shared/world/serpentDen';
 import { onFloor } from '../../../shared/structures';
 import { TRAILS, trailMask } from '../../../shared/world/trails';
 
@@ -90,7 +91,7 @@ export function heightTexture(hf: Heightfield): THREE.DataTexture {
       const plaza = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), PLAZA_RADIUS - 1, PLAZA_RADIUS + 1.5);
       data[i * 4] = hf.data[i];
       data[i * 4 + 1] = road;
-      data[i * 4 + 2] = Math.max(road, plaza, nearAltar(x, z, ALTAR_FLOOR + 0.5) || onFloor(hf, x, z, step * 1.42) ? 1 : 0);
+      data[i * 4 + 2] = Math.max(road, plaza, scorch(x, z), nearAltar(x, z, ALTAR_FLOOR + 0.5) || onFloor(hf, x, z, step * 1.42) ? 1 : 0);
       data[i * 4 + 3] = 1;
     }
   }

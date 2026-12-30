@@ -16,6 +16,8 @@ import { createTerrain, setTerrainQuality, terrainWeatherUniforms } from './terr
 import { createWater, type WaterRenderer } from './water';
 import { WaterfallRenderer } from './waterfall';
 import { createRocks } from './rocks';
+import { SerpentDen } from './serpentDen';
+import { KoiPond } from './koiPond';
 import { ROCK_COLLIDE_HEIGHT, decorativeRocks } from '../../../shared/structures';
 import { Vegetation } from './vegetation';
 
@@ -43,6 +45,8 @@ export class Environment {
   private vegetation: Vegetation;
   private ambient: Ambient;
   private landmarks: Landmarks;
+  private den: SerpentDen;
+  private pond: KoiPond;
   private fill=new THREE.DirectionalLight(0xc2dbff,.2);
   private hemi: THREE.HemisphereLight;
   private scene: THREE.Scene;
@@ -101,6 +105,10 @@ export class Environment {
     }
     this.landmarks = new Landmarks(hf);
     scene.add(this.landmarks.group);
+    this.den = new SerpentDen(hf);
+    scene.add(this.den.group);
+    this.pond = new KoiPond(hf);
+    scene.add(this.pond.group);
     this.ambient = new Ambient(sanctuary.incense);
     scene.add(this.ambient.group);
   }
@@ -154,12 +162,15 @@ export class Environment {
       }
       setNightLights(sky.nightLights);
       this.landmarks.setNight(sky.nightLights);
+      this.den.setNight(sky.nightLights);
       // Mặt nước phản chiếu màu trời / mặt trăng theo SkyState (7.3); mưa làm tăng độ nhám.
       this.water.setSky(sky, terrainWetness());
     }
     this.vegetation.updateVisible(camPos, playerPos);
     this.rocks.update(camPos, playerPos);
     this.waterfalls.update(time);
+    this.den.update(playerPos);
+    this.pond.update(playerPos, time);
     this.ambient.update(playerPos, time);
     void camPos;
   }

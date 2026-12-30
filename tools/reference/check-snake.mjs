@@ -4,11 +4,16 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {contact, joint, last} from '../snakeMotion.ts';
 
-const file=await readFile(new URL('../../reference/reports/loi-xa/loi_xa.glb',import.meta.url));
-const {scene,animations}=await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer,'');
-const mesh=scene.getObjectByName('LoiXa');
-assert.equal(mesh.skeleton.bones.length,last+1);
-assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Attack','Hit','Death']);
+for(const [id,clips] of [['loi_xa',['Idle','Walk','Run','Attack','Hit','Death','Slam','Charge']],['xa_vuong',['Idle','Idle2','Walk','Run','Attack','Hit','Death','Slam','Sweep','SweepR','Shift','Charge']]]){
+const file=await readFile(new URL(`../../reference/reports/loi-xa/${id}.glb`,import.meta.url));
+// Node không giải mã được ảnh: bỏ ảnh da, giữ lưới, xương và clip.
+const size=file.readUInt32LE(12),json=JSON.parse(file.subarray(20,20+size));
+delete json.images;delete json.textures;json.materials=json.materials.map(({name})=>({name}));
+const text=Buffer.from(JSON.stringify(json).padEnd(size,' ')),plain=Buffer.concat([file.subarray(0,20),text,file.subarray(20+size)]);
+const {scene,animations}=await new GLTFLoader().parseAsync(Uint8Array.from(plain).buffer,'');
+let mesh;scene.getObjectByName(id+'_LOD0').traverse(o=>{if(!mesh&&o.isSkinnedMesh)mesh=o});
+assert.equal(mesh.skeleton.bones.length,last+3);
+assert.deepEqual(animations.map(a=>a.name),clips);
 const mixer=new T.AnimationMixer(scene);
 for(const clip of animations){
   const a=mixer.clipAction(clip);
@@ -28,4 +33,5 @@ for(const clip of animations){
     a.stop();
   }
 }
-console.log(file.length,'bytes',mesh.geometry.index.count/3,'triangles');
+console.log(id,file.length,'bytes, lưới da',mesh.geometry.index.count/3,'triangles');
+}

@@ -2,6 +2,7 @@ import { PLAZA_RADIUS, WATER_LEVEL, WORLD_SIZE } from '../constants';
 import { mulberry32, smoothstep } from '../rng';
 import type { Heightfield } from '../terrain';
 import { nearAltar } from './altar';
+import { scorch } from './serpentDen';
 import { onStructure } from '../structures';
 import { LANDING } from './buildings';
 import { CAVE_SPUR, TRAILS, trailMask } from './trails';
@@ -77,6 +78,6 @@ export function computeVegetationSpots(hf: Heightfield, attempts = PLACEMENT_ATT
     } else if (spots.broad.length < 1500) spots.broad.push(spot);
   }
   // Dọn lôi đài, công trình và đường vào động sau khi rải để cây ở mọi nơi khác giữ nguyên chỗ.
-  for (const k of Object.keys(spots) as VegetationSpecies[]) spots[k] = spots[k].filter((s) => !nearAltar(s.x, s.z) && trailMask(s.x, s.z, [CAVE_SPUR]) <= 0.05 && Math.hypot(s.x - LANDING.x, s.z - LANDING.z) > LANDING_CLEAR && !onStructure(hf, s.x, s.z, STRUCTURE_GAP));
+  for (const k of Object.keys(spots) as VegetationSpecies[]) spots[k] = spots[k].filter((s) => !nearAltar(s.x, s.z) && trailMask(s.x, s.z, [CAVE_SPUR]) <= 0.05 && Math.hypot(s.x - LANDING.x, s.z - LANDING.z) > LANDING_CLEAR && scorch(s.x, s.z) <= 0 && !onStructure(hf, s.x, s.z, STRUCTURE_GAP));
   return spots;
 }

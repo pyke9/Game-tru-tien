@@ -1,6 +1,6 @@
 import { SIM_HZ } from '../shared/constants';
 import type { MonsterSpecial } from '../shared/data/monsters';
-import { ROCK_KING } from '../shared/data/rockKing';
+import { twoPhase } from '../shared/data/bossFights';
 import { wolfCover } from '../shared/world/rockLayout';
 
 const leap: MonsterSpecial = { name: 'Vồ', shape: 'line', width: 2.5, radius: 8, windup: 0.85, cooldown: 6, coef: 1.2 };
@@ -21,7 +21,7 @@ import type { Logger } from './logger';
 import { dist2, dist3, hasStatus, inSafeZone, isHostile, secToTicks, type Status, type Unit, type UnitStats, type Vec3 } from './units';
 
 /** Bầy sói đá: cú húc của chúng bị trói chân là hỏng. */
-const ROCK_KIN = new Set(['nham_lang', ROCK_KING.id]);
+const ROCK_KIN = new Set(['nham_lang', 'nham_giac_vuong']);
 
 type AiState = 'idle' | 'chase' | 'return';
 
@@ -80,7 +80,7 @@ export class Monster implements Unit {
   marks = new Map<number, { stage: number; end: number }>();
 
   get elite() {
-    return this.trialChief || this.def.id === 'hac_phong_vuong' || this.def.id === ROCK_KING.id || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
+    return this.trialChief || this.def.id === 'hac_phong_vuong' || !!twoPhase(this.def.id) || this.def.id === 'moc_linh' || this.def.id === 'thach_khoi';
   }
 
   encounter(player: Unit, tick: number) {
@@ -89,7 +89,7 @@ export class Monster implements Unit {
     if (this.def.worldBoss || (!combo && !this.elite && !this.pendingSpecial)) return;
     const cast = this.pendingSpecial;
     return {
-      phase: this.phase, ...(this.def.id === ROCK_KING.id && this.phase > 0 ? { label: ROCK_KING.label } : {}), guard: this.elite ? this.guard : -1, combo,
+      phase: this.phase, ...(this.phase > 0 && twoPhase(this.def.id) ? { label: twoPhase(this.def.id)!.label } : {}), guard: this.elite ? this.guard : -1, combo,
       action: hasStatus(this, 'stun') ? 'Choáng · Phản công' : cast?.skill.name,
       until: cast?.atTick,
       ...(this.opening && this.opening.until > tick ? { open: this.opening.until, mine: this.opening.by === player.id } : {}),
@@ -186,7 +186,7 @@ export class Monster implements Unit {
   tuple(): MonsterTuple {
     const flags =
       (this.alive ? 0 : FLAG_DEAD) | (this.moving ? FLAG_MOVING : 0) | (this.state === 'chase' ? FLAG_COMBAT : 0) |
-      (this.def.id === ROCK_KING.id && this.phase > 0 ? FLAG_STANCE : 0);
+      (this.phase > 0 && twoPhase(this.def.id) ? FLAG_STANCE : 0);
     return [
       this.id,
       r2(this.x),
@@ -276,14 +276,14 @@ export class MonsterManager {
     for (const m of [...this.monsters.values()]) {
       if (!this.monsters.has(m.id)) continue;
       for (const [id, mark] of m.marks) if (mark.end <= tick) m.marks.delete(id);
-      if (m.alive && m.state === 'chase' && (m.pendingSpecial || m.charge || m.def.id === 'hac_phong_vuong' || m.def.id === ROCK_KING.id) && !m.def.worldBoss) {
+      if (m.alive && m.state === 'chase' && (m.pendingSpecial || m.charge || m.def.id === 'hac_phong_vuong' || twoPhase(m.def.id)) && !m.def.worldBoss) {
         const target = this.pickTarget(m);
         if (!target || dist2(m, m.home) > m.def.leashRange) {
           this.startReturn(m);
           continue;
         }
         if (m.def.id === 'hac_phong_vuong') this.advanceWolf(m, target);
-        if (m.def.id === ROCK_KING.id) this.advanceRock(m);
+        this.advanceFight(m);
       }
       const stopped = !m.alive || hasStatus(m, 'stun') || hasStatus(m, 'root') || hasStatus(m, 'bind');
       if (m.charge && stopped) {
@@ -369,30 +369,32 @@ export class MonsterManager {
     }
   }
 
-  /** Vỡ giáp vào pha hai. Đang choáng thì đợi tỉnh, để người chơi thấy trọn động tác. */
-  private advanceRock(m: Monster): void {
-    if (m.phase > 0 || m.hp / m.maxHp > ROCK_KING.breakAt || hasStatus(m, 'stun')) return;
+  /** Boss hai pha hết máu pha đầu: vỡ giáp hoặc thoát xác. Đang choáng thì đợi tỉnh, để người chơi thấy trọn động tác. */
+  private advanceFight(m: Monster): void {
+    const f = twoPhase(m.def.id);
+    if (!f || m.phase > 0 || m.hp / m.maxHp > f.breakAt || hasStatus(m, 'stun')) return;
     m.phase = 1;
     this.combat.cancelMonsterSpecial(m);
     m.charge = null;
     m.guard = 0;
     // Lúc vỡ giáp thì không phá thế được: ai cũng phải thấy nó đổi pha.
-    m.breakReady = Math.max(m.breakReady, this.world.tick + secToTicks(ROCK_KING.shift.windup!));
+    m.breakReady = Math.max(m.breakReady, this.world.tick + secToTicks(f.shift.windup!));
     m.moveReady.clear();
-    m.specialReadyTick = this.world.tick + secToTicks(ROCK_KING.shift.windup! + ROCK_KING.rest);
-    this.combat.monsterSpecial(m, ROCK_KING.shift);
+    m.specialReadyTick = this.world.tick + secToTicks(f.shift.windup! + f.rest);
+    this.combat.monsterSpecial(m, f.shift);
   }
 
-  /** Chọn chiêu của Nham Giác Vương; trả true khi đã ra chiêu. */
-  private rockMove(m: Monster, tp: Vec3, d: number, tick: number, held: boolean): boolean {
-    if (tick < m.specialReadyTick) return false;
+  /** Chọn chiêu của boss hai pha; trả true khi đã ra chiêu. */
+  private fightMove(m: Monster, tp: Vec3, d: number, tick: number, held: boolean): boolean {
+    const f = twoPhase(m.def.id);
+    if (!f || tick < m.specialReadyTick) return false;
     const dash = (shape?: string) => isDash(m.def.id, shape);
-    const mv = ROCK_KING.moves[m.phase].find((s) => tick >= (m.moveReady.get(s.name) ?? 0) && d <= s.radius - 1 && (!dash(s.shape) || (!held && d > 3)));
+    const mv = f.moves[m.phase].find((s) => tick >= (m.moveReady.get(s.name) ?? 0) && d <= s.radius - 1 && (!dash(s.shape) || (!held && d > 3)));
     if (!mv) return false;
     m.moveReady.set(mv.name, tick + secToTicks(mv.cooldown));
-    m.specialReadyTick = tick + secToTicks(mv.windup! + ROCK_KING.rest);
+    m.specialReadyTick = tick + secToTicks(mv.windup! + f.rest);
     // Đòn đánh ra sau: quay lưng lại, đuôi chĩa về phía mục tiêu.
-    m.face(mv.turn ? { x: 2 * m.x - tp.x, y: tp.y, z: 2 * m.z - tp.z } : tp);
+    m.face(mv.turn === Math.PI ? { x: 2 * m.x - tp.x, y: tp.y, z: 2 * m.z - tp.z } : tp);
     this.combat.monsterSpecial(m, mv);
     return true;
   }
@@ -541,7 +543,7 @@ export class MonsterManager {
         return;
       }
     }
-    if (m.def.id === ROCK_KING.id && this.rockMove(m, tp, d, tick, rooted || hasStatus(m, 'bind'))) return;
+    if (this.fightMove(m, tp, d, tick, rooted || hasStatus(m, 'bind'))) return;
     if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius
         && ((m.def.id !== 'da_tru' && !ROCK_KIN.has(m.def.id)) || (!rooted && !hasStatus(m, 'bind')))) {
       m.specialReadyTick = tick + secToTicks(m.def.special.cooldown);

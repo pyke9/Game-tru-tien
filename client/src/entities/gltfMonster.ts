@@ -8,6 +8,8 @@ import { KNOCK_DUR, knockOffset } from '../fx/hitFeedback';
 import { ATTACK_PHASES, advanceAttack, attackDuration, impactAt, type AttackPhases } from './attackTiming';
 import type { Lod, MonsterView } from './modelApi';
 import { cullSphere, shadowCaster, shareSkeleton } from './rig';
+import { SerpentTail } from './serpentTail';
+import { SpiderLegs } from './spiderLegs';
 import { softLight } from './softLight';
 import { nightLevel } from '../world/shared';
 
@@ -86,6 +88,8 @@ export class GltfMonster implements MonsterView {
   private gait: { Walk: number; Run: number } | null = null;
 
   private hover = 0;
+  private readonly serpent: SerpentTail | null;
+  private readonly spider: SpiderLegs | null;
 
   constructor(def: Pick<MonsterDef, 'id' | 'scale' | 'noElement'>, private readonly asset: MonsterModelAsset, source: LoadedModel) {
     this.hover = (asset.hover ?? 0) * def.scale;
@@ -134,8 +138,9 @@ export class GltfMonster implements MonsterView {
     this.body.add(model);
     this.root.add(this.body);
     // Nới rộng khối bao để vẫn hiện khi vươn mình, nhảy bổ ở mép màn hình.
-    const mid = box.getCenter(new THREE.Vector3()).multiplyScalar(k).setY(size / 2);
-    cullSphere(this.root, parts, mid, box.getSize(new THREE.Vector3()).length() * k * 0.8);
+    // Thân rắn có thể nằm về mọi phía quanh cổ nên khối bao lấy cả chiều dài.
+    const mid = asset.serpent ? new THREE.Vector3(0, size / 2, 0) : box.getCenter(new THREE.Vector3()).multiplyScalar(k).setY(size / 2);
+    cullSphere(this.root, parts, mid, asset.serpent ? 4 * k : box.getSize(new THREE.Vector3()).length() * k * 0.8);
     this.castOnce(model, parts);
     this.crest = attachCrest(model, def.id);
     if (this.crest) {
@@ -151,6 +156,8 @@ export class GltfMonster implements MonsterView {
       death.setLoop(THREE.LoopOnce, 1);
       death.clampWhenFinished = true;
     }
+    this.serpent = asset.serpent ? new SerpentTail(this.root) : null;
+    this.spider = asset.spider ? new SpiderLegs(this.root) : null;
     this.play('Idle');
   }
 
@@ -318,6 +325,7 @@ export class GltfMonster implements MonsterView {
 
     if (this.stance.want !== this.stance.shown && !(this.special?.name === 'Shift' && this.special.e < this.special.dur)) this.showStance(this.stance.want);
 
+    let sweep: { p: number; side: 1 | -1 } | null = null;
     if (dead) {
       this.special = null;
       this.flinch = -1;
@@ -336,6 +344,7 @@ export class GltfMonster implements MonsterView {
         const sp = this.special;
         sp.e += dt;
         const after = sp.e - sp.dur;
+        if (sp.name === 'Sweep' || sp.name === 'SweepR') sweep = { p: after < 0 ? (sp.e / sp.dur) * 0.5 : Math.min(1, 0.5 + (after / POSE_END) * 0.5), side: sp.name === 'Sweep' ? 1 : -1 };
         if (after >= POSE_END || (after > 0.3 && speed > 1)) {
           this.special = null;
           this.stride(speed);
@@ -369,7 +378,11 @@ export class GltfMonster implements MonsterView {
         this.stride(speed);
       }
     }
+    this.serpent?.restore();
+    this.spider?.restore();
     this.mixer.update(dt);
+    this.serpent?.update(dt, dead ? null : sweep, !dead && speed < 0.3);
+    this.spider?.update(dt, dead);
     if (this.crest?.visible) {
       const m = this.crest, t = this.mixer.time;
       const charge = !dead && this.chargeLeft > 0 ? 1 - this.chargeLeft / this.chargeDuration : 0;

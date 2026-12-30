@@ -63,14 +63,14 @@ describe('Quy ước xương', () => {
     }
   });
 
-  it('33 quái và 6 thú nhìn về +Z, clip chỉ gọi khớp có trong file', async () => {
+  it('36 quái và 6 thú nhìn về +Z, clip chỉ gọi khớp có trong file', async () => {
     for (const id of [...Object.keys(MONSTER_MODELS), ...Object.keys(BEAST_MODELS)]) {
       const { scene, animations } = await loadGlb(id);
       const { at, node } = look(scene);
       for (const clip of animations) for (const t of clip.tracks) expect(node(t.name.split('.')[0]), `${id} ${clip.name}: ${t.name}`).toBeTruthy();
       // Quỷ Khư Chủ không có hàm hay đuôi; hướng của nó do test vung đòn về +Z trong attackContact kiểm tra.
       if (id === 'quy_khu_chu') continue;
-      const tail = ['Tail2', 'Tail1', 'Hind_Upper_L'].find((n) => node(n));
+      const tail = ['Tail2', 'Tail1', 'Hind_Upper_L', ...(MONSTER_MODELS[id]?.serpent ? ['Tail'] : []), ...(MONSTER_MODELS[id]?.spider ? ['Abdomen_End'] : [])].find((n) => node(n));
       // Bốn chân: đầu ở trước đuôi. Dáng người: hàm ở trước khớp đầu.
       const [front, back] = tail ? [['Head_End', 'Jaw', 'Head'].find((n) => node(n))!, tail] : [node('Jaw_End') ? 'Jaw_End' : 'Jaw', 'Head'];
       expect(at(front).z, `${id}: ${front} trước ${back}`).toBeGreaterThan(at(back).z);

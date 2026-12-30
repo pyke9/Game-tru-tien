@@ -130,5 +130,11 @@ export const COUNTERS: Record<string, string> = {
   'Húc Vách': 'Thấy nó cào đất, hạ sừng thì né ngang khỏi vệt đỏ.',
   'Giậm Sườn': 'Thấy nó dựng hai chân trước thì vòng ra sau lưng.',
   'Quật Chùy': 'Thấy nó quay lưng, giơ chùy đuôi thì chạy vòng lên phía đầu.',
+  'Ngân Ti Phóng': 'Thấy nó dựng bụng lên nhắm thì bước ngang khỏi vệt đỏ.',
+  'Lôi Mổ': 'Thấy nó ngửa cổ ra sau thì né ngang khỏi vệt đỏ.',
+  'Vương Mổ': 'Thấy nó ngửa cổ há miệng thì né ngang khỏi vệt đỏ.',
+  'Quét Đuôi': 'Thấy đuôi rụt về bên nào thì chạy sang bên đó, hoặc lùi ra khỏi vùng đỏ.',
+  'Quét Nghịch': 'Nó quét từ bên kia: vẫn chạy sang bên đuôi vừa rụt về.',
+  'Thoát Xác': 'Thấy nó gục đầu rùng mình thì chạy ra khỏi vòng đỏ.',
   'Nứt Giáp': 'Thấy nó gục xuống rùng mình thì chạy ra khỏi vòng đỏ.',
 };

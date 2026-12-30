@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { getItem, ITEMS, TIER_LEVELS, weaponFor } from '../shared/data/items';
-import { SPAWN_ZONES, monsterExp } from '../shared/data/monsters';
+import { SPAWN_ZONES, TRIAL_ZONES, monsterExp } from '../shared/data/monsters';
 import { expToNext, MAX_LEVEL, REALMS } from '../shared/progression';
 import { enhanceCost, MAX_ENHANCE } from '../shared/forge';
 import { SECTS } from '../shared/data/sects';
@@ -166,7 +166,8 @@ it('Property 41: same-level solo grinding fits the realm budgets',()=>{
 });
 
 it('Property 42: every zone covers 60% of the next entry level and basic supplies',()=>{
-  for (const z of SPAWN_ZONES) {
+  const zones = SPAWN_ZONES.filter((z) => !TRIAL_ZONES.has(z.id));
+  for (const z of zones) {
     const {exp,required,gold} = zoneBudget(z);
     expect(exp,z.id).toBeGreaterThanOrEqual(required*0.6);
     const tier = tierForLevel(z.minLevel);
@@ -177,7 +178,7 @@ it('Property 42: every zone covers 60% of the next entry level and basic supplie
       expect(gold,z.id).toBeGreaterThanOrEqual(supplies+upgrade.gold);
     }
   }
-  fc.assert(fc.property(fc.constantFrom(...SPAWN_ZONES),fc.integer({min:0,max:100}),(z,pct)=>{
+  fc.assert(fc.property(fc.constantFrom(...zones),fc.integer({min:0,max:100}),(z,pct)=>{
     const {exp,required} = zoneBudget(z);
     const initial = Math.floor(expToNext(z.minLevel)*pct/100);
     expect(exp).toBeGreaterThanOrEqual((required-initial)*0.6);

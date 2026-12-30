@@ -172,6 +172,15 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
           col = mix(col, leaves.rgb, leaves.a * fallen * bare * 0.92);
           // Rêu ẩm ở chân đá.
           col = mix(col, vec3(0.1, 0.17, 0.05) * (0.7 + rough * 0.8), smoothstep(0.35, 0.9, cover.b + (rough - 0.5) * 0.5) * 0.75 * bare * (1.0 - trail));
+          // Đất cháy vì sét: tro sẫm loang lổ, vân nứt mảnh hóa thủy tinh nhạt màu.
+          float burn = groundBurn(p);
+          if (burn > 0.0) {
+            burn = smoothstep(0.12, 0.75, burn + (rough - 0.5) * 0.7) * bare;
+            float ash = vnoise(p * 2.3 + 4.0);
+            col = mix(col, mix(vec3(0.055, 0.045, 0.045), vec3(0.17, 0.135, 0.11), ash * ash), burn * 0.9);
+            float crack = min(abs(vnoise(p * 0.8 + 31.0) - 0.5), abs(vnoise(p * 1.7 + 7.0) - 0.5) * 1.3);
+            col = mix(col, vec3(0.34, 0.42, 0.44), smoothstep(0.02, 0.0, crack) * smoothstep(0.45, 0.7, vnoise(p * 0.55 + 17.0)) * burn * 0.38);
+          }
           // Bóng tiếp xúc dưới tán, bụi và đá: có cả khi tắt bóng đổ.
           col *= 1.0 - 0.34 * smoothstep(0.1, 1.0, cover.r) - 0.22 * smoothstep(0.5, 1.0, cover.b);
           // Đáy nước sâu ngả xanh rêu.

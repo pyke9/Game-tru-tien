@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SkillFx } from '../../../shared/data/skills';
 import type { FxManager } from './effects';
 import { arc, beam, glint, motes, ring, type BeamOpts, type Ease, type MotesOpts } from './parts';
+import { silk } from './silk';
 import type { FxCtx, FxHandle, FxLayer, FxScale } from './skillFx/types';
 
 /** Vẽ một lớp; việc dừng và làm mờ do `buildFx` lo qua `FxManager.layer`. */
@@ -58,6 +59,7 @@ export const FX_BUILDERS: Readonly<Record<string, FxBuilder>> = {
     size: num(l, 'size', 0.2), dark: l.params?.dark === true,
   }),
   glint: (fx, ctx, l, scale) => glint(fx, anchor(ctx, l), { color: color(l, ctx), size: size(l, scale, 2), y: num(l, 'y', 1.1), delay: num(l, 'delay', 0), life: num(l, 'life', 0.22) }),
+  silk: (fx, ctx, l) => silk(fx, anchor(ctx, l)(), ctx.yaw, { length: num(l, 'length', 7), width: num(l, 'width', 1.6), life: num(l, 'life', 1.5), high: num(l, 'high', 1.5), color: color(l, ctx) }),
   bell: (fx, ctx, l) => fx.bell(anchor(ctx, l), color(l, ctx), num(l, 'life', 0.9)),
   lotus: (fx, ctx, l) => fx.healLotus(anchor(ctx, l), num(l, 'radius', 0.35) * ctx.radius, color(l, ctx)),
   chargeGather: (fx, ctx, layer) => fx.chargeGather(pos(ctx.source), color(layer, ctx), Math.max(0.12, ctx.duration)),

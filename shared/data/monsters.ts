@@ -3,7 +3,7 @@ import type { TgShape } from '../telegraph';
 
 /** Quái vật và vùng xuất hiện. Chỉ số tính từ cấp nhân hệ số, để cân bằng bằng cách chỉnh hệ số. */
 
-export type MonsterShape = 'boar' | 'wolf' | 'spirit' | 'golem';
+export type MonsterShape = 'boar' | 'wolf' | 'spirit' | 'golem' | 'serpent' | 'spider';
 
 export interface MonsterSpecial {
   name: string;
@@ -19,7 +19,8 @@ export interface MonsterSpecial {
   /** Hướng vùng nguy hiểm so với hướng thân (radian): đòn đánh ra sau lưng là π. */
   turn?: number;
 }
-export type BossPose = 'Slam' | 'Sweep' | 'Shift';
+/** `Sweep` quét đuôi qua sườn trái của nó, `SweepR` qua sườn phải. */
+export type BossPose = 'Slam' | 'Sweep' | 'SweepR' | 'Shift' | 'Web';
 
 export interface MonsterDef {
   id: string;
@@ -121,6 +122,19 @@ const ROCK_PACK: readonly MonsterDef[] = [
   { id: 'nham_giac_vuong', name: 'Nham Giác Vương', shape: 'wolf', color: 0x5a4a38, scale: 2, aggressive: true, damageType: 'physical', hpMul: 6, atkMul: 1.15, defMul: 1.6, attackRange: 3.4, attackCooldown: 2.2, moveSpeed: 6.2, aggroRange: 15, leashRange: 45, expBase: 300, boss: true },
 ];
 
+/** Chiêu của Xà Vương ở `serpentKing.ts`. Lôi Xà (N6): đứng tầm mổ, ngóc đầu ra sau rồi mổ thẳng một đường dài hơn đòn thường. Chưa có nhiệm vụ nào đếm loài này. */
+const SERPENTS: readonly MonsterDef[] = [
+  { id: 'loi_xa', name: 'Lôi Xà', shape: 'serpent', color: 0x1f8a8c, scale: 1.25, aggressive: true, damageType: 'magic', hpMul: 0.95, atkMul: 1.1, defMul: 0.9, attackRange: 1.3, attackCooldown: 1.9, moveSpeed: 5.4, aggroRange: 10, leashRange: 35, expBase: 44,
+    special: { name: 'Lôi Mổ', shape: 'line', radius: 3.2, width: 1.2, cooldown: 7, windup: 0.95, coef: 1.35, pose: 'Slam' } },
+  { id: 'xa_vuong', name: 'Xà Vương', shape: 'serpent', color: 0x7a3c9e, scale: 2.4, aggressive: true, damageType: 'magic', hpMul: 6, atkMul: 1.2, defMul: 1.35, attackRange: 2.4, attackCooldown: 2.1, moveSpeed: 5.8, aggroRange: 14, leashRange: 45, expBase: 300, boss: true },
+];
+
+/** Họ tám chân: tơ phóng thẳng theo vệt đỏ, né ngang là thoát. */
+const SPIDERS: readonly MonsterDef[] = [
+  { id: 'ngan_ti_chu', name: 'Ngân Ti Chu', shape: 'spider', color: 0x3a4468, scale: 1.3, aggressive: true, damageType: 'physical', hpMul: 0.9, atkMul: 1, defMul: 0.95, attackRange: 1.9, attackCooldown: 1.8, moveSpeed: 5.2, aggroRange: 9, leashRange: 32, expBase: 40,
+    special: { name: 'Ngân Ti Phóng', shape: 'line', radius: 7.5, width: 1.8, cooldown: 8, windup: 1.1, coef: 1.25, pose: 'Web' } },
+];
+
 function worldBoss(id: string, name: string, shape: MonsterShape, color: number, attack: string): MonsterDef {
   return {
     ...STARTER_MONSTERS.find(m => m.shape === shape)!, id, name, color, boss: true, worldBoss: true,
@@ -137,6 +151,8 @@ export const MONSTERS: readonly MonsterDef[] = [
   worldBoss('tran_thien', 'Trấn Thiên Cự Linh', 'golem', 0xc89349, 'Liệt Địa'),
   // Thêm loài mới ở cuối: gói trạng thái gửi thứ tự trong mảng này.
   ...ROCK_PACK,
+  ...SERPENTS,
+  ...SPIDERS,
 ];
 
 const byId = new Map(MONSTERS.map((m) => [m.id, m]));
@@ -191,6 +207,9 @@ export interface SpawnZone {
   respawnSec: number;
 }
 
+/** Bãi thử, không có nhiệm vụ: không tính vào chặng lên cấp trong `shared/balance.ts`. */
+export const TRIAL_ZONES: ReadonlySet<string> = new Set(['khe_loi_xa', 'o_xa_vuong', 'doc_ngan_ti']);
+
 /** Tọa độ chọn bằng cách quét địa hình tìm vùng đất bằng; kiểm thử xác nhận đều nằm trên cạn. */
 export const SPAWN_ZONES: readonly SpawnZone[] = [
   { id: 'rung_truc_dong', monsterId: 'da_tru', minLevel: 1, maxLevel: 3, x: -64, z: 64, radius: 20, count: 8, respawnSec: 15 },
@@ -202,5 +221,11 @@ export const SPAWN_ZONES: readonly SpawnZone[] = [
   { id: 'lang_vuong', monsterId: 'hac_phong_vuong', minLevel: 12, maxLevel: 12, x: -234, z: -135, radius: 4, count: 1, respawnSec: 120 },
   { id: 'nham_ai', monsterId: 'nham_lang', minLevel: 10, maxLevel: 12, x: -278, z: 68, radius: 16, count: 5, respawnSec: 25 },
   { id: 'dai_nham_giac', monsterId: 'nham_giac_vuong', minLevel: 12, maxLevel: 12, x: -322, z: 72, radius: 3, count: 1, respawnSec: 120 },
+  // Bãi thử N5: lối phụ phía bắc Nham Ải, không nằm trên đường nhiệm vụ nào.
+  { id: 'khe_loi_xa', monsterId: 'loi_xa', minLevel: 11, maxLevel: 13, x: -282, z: 18, radius: 12, count: 4, respawnSec: 25 },
+  // Ổ boss N8, bãi thử: đi thẳng về phía tây từ Khe Lôi Xà.
+  { id: 'o_xa_vuong', monsterId: 'xa_vuong', minLevel: 13, maxLevel: 13, x: -318, z: 20, radius: 3, count: 1, respawnSec: 120 },
+  // Bãi thử N9: sườn dốc giữa Thạch Cốc và Mộc Linh Lâm, cách đường mòn hơn 30 m.
+  { id: 'doc_ngan_ti', monsterId: 'ngan_ti_chu', minLevel: 8, maxLevel: 10, x: -208, z: -8, radius: 10, count: 4, respawnSec: 25 },
   ...HUNTING_GROUNDS,
 ];

@@ -241,6 +241,8 @@ const SPECIAL: ItemDef[] = [
   { id: 'mat_vu_lo', name: 'Vũ Lộ Thảo', kind: 'material', rarity: 'fine', stack: 50, sell: 8, buy: 0, description: 'Thảo ven đường tây và rừng trúc, chỉ nở khi trời mưa, tuyết hoặc sương. Sau thác Hồ An lúc nào cũng có một khóm.' },
   { id: 'mat_moc_dich', name: 'Mộc Linh Dịch', kind: 'material', rarity: 'common', stack: 50, sell: 7, buy: 0, description: 'Nhựa cây có linh khí nhạt.' },
   { id: 'mat_thach_phien', name: 'Thạch Phiến', kind: 'material', rarity: 'common', stack: 50, sell: 9, buy: 0, description: 'Mảnh đá vỡ từ thân Thạch Khôi.' },
+  { id: 'mat_ngan_ti', name: 'Ngân Ti', kind: 'material', rarity: 'common', stack: 50, sell: 9, buy: 0, description: 'Tơ bạc của Ngân Ti Chu, mảnh mà dai. Thợ rèn mua lại.' },
+  { id: 'mat_loi_lan', name: 'Lôi Lân', kind: 'material', rarity: 'common', stack: 50, sell: 11, buy: 0, description: 'Vảy Lôi Xà, chạm vào còn tê tay. Thợ rèn mua lại.' },
   { id: 'mat_hac_mao', name: 'Hắc Lang Mao', kind: 'material', rarity: 'common', stack: 50, sell: 10, buy: 0, description: 'Lông sói đen óng ánh.' },
   // Nguyên liệu luyện khí (Milestone 5)
   {

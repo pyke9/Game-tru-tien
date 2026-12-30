@@ -3,12 +3,13 @@ import { WATERFALLS } from '../../../shared/data/waterfalls';
 import type { Heightfield } from '../../../shared/terrain';
 import { decorativeRocks } from '../../../shared/structures';
 import { CLIFFS, CLIFF_RADIUS, OLD_TREE, shoreRocks } from '../../../shared/world/scenery';
+import { SCORCHED, scorch } from '../../../shared/world/serpentDen';
 import { TRAILS } from '../../../shared/world/trails';
 import { computeVegetationSpots, type VegetationSpecies } from '../../../shared/world/vegetationLayout';
 
 /**
  * Bản đồ lớp phủ mặt đất, 1 m mỗi điểm: đất, cỏ, hoa, đá và nước cùng đọc nên các lớp khớp nhau.
- * r = bóng tán cây và bụi, g = gần đường (1 ở mép đường, 0 cách 8 m), b = chân đá.
+ * r = bóng tán cây và bụi, g = gần đường (1 ở mép đường, 0 cách 8 m), b = chân đá, a = đất cháy vì sét.
  */
 export const COVER_SIZE = 1024;
 /** Dải chuyển từ mép đường ra bãi cỏ (m). */
@@ -50,13 +51,14 @@ export function groundCover(hf: Heightfield): Uint8Array {
     });
   }
 
+  // Đất cháy ở Khe Lôi Xà, ghi vào kênh a.
+  for (const s of SCORCHED) stamp(3, s.x - s.r * 1.3, s.z - s.r * 1.3, s.x + s.r * 1.3, s.z + s.r * 1.3, scorch);
   for (const r of decorativeRocks(hf)) disc(2, r.x, r.z, r.scale * 1.7 + 0.6, 1);
   for (const r of spots.rock) disc(2, r.x, r.z, r.s * 1.8 + 0.6, 1);
   for (const r of shoreRocks(hf)) disc(2, r.x, r.z, r.scale * 1.5 + 0.9, 1);
   // Nước xáo trộn quanh chân thác.
   for (const w of WATERFALLS) disc(2, w.bottom.x, w.bottom.z, w.width * 1.15, 1);
   for (const r of CLIFFS) disc(2, r.x, r.z, r.scale * CLIFF_RADIUS * 1.7, 1);
-  for (let i = 3; i < d.length; i += 4) d[i] = 255;
   return d;
 }
 
@@ -74,4 +76,5 @@ export function coverTexture(hf: Heightfield): THREE.DataTexture {
 export const GLSL_COVER = /* glsl */ `
 uniform sampler2D uCover;
 vec3 groundCover(vec2 p) { return texture2D(uCover, (p + uHalf) / (2.0 * uHalf)).rgb; }
+float groundBurn(vec2 p) { return texture2D(uCover, (p + uHalf) / (2.0 * uHalf)).a; }
 `;

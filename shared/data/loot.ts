@@ -114,6 +114,36 @@ export const LOOT: Record<string, LootTable> = {
       { item: 'body_2', chance: 0.02 },
     ],
   },
+  loi_xa: {
+    gold: [13, 23],
+    drops: [
+      { item: 'mat_loi_lan', chance: 0.5 },
+      { item: 'mat_luyen_thach', chance: 0.14 },
+      { item: 'pot_mp_2', chance: 0.06 },
+      { weaponTier: 2, chance: 0.03 },
+      { item: 'body_2', chance: 0.02 },
+    ],
+  },
+  ngan_ti_chu: {
+    gold: [10, 19],
+    drops: [
+      { item: 'mat_ngan_ti', chance: 0.5 },
+      { item: 'mat_luyen_thach', chance: 0.1 },
+      { item: 'pot_hp_2', chance: 0.05 },
+      { weaponTier: 2, chance: 0.03 },
+      { item: 'body_2', chance: 0.02 },
+    ],
+  },
+  xa_vuong: {
+    gold: [95, 170],
+    drops: [
+      { item: 'mat_loi_lan', chance: 1, min: 4, max: 8 },
+      { item: 'mat_luyen_thach', chance: 1, min: 3, max: 6 },
+      { weaponTier: 3, chance: 0.5 },
+      { item: 'head_3', chance: 0.3 },
+      { item: 'pot_mp_2', chance: 1, min: 2, max: 4 },
+    ],
+  },
   nham_giac_vuong: {
     gold: [90, 160],
     drops: [

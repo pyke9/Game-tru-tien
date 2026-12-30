@@ -136,7 +136,7 @@ M1–M2 áp dụng cách tách phụ kiện và dùng chung xương ở [K1](obs
 
 ## N · Thêm họ quái mới vào map
 
-**Việc tiếp theo là N5.** [Kết quả N2–N4 và cách mở trình xem](loi-xa.md). Mỗi lượt chỉ làm một ô. Ưu tiên một con Lôi Xà chạy được trên địa hình thật trước khi làm boss hoặc mở rộng khảo sát. Tên loài là tên tạm cho thiết kế riêng. [Sổ khảo sát và cách chạy lại](creature-survey.md).
+**N1–N11 đã xong, bãi thử giữ lại. Nhện vương và bọ cạp chưa làm.** [Kết quả N2–N8 và cách mở trình xem](loi-xa.md) · [Kết quả N9, N10](nhen-va-ca.md). Mỗi lượt chỉ làm một ô. Ưu tiên một con Lôi Xà chạy được trên địa hình thật trước khi làm boss hoặc mở rộng khảo sát. Tên loài là tên tạm cho thiết kế riêng. [Sổ khảo sát và cách chạy lại](creature-survey.md).
 
 ### Đợt 1 · Một mẫu thử ngoài bản đồ chính
 
@@ -147,15 +147,15 @@ M1–M2 áp dụng cách tách phụ kiện và dùng chung xương ở [K1](obs
 
 ### Đợt 2 · Một bãi quái thử
 
-- [ ] **N5 · P1** Khảo sát lối phụ gần Nham Ải. Đối chiếu bãi `nham_ai`, `dai_nham_giac` trong `shared/data/monsters.ts`, đường nhiệm vụ, dốc, nước và va chạm → chốt tọa độ, bán kính và ảnh vị trí cho một bãi thử. Giữ nguyên hai bãi đang có.
-- [ ] **N6 · P1** Đăng ký GLB, hình thay thế, hệ, chỉ số, vật phẩm và điểm sinh thử cho Lôi Xà → kiểm tra tải lỗi, truy đuổi, quay về, chết, hồi sinh và thưởng đúng một lần. Thử hai máy khách, một máy kết nối lại. Không thay ID quái mà nhiệm vụ cũ đang đếm.
-- [ ] **N7 · P1** Đo bãi thử ở góc chơi và khi bay, ngày và đêm → ghi dung lượng, số lệnh vẽ và p95 theo B1/J2. Chạy test, typecheck, build và thử khi thiếu `reference/`. Cập nhật ASSETS.md, CREDITS.md và chốt giữ hay sửa bãi thử.
+- [x] **N5 · P1** Khảo sát lối phụ gần Nham Ải. Đối chiếu bãi `nham_ai`, `dai_nham_giac` trong `shared/data/monsters.ts`, đường nhiệm vụ, dốc, nước và va chạm → chốt tọa độ, bán kính và ảnh vị trí cho một bãi thử. Giữ nguyên hai bãi đang có.
+- [x] **N6 · P1** Đăng ký GLB, hình thay thế, hệ, chỉ số, vật phẩm và điểm sinh thử cho Lôi Xà → kiểm tra tải lỗi, truy đuổi, quay về, chết, hồi sinh và thưởng đúng một lần. Thử hai máy khách, một máy kết nối lại. Không thay ID quái mà nhiệm vụ cũ đang đếm.
+- [x] **N7 · P1** Đo bãi thử ở góc chơi và khi bay, ngày và đêm → ghi dung lượng, số lệnh vẽ và p95 theo B1/J2. Chạy test, typecheck, build và thử khi thiếu `reference/`. Cập nhật ASSETS.md, CREDITS.md và chốt giữ hay sửa bãi thử.
 
 ### Đợt 3 · Chọn một nhánh sau khi N7 đạt
 
-- [ ] **N8 · P1** Boss Xà Vương dùng lại xương N2. Thử hai đòn có cách né khác nhau, mổ thẳng và quét đuôi → kiểm tra chuyển pha, khoảng an toàn, báo đòn khớp vùng trúng và trạng thái sau kết nối lại theo H3/J3.
-- [ ] **N9 · P2** Họ tám chân. Thử một nhện thường trước, sau đó mới cân nhắc nhện vương → kiểm tra chân bám dốc, dáng nghỉ, bước chéo và đường né tơ. Bọ cạp cần kiểm riêng càng và đuôi.
-- [ ] **N10 · P2** Sinh vật nền. Chọn một đàn cá hoặc cụm bướm ở một điểm → kiểm tra ranh giới mặt nước hoặc tán cây, ẩn từ xa, không nhận mục tiêu chiến đấu và đo lại p95.
+- [x] **N8 · P1** Boss Xà Vương dùng lại xương N2. Thử hai đòn có cách né khác nhau, mổ thẳng và quét đuôi → kiểm tra chuyển pha, khoảng an toàn, báo đòn khớp vùng trúng và trạng thái sau kết nối lại theo H3/J3.
+- [x] **N9 · P2** Họ tám chân. Thử một nhện thường trước, sau đó mới cân nhắc nhện vương → kiểm tra chân bám dốc, dáng nghỉ, bước chéo và đường né tơ. Bọ cạp cần kiểm riêng càng và đuôi.
+- [x] **N10 · P2** Sinh vật nền. Chọn một đàn cá hoặc cụm bướm ở một điểm → kiểm tra ranh giới mặt nước hoặc tán cây, ẩn từ xa, không nhận mục tiêu chiến đấu và đo lại p95.
 - [x] **N11 · P2** Đã đọc danh mục chung của hai gói model và kiểm tra 33.999 tệp trong nhánh NPC. Xem [kết quả, giới hạn và cách dựng lại](deep-catalog.md). Ưu tiên rắn cát để đối chiếu N8 và nhện xanh cho N9. N5 vẫn là bước tiếp theo trên map.
 
 ## O · Kết quả đã thu được từ kho TruTienJade15
@@ -260,5 +260,11 @@ Chọn một nhánh theo mục tiêu đang làm. Mỗi thử nghiệm dùng mộ
 | I3 | `fdb4b06` và thay đổi chưa commit, bản build, Chrome cục bộ, xóa cache | Trước I4: 552 lượt tải, một ảnh da tải 18 lần. Sau I4 tải một lần nhưng mỗi model vẫn tự giải mã | Tải và giải mã một lần. Ở quảng trường, 100 texture dùng chung 51 nguồn ảnh, không nguồn nào trùng | Bỏ Vân Hạc khỏi cảnh: 0 trên 672 vật liệu mất ảnh. Test hai nhân vật cùng ảnh, hủy texture của người đầu | Đạt. `OnceCache` nằm trong `assetCache.ts`. Ảnh và model đã tải được giữ tới khi đóng trang |
 | I4 | `fdb4b06` và thay đổi chưa commit, bản build, Chrome cục bộ. Xóa, cắt file trong bản sao, chặn `/models/` | Mỗi file tải một lần. Hỏng kiếm hoặc động tác chung thì mọi người về hình dựng bằng code. Không tải được bộ đọc GLB thì nhân vật không hiện | Thử lại ngay một lần, rồi 5 đợt sau 5, 15, 30, 60, 120 giây, khi mạng có lại hoặc bấm Thử lại. Bù đủ file hỏng sau 2,2 giây, đủ cả bộ sau 6,0 giây. Lần đi đầu: 5,8 giây khi chặn model, 8,1 và 3,6 giây khi mạng tốt | [Hình tạm, thiếu ảnh, phục hồi, nút Thử lại](../../../docs/tai-loi-va-phuc-hoi.jpg). `tests/modelRetry.test.ts` | Đạt. File động tác chung vẫn bắt buộc: thiếu nó thì mọi người dùng hình tạm tới khi tải lại được. Kết nối treo bị ngắt sau 10 giây không có dữ liệu. Màn hình hẹp hơn 1180 px, dòng báo có thể đè khung tổ đội |
 | M6 | `e8049bc` và thay đổi chưa commit, bản build, Chrome cục bộ, preset low, quảng trường | Có năm NPC. Bích Thủy và Huyết Ảnh chưa có trâm. Bản nháp cài hoa hai bên đầu cho cả nam, gấu váy Tố Lam vàng chói. Bốn công cụ đo trong tools/reference không build được sau I2 | Có sáu NPC. Nam cài ba phiến ngọc ôm theo mái tóc, nữ giữ hoa cài. Tố Lam có trâm quạt, nẹp áo chàm, váy màu trăng. Chạy đủ quà, nhiệm vụ, chuyện riêng, mang ơn trong game. Bốn công cụ đo build lại được, đã chạy thử công cụ chân dung | Toàn bộ test, typecheck và build đạt. [Ảnh](../../../docs/to-lam-va-tram-moi.jpg) | Giữ. Trâm quạt chỉ hiện ở cự ly gần. Tố Lam dùng chung file thân và mặt với thương nhân Ngọc Thảo, muốn mặt riêng thì cần file mới có giấy phép |
+| N5 | `21d77c2` và thay đổi chưa commit, địa hình thật | Chưa có bãi | `khe_loi_xa` (-282, 18), bán kính 12 m | [Số đo và ảnh](loi-xa.md) | Giữ nguyên hai bãi cũ |
+| N6 | Như trên, server thử và bản build, Chrome cục bộ | Lôi Xà chỉ có trong trình xem | Loài mới ở cuối danh sách, hệ Mộc, vật phẩm Lôi Lân, chiêu Lôi Mổ, thân bám đất. Hình tạm hiện khi thiếu file, đổi lại khi có mạng | `tests/loiXa.test.ts`: bám đất, đòn, đuổi, quay về, chết, thưởng một lần, hồi sinh, hai máy và một máy vào lại. Chặn file trong Chrome: 4/4 hình tạm rồi 4/4 file thật | Đạt. Không nhiệm vụ nào đếm loài này |
+| N7 | Iris Xe, 938 × 522, low, ngày và đêm, góc chơi và bay | Ẩn rắn: p95 12,2 đến 18,2 ms, 155 đến 171 lệnh vẽ | Hiện bốn con: p95 12,3 đến 18,3 ms, thêm 16 đến 18 lệnh vẽ, file 267.284 byte | [Bảng đo](loi-xa.md). Toàn bộ test, typecheck đạt. Build đạt từ bản sao không có `reference/` | Giữ bãi thử |
+| N8 | Như trên, Iris Xe, 938 × 522, low | Chưa có boss rắn, Lôi Xà không há miệng | Xà Vương hai pha ở (-318, 20), hai đòn né khác nhau, cảnh đất cháy, Lôi Xà có hàm và lưỡi | [Bảng đòn và số đo](loi-xa.md#n8--xà-vương), `tests/xaVuong.test.ts`, [ảnh](../../../docs/xa-vuong-bai-thu.jpg) | Giữ bãi thử |
+| N9 | Như trên, bản build thử, Chrome cục bộ | Chưa có loài tám chân | Ngân Ti Chu ở (-208, -8), chân bám dốc, đặt lại chân khi xoay, tơ phóng thẳng né ngang. p95 lệch tối đa 0,1 ms | [Số đo](nhen-va-ca.md), `tests/nganTiChu.test.ts`, [ảnh](../../../docs/ngan-ti-chu.jpg) | Giữ bãi thử, chưa làm nhện vương và bọ cạp |
+| N10 | Như trên | Hồ không có sinh vật | Chín cá chép và hoa súng ở (-144, 102), ẩn ngoài 80 m, p95 không tăng | [Số đo](nhen-va-ca.md), `tests/koiPond.test.ts`, [ảnh](../../../docs/vung-ca.jpg) | Giữ |
 | C1–C3 | Chrome, 960 × 540 | 16 ảnh hiện tại | Thử 3 cự ly, 3 thời điểm và KTX2 | [Kết quả](materials.md), 571 test đạt, 1 bỏ qua | Giữ AVIF/WebP |
 | C4–C6 | Chrome, 12 nhân vật | 144 lượt đổi | 144 đạt, người chơi nhận diện 6/6 | [Kết quả và cách chạy](stances.md) | Đạt ba mục |

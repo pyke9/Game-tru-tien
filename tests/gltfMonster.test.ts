@@ -81,7 +81,7 @@ describe('Model quái từ file GLB', () => {
       };
       expect(tris('_LOD0'), id).toBeLessThan(40000);
       expect(tris('_LOD1'), id).toBeLessThan(tris('_LOD0') * 0.5);
-      expect(json.asset.copyright, id).toContain('CC BY 4.0');
+      expect(json.asset.copyright, id).toMatch(/CC BY 4\.0|original work for this project/);
       expect(credits, id).toContain(`\`${a.url.split('/').pop()}\``);
     }
   });

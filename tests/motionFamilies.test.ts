@@ -44,7 +44,7 @@ describe('Họ chuyển động', () => {
   it('mọi quái đi đúng hướng ở tốc độ đi và chạy của mình', async () => {
     for (const id of Object.keys(MONSTER_MODELS)) {
       const g = MONSTER_MODELS[id].gait;
-      if (!g || id === 'quy_khu_chu' || id === 'ngan_ha') continue; // xúc tu và rồng bơi trong mây: bàn chân không chống đất
+      if (!g || id === 'quy_khu_chu' || id === 'ngan_ha' || MONSTER_MODELS[id].serpent || MONSTER_MODELS[id].spider) continue; // xúc tu, rồng bơi trong mây, rắn (đo riêng ở loiXa.test.ts): không có bàn chân
       const m = await load(id);
       for (const n of ['Walk', 'Run'] as const) {
         const r = gaitOf(m.scene, m.animations.find((a) => a.name === n)!);

@@ -37,6 +37,9 @@ const STARTER: Record<string, [string, string]> = {
   thach_coc: ['Thạch Cốc', 'Thung lũng đá phía tây xa.'],
   nham_ai: ['Nham Ải', 'Sườn đá phía tây Thạch Cốc, bầy sói đá đi lại.'],
   dai_nham_giac: ['Bãi Nham Giác', 'Bãi đất phẳng cuối Nham Ải, có con sói bốn sừng canh giữ.'],
+  o_xa_vuong: ['Ổ Xà Vương', 'Bãi đất cháy phía tây, con rắn đội sừng vàng cuộn mình canh giữ.'],
+  doc_ngan_ti: ['Dốc Ngân Ti', 'Sườn dốc giữa Thạch Cốc và Mộc Linh Lâm, nhện bạc giăng tơ giữa các gốc cây.'],
+  khe_loi_xa: ['Khe Lôi Xà', 'Lối phụ phía tây, chếch trên Nham Ải, rắn sét nằm phơi mình.'],
   hac_phong_coc: ['Hắc Phong Cốc', 'Khe núi tối phía tây bắc, hang ổ của Lang Vương.'],
 };
 

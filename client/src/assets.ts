@@ -21,6 +21,10 @@ export interface MonsterModelAsset {
   dash?: 'run';
   /** Tốc độ đất (m/s) của clip Walk, Run trong file gốc; có thì nhịp chân chạy theo tốc độ thật, không trượt. */
   gait?: Readonly<{ Walk: number; Run: number }>;
+  /** Loài rắn: clip chỉ lo đầu và cổ, thân sau bám vết đi trên địa hình (`serpentTail.ts`). */
+  serpent?: true;
+  /** Loài tám chân: chân bám dốc và đặt lại khi xoay (`spiderLegs.ts`). */
+  spider?: true;
 }
 
 /** Thú cưỡi (`shared/data/mounts.ts`) và linh thú (`shared/data/spiritPets.ts`) theo id. */
@@ -74,4 +78,7 @@ export const MONSTER_MODELS: Readonly<Record<string, MonsterModelAsset>> = {
   hac_phong_vuong: { url: '/models/hac_phong_vuong.glb', height: 1.42, gait: { Walk: 0.75, Run: 5.26 } },
   nham_lang: { url: '/models/nham_lang.glb', height: 1.37, dash: 'run', gait: { Walk: 0.55, Run: 3.93 } },
   nham_giac_vuong: { url: '/models/nham_giac_vuong.glb', height: 1.88, dash: 'run', gait: { Walk: 0.55, Run: 3.98 } },
+  loi_xa: { url: '/models/loi_xa.glb', height: 1.57, serpent: true, gait: { Walk: 1.21, Run: 2.43 } },
+  xa_vuong: { url: '/models/xa_vuong.glb', height: 1.84, serpent: true, gait: { Walk: 1.21, Run: 2.43 } },
+  ngan_ti_chu: { url: '/models/ngan_ti_chu.glb', height: 0.99, spider: true, gait: { Walk: 0.48, Run: 1.66 } },
 };
