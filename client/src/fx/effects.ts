@@ -1463,7 +1463,7 @@ function fresnelMat(color: number, power = 2.2): THREE.ShaderMaterial {
       uniform vec3 uColor; uniform float uAlpha; uniform float uPow;
       varying vec3 vN; varying vec3 vV;
       void main() {
-        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), uPow);
+        float f = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), uPow);
         gl_FragColor = vec4(uColor * (0.6 + f * 1.8), (0.08 + f * 0.85) * uAlpha);
       }`,
     transparent: true,

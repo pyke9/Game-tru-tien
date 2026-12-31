@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { attachInRestPose, bindFrame } from '../garmentMotion';
 import { ArmReach } from './armIk';
+import type { WorkAct } from './handWork';
 
 /** Kích thước đe theo `tools/models/anvil.mjs`: thợ đứng ở gốc, đe trước mặt (+Z), mét. */
 export const ANVIL = { z: 0.56, top: 0.862, tongs: [0.31, 0.92, 0.42] as const };
@@ -29,7 +30,7 @@ export function lift(u: number, from: number, power: number): number {
  * Thợ rèn gõ đe. Hai bàn tay được đưa tới đúng chỗ (cán búa, kìm) trên nền clip đứng của mọi người, nên búa không rời tay
  * và mặt búa chạm đúng mặt phôi. Đang gõ mà có người bắt chuyện thì hạ búa, quay ra, nói xong mới gõ tiếp từ đầu nhịp.
  */
-export class ForgeWork {
+export class ForgeWork implements WorkAct {
   /** Đe, đứng yên khi thợ quay người nên cảnh giữ riêng. */
   readonly station = new THREE.Group();
   readonly hammer: THREE.Object3D;
@@ -95,6 +96,11 @@ export class ForgeWork {
     this.sparks.frustumCulled = false;
     this.sparks.visible = false;
     this.station.add(this.sparks);
+  }
+
+  /** Nghỉ tay ngắm phôi giữa hai lượt gõ. */
+  get free(): boolean {
+    return this.weight <= 0 || this.beat >= BEATS.length;
   }
 
   restore(): void {

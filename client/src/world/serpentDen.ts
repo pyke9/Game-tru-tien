@@ -2,36 +2,14 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
 import { SCORCHED } from '../../../shared/world/serpentDen';
-import { displace, globalUniforms, mergeColored, seeThrough } from './shared';
+import { displace, globalUniforms, limb, mergeColored, seeThrough } from './shared';
+import { buildSlither } from './slither';
 
 /** Khe Lôi Xà và ổ Xà Vương: cây bị sét đánh, phiến đá thấp để rắn phơi mình, tinh thạch và tia điện nhảy giữa chúng. */
 
 /** Ra xa hơn chừng này (m) thì không vẽ cả cụm. */
 const FAR = 150;
 type Part = { geo: THREE.BufferGeometry; color: THREE.ColorRepresentation; jitter?: number; seed?: number };
-
-/** Ống thuôn theo các điểm: thân và cành cây cháy. */
-function limb(pts: THREE.Vector3[], r: number, sides: number, steps: number, tip = 0.12): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(pts), pos: number[] = [], idx: number[] = [];
-  for (let s = 0; s <= steps; s++) {
-    const t = s / steps, c = curve.getPoint(t), d = curve.getTangent(t);
-    const x = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)).normalize(), y = new THREE.Vector3().crossVectors(d, x);
-    const w = r * (1 - (1 - tip) * t);
-    for (let k = 0; k < sides; k++) {
-      const a = (k / sides) * Math.PI * 2, q = w * (1 + 0.16 * Math.sin(a * 3 + s * 0.7) + 0.08 * Math.sin(s * 2.3 + k));
-      pos.push(c.x + x.x * Math.cos(a) * q + y.x * Math.sin(a) * q, c.y + x.y * Math.cos(a) * q + y.y * Math.sin(a) * q, c.z + x.z * Math.cos(a) * q + y.z * Math.sin(a) * q);
-      if (s) {
-        const [A, B, C, D] = [(s - 1) * sides + k, (s - 1) * sides + ((k + 1) % sides), s * sides + k, s * sides + ((k + 1) % sides)];
-        idx.push(A, C, B, B, C, D);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
 
 /** Cây chết cháy đen, ngọn chẻ đôi vì sét, thớ gỗ trong còn ánh vàng. Trả vị trí hai chót ngọn để bắn tia điện. */
 function charredTree(parts: Part[], at: THREE.Vector3, tall: number, rand: () => number): THREE.Vector3[] {
@@ -106,14 +84,16 @@ function arcs(pairs: readonly [THREE.Vector3, THREE.Vector3, THREE.Color][]): TH
         p.y += sin(t * 3.14159) * len * 0.12;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         vec3 dir = normalize((viewMatrix * vec4(to - position, 0.0)).xyz);
-        mv.xyz += normalize(cross(dir, normalize(mv.xyz))) * info.y * 0.075 * on;
+        // Nhìn dọc theo tia thì tích có hướng bằng 0: chia cho 0 ra NaN, bloom loang thành đen cả màn hình.
+        vec3 side = cross(dir, normalize(mv.xyz));
+        mv.xyz += side / max(length(side), 1e-3) * info.y * 0.075 * on;
         vC = color * on; vS = info.y;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vC; varying float vS;
       void main() {
-        float d = abs(vS);
+        float d = min(abs(vS), 1.0); // MSAA nội suy quá mép, pow của số âm cũng ra NaN
         gl_FragColor = vec4(mix(vC, vec3(1.0) * length(vC), smoothstep(0.35, 0.0, d)) * pow(1.0 - d, 1.4), 1.0);
       }`,
   });
@@ -160,7 +140,7 @@ export class SerpentDen {
     const shards = new THREE.Mesh(mergeColored(gems), this.crystal);
     trees.castShadow = shards.castShadow = true;
     for (const m of [trees, rocks, shards]) m.receiveShadow = true;
-    this.group.add(trees, rocks, shards, arcs(pairs));
+    this.group.add(trees, rocks, shards, arcs(pairs), buildSlither(hf));
     this.group.name = 'serpent-den';
     this.setNight(false);
   }

@@ -9,6 +9,8 @@ const bundle=await build({entryPoints:['tools/reference/scene-entry.mjs'],bundle
 const dir='reference/reports/perf-'+Date.now();
 mkdirSync(dir,{recursive:true});
 console.log(dir);
+// `--residents`: chỉ đo quảng trường, bật và tắt cư dân phụ xen kẽ trong cùng một lượt để thời tiết và nhiệt độ máy như nhau.
+const residents=process.argv.includes('--residents');
 for(let run=1;run<=3;run++){
   const env=await startTestServer({spawnMonsters:true,adminAll:true});
   let chrome,http,timer;
@@ -18,7 +20,7 @@ for(let run=1;run<=3;run++){
       await c.dev('level 60');
       await c.dev('tp '+(-237+2*i)+' -131');
     }
-    const config={run,port:env.server.port};
+    const config={run,residents,view:process.env.VIEW,port:env.server.port};
     const html=readFileSync('client/index.html','utf8').replace('<script type="module" src="/src/main.ts"></script>',
       '<link rel="stylesheet" href="/style.css"><script>const config='+JSON.stringify(config)+'</script><script src="/app.js"></script>');
     let finish,fail;
@@ -48,7 +50,8 @@ for(let run=1;run<=3;run++){
     timer=setTimeout(()=>fail(Error('Timeout')),240000);
     const result=await done;
     writeFileSync(dir+'/run'+run+'.json',JSON.stringify(result,null,2));
-    console.log(run,result.gpu,result.cycles.at(-1));
+    if(residents)console.log(run,result.gpu,result.size,'\n'+result.residents.map(r=>[r.view,r.on?'có':'không','p95 '+r.p95,'tb '+r.mean,'lệnh vẽ '+r.calls,'tam giác '+r.triangles,'texture '+r.textures,'người hiện '+r.seen].join(' | ')).join('\n'));
+    else console.log(run,result.gpu,result.cycles.at(-1));
   }finally{
     clearTimeout(timer);
     chrome?.kill();http?.close();http?.closeAllConnections();

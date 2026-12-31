@@ -45,7 +45,7 @@ def load(name, skip=None):
     return dict(name=name, root=root, bon=skeleton, skins=skins, clips=clips, pics=pics, used=used, version=struct.unpack_from('<I', (STUDY/smd['file']).read_bytes(), 8)[0])
 
 
-def export(m, out):
+def export(m, out, png=None):
     blob, views, acc = bytearray(), [], []
 
     def put(fmt, kind, rows, comp, target=None, bounds=False):
@@ -67,18 +67,28 @@ def export(m, out):
     root = len(nodes)
     nodes.append(dict(name='mirror', scale=[-1, 1, 1], children=[i for i, b in enumerate(bones) if b['parent'] < 0]))
     meshes, images, skins, loose = [], [], [], []
-    shown = json.loads((OUT/'previews.json').read_text('utf8'))
+    shown = {} if png else json.loads((OUT/'previews.json').read_text('utf8'))
     for s in m['skins']:
         base = len(images)
         for p in s['textures']:
             path = next((v for k, v in shown.items() if k.casefold() == str(m['root']/'textures'/p).casefold()), None)
-            data = (OUT/path).read_bytes() if path else b''
+            data = png[p] if png else (OUT/path).read_bytes() if path else b''
             while len(blob) % 4:
                 blob.append(0)
             views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(data)))
             blob.extend(data)
-            images.append(dict(bufferView=len(views)-1, mimeType='image/webp'))
+            images.append(dict(bufferView=len(views)-1, mimeType='image/png' if png else 'image/webp'))
         for q in s['meshes']:
+            if png and q['kind'] == 'rigid':
+                bone = q['bone']
+                assert bones[bone]['name'] == q['name'].split('_')[0]
+                at = dict(POSITION=put('f', 'VEC3', q['pos'], 5126, 34962, True),
+                          NORMAL=put('f', 'VEC3', q['nor'], 5126, 34962),
+                          TEXCOORD_0=put('f', 'VEC2', q['uv'], 5126, 34962))
+                nodes[bone]['mesh'] = len(meshes)
+                meshes.append(dict(name=q['name'], primitives=[dict(attributes=at,
+                    indices=put('H', 'SCALAR', [[i] for i in q['tri']], 5123, 34963), material=base+q['tex'])]))
+                continue
             if q['kind'] != 'skin':
                 loose.append(q['name'])
                 continue
@@ -104,6 +114,9 @@ def export(m, out):
     doc = dict(asset=dict(version='2.0', copyright='Local study only. Not for distribution.'), scene=0, scenes=[dict(nodes=[root])], nodes=nodes, meshes=meshes, skins=skins,
                animations=anims, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))], images=images, textures=[dict(source=i) for i in range(len(images))],
                materials=[dict(doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i), metallicFactor=0, roughnessFactor=.8)) for i in range(len(images))])
+    if png:
+        for material in doc['materials']:
+            material.update(alphaMode='MASK', alphaCutoff=0.45)
     text = json.dumps(doc, ensure_ascii=False).encode()
     text += b' '*(-len(text) % 4)
     blob.extend(bytes(-len(blob) % 4))

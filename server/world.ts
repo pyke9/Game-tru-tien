@@ -65,7 +65,9 @@ import { PlayerSession } from './player';
 import { Expeditions } from './expeditions';
 import { EscortSystem } from './escort';
 import { FieldSystem } from './field';
+import { SketchSystem } from './sketch';
 import { COUNTERS } from '../shared/field';
+import { NpcLife } from './npcLife';
 import { EnvironmentSystem, type EnvironmentConfig } from './environment';
 import { dist2, hasStatus, secToTicks, statusViews, type Unit, type Vec3 } from './units';
 
@@ -142,9 +144,11 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
   });
   readonly trade: TradeSystem;
   readonly environment: EnvironmentSystem;
+  readonly npcLife: NpcLife;
   readonly expeditions = new Expeditions(this);
   readonly escort = new EscortSystem(this);
   readonly field: FieldSystem;
+  readonly sketch: SketchSystem;
   private nextId = 1;
   private log: Logger;
 
@@ -174,7 +178,16 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.chat = new ChatSystem(this, this.party, log.child('chat'), (p) => this.guilds.membersOf(p));
     this.trade = new TradeSystem(this, log.child('trade'));
     this.environment = new EnvironmentSystem(this, opts.environment);
+    this.npcLife = new NpcLife({
+      sessions: this.sessions,
+      broadcast: (m) => this.broadcast(m),
+      sense: () => ({
+        rain: this.environment.climate?.kind === 'rain',
+        bosses: [...this.bosses.active.values()].map((e) => ({ id: e.def.id, at: e.spawnMs })),
+      }),
+    });
     this.field = new FieldSystem(this, hf, rng);
+    this.sketch = new SketchSystem(this);
     const now = Date.now();
     this.stateStore = opts.serverState;
     this.scheduleEnabled = opts.spawnMonsters ?? true;
@@ -514,6 +527,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       state: session.state,
       roster,
       env: this.environment.snapshot(Date.now()),
+      npcs: this.npcLife.view(),
     });
     send(ws, this.scheduleMessage());
     this.daily.ensureForPlayer(session);
@@ -521,6 +535,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.items.sendInv(session);
     this.quests.sendLog(session);
     this.kin.send(session);
+    this.sketch.send(session);
     this.path.send(session);
     this.broadcast({ t: 'pjoin', player: session.info() }, session.id);
     this.guilds.onLogin(session);
@@ -650,6 +665,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       case 'respawn':
         this.respawn(s);
         return;
+      case 'npc_hold':
+        return this.npcLife.hold(s, msg.npc);
       case 'talk':
         return this.quests.talk(s, msg.npc);
       case 'qaccept':
@@ -659,6 +676,8 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         return this.quests.turnIn(s, msg.q);
       case 'kin_talk':
         return this.kin.talk(s, msg.topic, msg.choice);
+      case 'sketch':
+        return this.sketch.tell(s, msg.beast);
       case 'kin_pick':
         return this.kin.pick(s, msg.npc);
       case 'qabandon':
@@ -820,6 +839,15 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         return reply(this.path.dev(s, args));
       case 'kin':
         return reply(this.kin.dev(s, args));
+      case 'npc': {
+        // `npc mua` giả trời mưa cho NPC trong một phút; không đổi thời tiết của người chơi.
+        if (args[0] === 'mua') {
+          this.npcLife.pretendRain(Date.now() + 60_000);
+          return reply('NPC trú mưa trong một phút.');
+        }
+        this.npcLife.skip();
+        return reply('NPC tuần tra rời chốt ngay.');
+      }
       case 'tp': {
         const x = Number(args[0]);
         const z = Number(args[1]);
@@ -1004,6 +1032,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     this.combat.deployables.removeAllOf(s.id);
     this.summons.removeAllOf(s.id);
     this.lingering.delete(s.id);
+    this.npcLife.leave(s.id);
     if (!this.sessions.delete(s.id)) return;
     this.rememberCombat(s);
     this.quests.journey.disconnect(s);
@@ -1066,6 +1095,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
         this.quests.journey.update(s);
         this.cultivation.update(s);
         if (this.kin.due(s)) this.kin.update(s);
+        this.sketch.update(s);
         this.path.update(s);
       });
     }
@@ -1087,6 +1117,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
     for (const s of this.sessions.values()) this.part('linh thú', () => this.pets.update(s,now));
     if (this.tick % SIM_HZ === 0) {
       this.part('môi trường', () => this.environment.update(now));
+      this.part('sinh hoạt NPC', () => this.npcLife.update(now));
       this.part('du ký', () => this.expeditions.update());
       this.part('giao dịch', () => this.trade.update());
       this.part('bang chiến', () => this.guilds.wars.update());

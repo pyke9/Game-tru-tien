@@ -29,6 +29,7 @@ export interface UiState {
   quests: QuestLog;
   me: SelfCombat | null;
   kin: KinView | null;
+  sketch: import('../../../shared/sketch').SketchSave | null;
   path: import('../../../shared/path').PathView | null;
   /** Việc ngoài thực địa quanh chỗ đứng. */
   field?: import('../../../shared/field').FieldView | null;
@@ -43,7 +44,7 @@ export interface UiState {
 }
 
 export function initialUiState(sect: SectDef, level: number, exp: number): UiState {
-  return { sect, level, exp, gold: 0, bag: emptyBag(), eq: {}, enh: {}, quests: { active: {}, done: [] }, me: null, kin: null, path: null, shopNpc: null, trade: null, forgeOpen: false, guild: null };
+  return { sect, level, exp, gold: 0, bag: emptyBag(), eq: {}, enh: {}, quests: { active: {}, done: [] }, me: null, kin: null, sketch: null, path: null, shopNpc: null, trade: null, forgeOpen: false, guild: null };
 }
 
 /** Người đang xem món đồ, để tính món đó đổi chiêu và sức chịu đòn ra sao. */

@@ -9,6 +9,7 @@ import { CREST_RISE, wolfIdle } from '../client/src/entities/crests';
 import { loadGlb } from './helpers/glb';
 import { realClips, realPerson } from './helpers/person';
 import { GltfCharacter } from '../client/src/entities/gltfCharacter';
+import { humanLook } from '../client/src/entities/humanModels';
 import { getNpc } from '../shared/data/npcs';
 import { getSect } from '../shared/data/sects';
 
@@ -41,14 +42,47 @@ it('Tố Lam dùng chung file với thương nhân nhưng có trâm, nẹp áo v
     const base = getSect('lang_tieu')!, npc = getNpc('to_lam')!;
     const names = (c: GltfCharacter) => { const r: string[] = []; c.root.traverse((o) => void (/^(Crest|Mantle)_/.test(o.name) && r.push(o.name))); return r.sort(); };
     const hair = (c: GltfCharacter) => { let h = -1; c.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'Hair') h = m.color.getHex(); }); return h; };
-    const trader = new GltfCharacter({ ...base, color: 0x5a4636 }, 'ngoc_thao', src);
+    // Màu áo cố ý đảo: thương nhân mặc đúng màu Tố Lam, Tố Lam mặc màu khác.
+    const trader = new GltfCharacter({ ...base, color: npc.robe, accent: npc.trim }, 'ngoc_thao', src);
     const before = hair(trader);
-    const lam = new GltfCharacter({ ...base, color: npc.robe, accent: npc.trim }, 'ngoc_thao', src);
+    const lam = new GltfCharacter({ ...base, color: 0x5a4636 }, 'ngoc_thao', src, undefined, humanLook('ngoc_thao', 'to_lam'));
     expect(names(lam)).toEqual(['Crest_to_lam', 'Mantle_to_lam']);
     expect(names(trader)).toEqual(['Mantle_ngoc_thao']);
     expect(hair(lam)).not.toBe(before);
     expect(hair(trader)).toBe(before);
+    const seen = (c: GltfCharacter) => names(c).filter((n) => c.root.getObjectByName(n)!.visible);
+    expect(seen(lam)).toEqual(['Crest_to_lam', 'Mantle_to_lam']);
+    for (const lod of ['reduced', 'proxy'] as const) {
+      lam.setLod(lod);
+      expect(seen(lam), lod).toEqual([]);
+    }
+    lam.setLod('full');
+    expect(seen(lam)).toEqual(['Crest_to_lam', 'Mantle_to_lam']);
     lam.dispose(); trader.dispose();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+// R2: hai người chung thân phải khác nhau cả khi mặc cùng màu và nhìn từ phía sau.
+it('Tố Lam và Ngọc Thảo có kiểu tóc riêng ở mọi mức chi tiết gần, thiếu file tóc thì giữ tóc gốc', async () => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+  try {
+    const hair = (c: GltfCharacter) => { const r = new Set<string>(); c.root.traverse((o) => void (o instanceof THREE.Mesh && o.visible && /^(Hair|Pin|Crown)/.test(o.name) && r.add(o.name.replace('_LOD1', '')))); return [...r].sort(); };
+    const lam = await realPerson('ngoc_thao', {}, 'to_lam'), thao = await realPerson('ngoc_thao');
+    for (const lod of ['full', 'reduced'] as const) {
+      lam.setLod(lod); thao.setLod(lod);
+      expect(hair(lam), lod).toEqual(['Crown', 'Hair', 'Hair_Cap', 'Hair_Front', 'Hair_Low', 'Hair_Top'].filter((n) => lod === 'full' || n !== 'Hair_Cap' || hair(lam).includes(n)));
+      expect(hair(thao)).toEqual(expect.arrayContaining(['Hair', 'Hair_Bun', 'Hair_Front', 'Hair_Long', 'Pin']));
+      expect(hair(thao)).not.toEqual(expect.arrayContaining(['Hair_Low']));
+    }
+    // Vật liệu mượn đúng mảnh tóc của người mặc nên đổi màu tóc là đổi cả đuôi.
+    const mat = (n: string) => (lam.root.getObjectByName(n) as THREE.Mesh).material;
+    expect([mat('Hair_Low'), mat('Hair_Top')]).toEqual([mat('Hair'), mat('Hair_Bun')]);
+    // Có đủ tọa độ ảnh, nếu không tóc sẽ trong suốt hết.
+    for (const n of ['Hair_Low', 'Hair_Top']) expect((lam.root.getObjectByName(n) as THREE.Mesh).geometry.getAttribute('uv'), n).toBeDefined();
+    const plain = new GltfCharacter(getSect('lang_tieu')!, 'ngoc_thao', { scene: (await loadGlb('ngoc_thao')).scene, clips: await realClips(), sword: null }, undefined, 'to_lam');
+    expect(hair(plain)).toEqual(expect.arrayContaining(['Hair_Bun', 'Hair_Long']));
+    for (const c of [lam, thao, plain]) c.dispose();
   } finally { vi.unstubAllGlobals(); }
 });
 

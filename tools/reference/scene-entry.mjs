@@ -54,6 +54,30 @@ async function run(){
     }
     throw Error('TP failed '+x+' '+g.state.x);
   }
+  if(config.residents){
+    // Ba góc: giữa quảng trường nhìn ra cặp nói chuyện, ngay cạnh họ, và một góc thấy đủ ba người. Bật tắt ABBA bốn vòng, 72 khung mỗi đoạn.
+    result.residents=[];
+    const draw=g.post.render.bind(g.post);
+    for(const [view,px,pz,cx,cy,cz,tx,tz] of [['giữa quảng trường',2,6,0,5,0,8,22],['cạnh hai người',7,17,5,2.6,17,9,23],['cả ba trong khung',0,-2,14,5,30,-8,-24]].filter(v=>!config.view||v[0]===config.view)){
+      await move(px,pz);
+      const y=g.hf.heightAt(px,pz);
+      g.post.render=()=>{g.camera.position.set(cx,y+cy,cz);g.camera.lookAt(tx,y+1,tz);draw()};
+      const got={true:{dt:[],calls:[],tri:[]},false:{dt:[],calls:[],tri:[]}};
+      g.residents.items.forEach(i=>i.here=true);
+      let seen=0;
+      await frames(90);
+      for(let i=0;i<16;i++){
+        const on=i%4===1||i%4===2;
+        g.residents.enabled=on;await frames(12);
+        if(on)seen=g.residents.items.filter(r=>r.root.visible&&!r.model.waiting).length;
+        let last=await frame();
+        for(let k=0;k<72;k++){const now=await frame();got[on].dt.push(now-last);last=now;got[on].calls.push(g.renderer.info.render.calls);got[on].tri.push(g.renderer.info.render.triangles)}
+      }
+      const q=(a,f)=>[...a].sort((x,z)=>x-z)[Math.ceil(a.length*f)-1];
+      for(const on of [false,true]){const r=got[on];result.residents.push({view,on,p95:+q(r.dt,.95).toFixed(1),mean:+(r.dt.reduce((a,b)=>a+b)/r.dt.length).toFixed(2),calls:q(r.calls,.5),triangles:q(r.tri,.5),textures:g.renderer.info.memory.textures,seen:on?seen:0})}
+    }
+    return post({result});
+  }
   let scene='';
   g.buildInput=()=>scene==='flight'?{...input(),fly:true,up:g.state.y<g.hf.heightAt(g.state.x,g.state.z)+8,mz:1,camYaw:0}:{...input(),fly:false};
   const render=g.post.render.bind(g.post);

@@ -218,6 +218,17 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .overlay.death button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .float-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#ui .bubble-layer, #ui .bubble-layer * { pointer-events: none; }
+.bubble-layer { position: absolute; inset: 0; overflow: hidden; }
+.npc-bubble {
+  position: absolute; left: 0; top: 0; width: max-content; max-width: min(300px, 84vw); padding: 7px 12px 8px; font-size: 14.5px; line-height: 1.45;
+  color: var(--text); background: rgba(13, 21, 25, 0.86); border: 1px solid var(--line-strong); border-radius: 8px; text-wrap: pretty;
+}
+.npc-bubble b { display: block; font-size: 12.5px; color: var(--gold); font-weight: 600; }
+.npc-bubble::after {
+  content: ''; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg);
+  background: rgba(13, 21, 25, 0.95); border: solid var(--line-strong); border-width: 0 1px 1px 0;
+}
 .float {
   position: absolute; left: 0; top: 0; font-weight: 800; font-size: 20px; white-space: nowrap;
   text-shadow: 0 0 3px #000, 0 2px 3px #000; pointer-events: none; will-change: transform;
@@ -1051,6 +1062,9 @@ button.primary { color: #1a1408; border-color: #f0dcaa; font-weight: 600; }
 .beast p { margin: 0 0 6px; }
 .beast-tags { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; font-weight: 600; }
 .beast-dodge { padding: 6px 8px; background: #4a1c14; border-left: 3px solid #ff8a5c; }
+.beast-sketch { margin: 6px 0 10px; }
+.beast-sketch img { display: block; width: 100%; height: auto; border: 1px solid #a98f5c; }
+.beast-sketch figcaption { padding: 6px 8px; background: #e9dfc6; color: #2c251b; font-size: 14px; line-height: 1.5; }
 .beast ul { margin: 0; padding: 0; list-style: none; }
 .beast li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .beast li small { flex: none; color: #bfe3ff; }

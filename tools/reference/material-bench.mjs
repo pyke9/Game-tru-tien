@@ -1,16 +1,20 @@
-﻿import {build} from 'esbuild';
+import {build} from 'esbuild';
 import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,existsSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import sharp from 'sharp';
+const jade=process.argv.includes('--jade');
 const stance=process.argv.includes('--stance');
 const people=process.argv.includes('--people');
+const pair=process.argv.includes('--pair');
+const work=process.argv.includes('--work');
+const rest=process.argv.includes('--rest');
 const faces=people||process.argv.includes('--faces');
-const portrait=faces||process.argv.includes('--portrait');
-const dir=people?'reference/reports/people/':faces?'reference/reports/faces/':portrait?'reference/reports/portraits/':stance?'reference/reports/stances/':'reference/reports/materials/';
+const portrait=work||rest||pair||faces||process.argv.includes('--portrait');
+const dir=jade?'reference/reports/TruTienJade15/jade-pair/':work?'reference/reports/work/':rest?'reference/reports/rest/':pair?'reference/reports/pair/':people?'reference/reports/people/':faces?'reference/reports/faces/':portrait?'reference/reports/portraits/':stance?'reference/reports/stances/':'reference/reports/materials/';
 mkdirSync(dir,{recursive:true});
-const bundle=await build({entryPoints:[portrait?'tools/reference/portrait-entry.mjs':stance?'tools/reference/stance-entry.mjs':'tools/reference/material-entry.mjs'],bundle:true,write:false,define:{'import.meta.env.DEV':'true','import.meta.env.PEOPLE':String(people),'import.meta.env.FACES':String(faces)},format:'esm'});
+const bundle=await build({entryPoints:[jade?'tools/reference/jade-entry.mjs':work?'tools/reference/work-entry.mjs':rest?'tools/reference/rest-entry.mjs':pair?'tools/reference/pair-entry.mjs':portrait?'tools/reference/portrait-entry.mjs':stance?'tools/reference/stance-entry.mjs':'tools/reference/material-entry.mjs'],bundle:true,write:false,define:{__JADE_MODELS__:jade?JSON.stringify(['male','female','guard','healer']):'undefined','import.meta.env.DEV':'true','import.meta.env.PEOPLE':String(people),'import.meta.env.FACES':String(faces)},format:'esm'});
 let finish,fail;
 const done=new Promise((ok,no)=>{finish=ok;fail=no});
 const http=createServer(async(req,res)=>{
@@ -23,7 +27,7 @@ const http=createServer(async(req,res)=>{
  }
  if(path==='/')return res.end('<body><script>window.onerror=(m,u,l)=>fetch("/result",{method:"POST",body:JSON.stringify({error:m+" @ "+l})})</script><script type="module" src="/app.js"></script>');
  if(path==='/app.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].contents)}
- const file=path.startsWith('/models/')?'client/public'+path:path.startsWith('/basis/')?'node_modules/three/examples/jsm/libs'+path:dir+path.slice(1);
+ const file=jade&&path.startsWith('/jade-local/')?dir+path.slice(12):path.startsWith('/models/')?'client/public'+path:path.startsWith('/basis/')?'node_modules/three/examples/jsm/libs'+path:dir+path.slice(1);
  if(!/^\/[a-zA-Z0-9_./-]+$/.test(path)||path.includes('..')||!existsSync(file)||!statSync(file).isFile()){console.log('missing',path);res.writeHead(404);return res.end()}
  if(path.endsWith('.wasm'))res.setHeader('Content-Type','application/wasm');
  res.end(readFileSync(file));
@@ -38,7 +42,7 @@ try{
  console.log(stats);writeFileSync(dir+'stats.json',JSON.stringify(stats,null,2));
  if(stance)writeFileSync(dir+'index.html',readFileSync('tools/reference/stances.html'));
  const thumbs=[];
- const width=portrait?260:stance?300:360,height=portrait?260:stance?300:203,cols=portrait?4:stance?3:2;
+ const width=jade?300:work?320:rest?260:pair?400:portrait?260:stance?300:360,height=jade?450:work?400:rest?390:pair?400:portrait?260:stance?300:203,cols=jade?3:work?5:rest?6:pair?3:portrait?4:stance?3:2;
  for(const [key,data] of Object.entries(shots)){
    const bytes=Buffer.from(data.split(',')[1],'base64');
    writeFileSync(dir+key+'.png',bytes);

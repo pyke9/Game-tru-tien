@@ -37,6 +37,8 @@ function terrainWetness(): number {
  * Toàn bộ dựng bằng code (không asset ngoài).
  */
 export class Environment {
+  /** Đèn đang thắp (từ chạng vạng tới rạng sáng). */
+  night = false;
   readonly sun: THREE.DirectionalLight;
   private sky: THREE.Mesh;
   private mountains: THREE.Group;
@@ -160,6 +162,7 @@ export class Environment {
         this.scene.fog.color.setHex(sky.fog);
         this.scene.fog.density = sky.fogDensity > 0 ? sky.fogDensity : 0.0021;
       }
+      this.night = sky.nightLights;
       setNightLights(sky.nightLights);
       this.landmarks.setNight(sky.nightLights);
       this.den.setNight(sky.nightLights);

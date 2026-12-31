@@ -6,7 +6,7 @@ import { ELEMENTS, monsterElement } from '../../../shared/elements';
 import type { MonsterModelAsset } from '../assets';
 import { KNOCK_DUR, knockOffset } from '../fx/hitFeedback';
 import { ATTACK_PHASES, advanceAttack, attackDuration, impactAt, type AttackPhases } from './attackTiming';
-import type { Lod, MonsterView } from './modelApi';
+import type { Lod, MonsterHabit, MonsterView } from './modelApi';
 import { cullSphere, shadowCaster, shareSkeleton } from './rig';
 import { SerpentTail } from './serpentTail';
 import { SpiderLegs } from './spiderLegs';
@@ -49,6 +49,15 @@ const NIGHT_RIM = new THREE.Color(0xb8c4d6).multiplyScalar(0.42);
 /** Vật liệu của các mảnh nhỏ, không đổ bóng. */
 const SMALL = new Set(['Whisker', 'Moon', 'Mark', 'Dot', 'Strap', 'Ring_Silver', 'Pad_Pink', 'Nose_Rose', 'Eye_Dark', 'Eye_Brown', 'Eye_Amber', 'Nose', 'Claw', 'Teeth', 'Tongue', 'Eye', 'Tooth_Old', 'Tooth_Glass', 'Eye_Wood', 'Eye_Deep', 'Glow_White', 'Glow_Lure', 'Star', 'Sap', 'Soulfire', 'Seal', 'Bolt', 'Seam', 'Corona', 'Ring', 'Disc', 'Gold', 'Glow_Core', 'Glow_Lava', 'Eye_Glow', 'Eye_Gold', 'Tooth', 'Glyph', 'Whirl', 'Spots', 'Eye_Amber', 'Pad', 'Leaf', 'Vein', 'Scar']);
 
+/** Mép giáp nóng dần lúc chuyển pha; đá nguội (húc, giậm) không có màu này. */
+const HEAT = new THREE.Color(1.5, 0.52, 0.1);
+/** Đoạn của clip `Shift` lúc còn cuộn tròn, và chỗ bắt đầu bung dậy. */
+const CURL = 0.18, UNCURL = 0.42;
+
+/** Bộ sừng, gai của đầu đàn: mỗi nút mang tên khớp nó gắn vào, đặt theo tư thế nghỉ của file sói. */
+const armors = new Map<string, THREE.Object3D>();
+export const registerPackArmor = (id: string, scene: THREE.Object3D): void => void armors.set(id, scene);
+
 /** Khối bao của mỗi file, đo một lần vì phải tính từng đỉnh theo xương. */
 const boxes = new WeakMap<THREE.Object3D, THREE.Box3>();
 
@@ -76,6 +85,12 @@ export class GltfMonster implements MonsterView {
   private special: { name: BossPose; e: number; dur: number } | null = null;
   /** Thế đứng server báo và thế đứng đang hiện; động tác chuyển pha phải tới khung vỡ giáp mới đổi. */
   private stance = { want: false, shown: false };
+  private habit: MonsterHabit = null;
+  private leader = { want: false, worn: false };
+  private rising: { e: number; dur: number } | null = null;
+  private shellRim = new THREE.Color();
+  /** Giây từ lúc giáp vỡ. */
+  private broken = Infinity;
   private flinch = -1;
   private hitT = 0;
   private flashing = false;
@@ -91,7 +106,7 @@ export class GltfMonster implements MonsterView {
   private readonly serpent: SerpentTail | null;
   private readonly spider: SpiderLegs | null;
 
-  constructor(def: Pick<MonsterDef, 'id' | 'scale' | 'noElement'>, private readonly asset: MonsterModelAsset, source: LoadedModel) {
+  constructor(private readonly def: Pick<MonsterDef, 'id' | 'scale' | 'noElement'>, private readonly asset: MonsterModelAsset, private readonly source: LoadedModel) {
     this.hover = (asset.hover ?? 0) * def.scale;
     const model = cloneRig(source.scene);
     this.skeletons = shareSkeleton(model);
@@ -128,7 +143,7 @@ export class GltfMonster implements MonsterView {
         let c = own.get(m);
         if (!c) {
           own.set(m, (c = m.clone()));
-          if (c instanceof THREE.MeshStandardMaterial) softLight(c, { rim });
+          if (c instanceof THREE.MeshStandardMaterial) softLight(c, { rim: c.name === 'Shell' ? this.shellRim : rim });
           if (c instanceof THREE.MeshStandardMaterial) this.materials.push({ m: c, base: c.emissive.clone(), intensity: c.emissiveIntensity });
         }
         return c;
@@ -191,7 +206,8 @@ export class GltfMonster implements MonsterView {
 
   /** Đặt clip ở đúng tỉ lệ `t` (0 đến 1) thay vì để tự chạy. */
   private pose(name: string, t: number): void {
-    const a = this.play(name, 0.06);
+    // Đang nằm mà phải ra thế đánh thì cho kịp chống chân dậy, không bật thẳng lên.
+    const a = this.play(name, this.current?.getClip().name === 'Rest' ? 0.28 : 0.06);
     if (!a) return;
     a.setEffectiveTimeScale(0);
     a.time = Math.min(0.999, Math.max(0, t)) * a.getClip().duration;
@@ -202,7 +218,45 @@ export class GltfMonster implements MonsterView {
     this.stance.want = on;
   }
 
+  setHabit(h: MonsterHabit): void {
+    this.habit = h;
+  }
+
+  setLeader(on: boolean): void {
+    this.leader.want = on;
+  }
+
+  /** Gắn giáp theo tư thế nghỉ của file gốc nên gọi lúc đang chạy hay đứng đều đúng chỗ. */
+  private wear(armor: THREE.Object3D): void {
+    this.leader.worn = true;
+    this.source.scene.updateMatrixWorld(true);
+    armor.updateMatrixWorld(true);
+    const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    armor.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const rest = this.source.scene.getObjectByName(o.name), bone = this.root.getObjectByName(o.name);
+      if (!rest || !bone) return;
+      const base = o.material as THREE.MeshStandardMaterial;
+      let m = own.get(base);
+      if (!m) {
+        own.set(base, (m = base.clone()));
+        softLight(m, { rim: this.rim });
+        this.materials.push({ m, base: m.emissive.clone(), intensity: m.emissiveIntensity });
+      }
+      const part = new THREE.Mesh(o.geometry, m);
+      part.name = `Giap_${o.name}`;
+      part.castShadow = part.receiveShadow = true;
+      rest.matrixWorld.clone().invert().multiply(o.matrixWorld).decompose(part.position, part.quaternion, part.scale);
+      bone.add(part);
+    });
+  }
+
+  rise(sec: number): void {
+    if (this.actions.has('Shift')) this.rising = { e: 0, dur: Math.max(0.1, sec) };
+  }
+
   private showStance(on: boolean): void {
+    if (on && this.special?.name === 'Shift') this.broken = 0;
     this.stance.shown = on;
     this.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
@@ -219,6 +273,7 @@ export class GltfMonster implements MonsterView {
   }
 
   playAttack(): void {
+    this.rising = null;
     const sp = this.special;
     if (sp && sp.e < sp.dur + POSE_LATE) {
       // Gói ra đòn của chính chiêu đang diễn: nhảy tới khung trúng rồi thu đòn.
@@ -235,6 +290,7 @@ export class GltfMonster implements MonsterView {
   }
 
   charge(duration: number, pose?: BossPose): void {
+    this.rising = null;
     this.dashing = null;
     this.attackE = -1;
     this.flinch = -1;
@@ -248,6 +304,7 @@ export class GltfMonster implements MonsterView {
   }
 
   dash(): void {
+    this.rising = null;
     this.special = null;
     this.attackE = -1;
     this.chargeLeft = 0;
@@ -291,7 +348,7 @@ export class GltfMonster implements MonsterView {
   flashHit(): void {
     this.hitT = 0.15;
     // Đang ra đòn thì chỉ chớp đỏ: giật mình sẽ che mất dấu hiệu báo đòn.
-    if (this.actions.has('Hit') && this.attackE < 0 && this.chargeLeft <= 0 && !this.dashing && !this.special) this.flinch = 0;
+    if (this.actions.has('Hit') && this.attackE < 0 && this.chargeLeft <= 0 && !this.dashing && !this.special && !this.rising) this.flinch = 0;
   }
 
   knock(dirX: number, dirZ: number): void {
@@ -319,15 +376,21 @@ export class GltfMonster implements MonsterView {
         m.emissiveIntensity = flashing ? 0.13 : intensity; // vẫn thấy lông, giáp khi chớp đỏ
       }
     }
+    if (this.leader.want && !this.leader.worn) {
+      const armor = armors.get(this.def.id);
+      if (armor) this.wear(armor);
+    }
     if (this.knockT < KNOCK_DUR) this.knockT = Math.min(KNOCK_DUR, this.knockT + dt);
     const off = this.knockT < KNOCK_DUR ? knockOffset(this.knockT) : 0;
     this.body.position.set(this.knockX * off, this.hover * (1 - this.deadT), this.knockZ * off);
 
     if (this.stance.want !== this.stance.shown && !(this.special?.name === 'Shift' && this.special.e < this.special.dur)) this.showStance(this.stance.want);
 
+    this.armourSigns(dt);
+
     let sweep: { p: number; side: 1 | -1 } | null = null;
     if (dead) {
-      this.special = null;
+      this.special = this.rising = null;
       this.flinch = -1;
       this.attackE = -1;
       this.chargeLeft = 0;
@@ -340,6 +403,11 @@ export class GltfMonster implements MonsterView {
       this.body.rotation.z = 0;
       if (this.dashing && this.dashStep(this.dashing, dt, speed)) {
         // đang lao, tư thế đã đặt
+      } else if (this.rising) {
+        const r = this.rising;
+        r.e += dt;
+        this.pose('Shift', UNCURL + (1 - UNCURL) * Math.min(1, r.e / r.dur));
+        if (r.e >= r.dur) this.rising = null;
       } else if (this.special) {
         const sp = this.special;
         sp.e += dt;
@@ -393,11 +461,37 @@ export class GltfMonster implements MonsterView {
     }
   }
 
+  /** Dấu hiệu trên giáp theo pha server báo: mép giáp nóng dần lúc sắp vỡ, lõi loé lên khi vừa vỡ rồi đập theo nhịp suốt pha hai. */
+  private armourSigns(dt: number): void {
+    const sp = this.special, heat = sp?.name === 'Shift' && !this.stance.shown ? Math.min(1, sp.e / sp.dur) ** 1.4 : 0;
+    this.broken += dt;
+    this.shellRim.copy(this.rim).lerp(HEAT, heat);
+    if (this.flashing) return;
+    const beat = this.stance.shown ? 1 + 0.4 * Math.sin(this.mixer.time * 3.2) + 2.2 * Math.max(0, 1 - this.broken / 0.9) : 1;
+    for (const { m, base, intensity } of this.materials) {
+      if (m.name === 'Core') m.emissiveIntensity = intensity * beat;
+      else if (m.name === 'Shell') {
+        m.emissive.copy(base).lerp(HEAT, heat * 0.22);
+        m.emissiveIntensity = Math.max(intensity, heat);
+      }
+    }
+  }
+
   /** Đứng, đi hay chạy theo tốc độ; nhịp clip khớp tốc độ thật để chân không trượt. */
   private stride(speed: number): void {
     // Có số đo bước chân thì đổi sang chạy sớm hơn, vì đi bộ tua nhanh trông như giật.
     const name = speed > (this.gait ? this.gait.Walk * 2.6 : 4) ? 'Run' : speed > 0.3 ? 'Walk' : 'Idle';
-    const a = this.play(name === 'Idle' && this.stance.shown && this.actions.has('Idle2') ? 'Idle2' : name);
+    const life = this.habit === 'rest' ? 'Rest' : this.habit === 'forage' ? 'Forage' : null;
+    if (name === 'Idle' && life && this.actions.has(life)) return void this.play(life, life === 'Rest' ? 0.9 : 0.5);
+    if (name === 'Idle' && life === 'Rest' && this.actions.has('Shift')) {
+      // Cuộn tròn như tảng đá, phập phồng rất chậm.
+      const a = this.play('Shift', 0.9)!;
+      a.setEffectiveTimeScale(0);
+      a.time = (CURL + 0.012 * Math.sin(this.mixer.time * 1.1)) * a.getClip().duration;
+      return;
+    }
+    const up = this.current?.getClip().name === 'Rest';
+    const a = this.play(name === 'Idle' && this.stance.shown && this.actions.has('Idle2') ? 'Idle2' : name, up ? 0.45 : 0.15);
     if (a && this.gait && name !== 'Idle') a.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / this.gait[name], 0.45, 2.6));
   }
 

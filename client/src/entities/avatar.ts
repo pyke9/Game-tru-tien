@@ -16,8 +16,11 @@ import {
   type CharacterView,
   type GearVis,
   type ModelFactory,
+  type MonsterHabit,
   type MonsterView as MonsterModelView,
 } from './modelApi';
+import { holdModel } from './modelLibrary';
+import type { Hold } from './modelQueue';
 import type { LookCandidates } from './motion/lookAt';
 import type { Lod as LodLevel } from './lod';
 import { ELEMENTS, monsterElement, type ElementId } from '../../../shared/elements';
@@ -353,6 +356,24 @@ export class MonsterView implements UnitView {
     this.model.setStance?.(on);
   }
 
+  setHabit(h: MonsterHabit): void {
+    this.model.setHabit?.(h);
+  }
+
+  /** Bộ giáp đầu đàn tải khi có con cần; bảng tên nhích lên để không lẫn vào gai. */
+  private armor: Hold | null = null;
+  setLeader(on: boolean): void {
+    if (!on || this.armor) return;
+    this.armor = holdModel(`giap:${this.def.id}`);
+    this.model.setLeader?.(true);
+    this.tag.position.y += 0.3 * this.def.scale;
+    this.hpBar.sprite.position.y += 0.3 * this.def.scale;
+  }
+
+  rise(sec: number): void {
+    this.model.rise?.(sec);
+  }
+
   /** Đang trong cú lao: đòn trúng tính theo chỗ thân quét qua, không theo khung của đòn đánh thường. */
   dashing = false;
   dash(): void {
@@ -393,6 +414,7 @@ export class MonsterView implements UnitView {
   dispose(): void {
     disposeSprite(this.tag);
     this.hpBar.dispose();
+    this.armor?.drop();
     this.model.dispose();
     this.hitProxy.geometry.dispose();
   }

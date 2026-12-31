@@ -126,6 +126,7 @@ export const COUNTERS: Record<string, string> = {
   'Hắc Phong Tuyệt Sát': 'Núp sau tảng đá phía đông hoặc tây bãi, hoặc đánh dồn để phá thế.',
   'Phong Lang Hống': 'Chạy ra khỏi vòng đỏ, hoặc đánh dồn để phá thế.',
   'Vồ': 'Né ngang khỏi vệt đỏ.',
+  'Dã Trư Xung Phong': 'Thấy nó cúi đầu cào đất thì né ngang khỏi vệt đỏ.',
   'Húc Đá': 'Thấy nó cào đất thì né ngang khỏi vệt đỏ.',
   'Húc Vách': 'Thấy nó ép ngực xuống đất, dựng đuôi thì né ngang khỏi vệt đỏ.',
   'Giậm Sườn': 'Thấy nó dựng hai chân trước thì vòng ra sau lưng.',

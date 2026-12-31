@@ -1,4 +1,5 @@
 import { WATER_LEVEL } from '../../../shared/constants';
+import { npcPlaces } from '../npcPlaces';
 import { NPCS } from '../../../shared/data/npcs';
 import { getQuest } from '../../../shared/data/quests';
 import { destination, episodes } from '../../../shared/journey';
@@ -8,7 +9,7 @@ import { hits, type Rect } from '../entities/tagRules';
 import { comfort, setComfort } from '../comfort';
 import { glyph, type Glyph } from './icons';
 import type { UiState } from './inventoryUi';
-import { beastAt, beastHtml, beastPage } from './bestiary';
+import { beastAt, beastButton, beastHtml } from './bestiary';
 import { PLACES, windOf } from './places';
 import { isComplete, npcMarker, objectiveText, questDestination } from './questUi';
 import { GameWindow, esc } from './window';
@@ -71,7 +72,7 @@ export class MapWindow extends GameWindow {
   private next = 0;
   private listKey = '';
   private picked: string | null = null;
-  /** Trang sổ quái đang mở trong cột bên. */
+  /** Nơi có trang sổ quái đang mở trong cột bên. */
   private beast: string | null = null;
 
   constructor(
@@ -200,10 +201,11 @@ export class MapWindow extends GameWindow {
       ...me.party.map((p): Pin => ({ key: 'p:' + p.name, cls: 'ally', x: p.x, z: p.z, label: p.name, rank: 3, from: 0, html: '<i></i>' })),
     ];
     for (const n of NPCS) {
+      const at = npcPlaces.at(n.id);
       const mark = npcMarker(this.st, n.id);
       const sign = mark === 'available' ? '!' : mark ? '?' : '';
       pins.push({
-        key: 'n:' + n.id, cls: 'npc', x: n.x, z: n.z, label: n.name, rank: sign ? 4 : 6, from: sign ? 1.4 : 2.2,
+        key: 'n:' + n.id, cls: 'npc', x: at.x, z: at.z, label: n.name, rank: sign ? 4 : 6, from: sign ? 1.4 : 2.2,
         html: glyph(NPC_ICONS[n.id] ?? 'person') + (sign ? `<b class="qm ${mark}">${sign}</b>` : ''),
       });
     }
@@ -260,8 +262,8 @@ export class MapWindow extends GameWindow {
   }
 
   private drawList(goals: Goal[], me: { x: number; z: number }): void {
-    const page = this.beast && beastPage(this.beast);
-    if (page) return this.show(beastHtml(page));
+    const page = this.beast && beastAt(this.beast);
+    if (page) return this.show(beastHtml(page, this.st.sketch));
     const near = PLACES.filter((p) => !p.levels || p.levels[0] <= this.st.level + 3)
       .map((p) => ({ p, d: Math.hypot(p.x - me.x, p.z - me.z) }))
       .sort((a, b) => a.d - b.d)
@@ -271,7 +273,7 @@ export class MapWindow extends GameWindow {
       return d < 10 ? 'ngay đây' : `${d} m về phía ${windOf(me, { x, z })}`;
     };
     const html = `<h4>Mục tiêu</h4>${goals.map((g) => `<button class="map-goal${this.picked === g.id ? ' on' : ''}" data-goal="${g.id}"><b>${esc(g.title)}</b><span>${esc(g.text)}</span><small>${far(g.x, g.z)}</small></button>`).join('') || '<p class="tip-meta">Chưa có mục tiêu. Người có dấu ! đang cần giúp.</p>'}
-      <h4>Gần đây</h4>${near.map(({ p }) => `<div class="map-near"><span>${glyph(p.icon)}</span><div><b>${esc(p.name)}</b> <small>${far(p.x, p.z)}</small><p>${esc(p.sign)}</p>${beastAt(p.id) ? `<button data-beast="${beastAt(p.id)}">Sổ quái: ${esc(beastPage(beastAt(p.id)!)!.name)}</button>` : ''}</div></div>`).join('')}`;
+      <h4>Gần đây</h4>${near.map(({ p }) => `<div class="map-near"><span>${glyph(p.icon)}</span><div><b>${esc(p.name)}</b> <small>${far(p.x, p.z)}</small><p>${esc(p.sign)}</p>${beastButton(p.id)}</div></div>`).join('')}`;
     this.show(html);
   }
 

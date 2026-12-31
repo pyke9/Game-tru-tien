@@ -1,14 +1,16 @@
 import type { AnimationClip, Object3D } from 'three';
 import { BEAST_MODELS, MONSTER_MODELS, type BeastModelAsset, type MonsterModelAsset } from '../assets';
 import type { MonsterDef } from '../../../shared/data/monsters';
-import { GltfMonster, modelProblems, type LoadedModel } from './gltfMonster';
+import { GltfMonster, registerPackArmor, modelProblems, type LoadedModel } from './gltfMonster';
 import { unifyRig } from './rig';
 import { registerWeaponModel } from './handWeapon';
 import { saluteClip } from './motion/salute';
 import { loadModel, imagesReady, type FetchedModel } from './modelFetch';
 import { ModelQueue, type Hold, type ModelHealth, type ModelState } from './modelQueue';
-import { HUMAN_CLIPS_URL, HUMAN_MODELS, SWORD_URL, FORGE_URL, OUTFIT_FILES, OUTFIT_SWORDS_URL, WEAPON_MODELS, type HumanModelId, type HumanSource, type HumanSpec } from './humanModels';
+import { HUMAN_CLIPS_URL, HUMAN_MODELS, SWORD_URL, FORGE_URL, CRAFT_URL, HAIR_FILES, OUTFIT_FILES, OUTFIT_SWORDS_URL, WEAPON_MODELS, type HumanModelId, type HumanSource, type HumanSpec } from './humanModels';
 
+/** Người cần đạo cụ nghề: Tố Lam dùng chung file người với Ngọc Thảo. */
+const CRAFTERS = new Set<string>(['ngoc_thao', 'thanh_y', 'ly_tuan_son']);
 const loaded = new Map<string, { asset: MonsterModelAsset; model: LoadedModel }>();
 
 /** Đăng ký model đã đọc xong; file không đạt thì bỏ qua để quái vẫn hiện bằng model dựng bằng code. */
@@ -27,6 +29,9 @@ export function monsterFromFile(def: MonsterDef): GltfMonster | null {
   const m = loaded.get(def.id);
   return m ? new GltfMonster(def, m.asset, m.model) : null;
 }
+
+/** Bộ sừng, gai của con đầu đàn theo loài; tải khi có đầu đàn trong cảnh. */
+export const PACK_ARMOR: Readonly<Record<string, string>> = { nham_lang: '/models/giap_dau_dan.glb' };
 
 const beasts = new Map<string, { asset: BeastModelAsset; model: LoadedModel }>();
 export function beastFromFile(id: string): { view: GltfMonster; asset: BeastModelAsset } | null {
@@ -83,6 +88,7 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
   keep(SWORD_URL, false);
   keep(OUTFIT_SWORDS_URL);
   keep(FORGE_URL, false);
+  keep(CRAFT_URL, false);
   for (const { url, parts, worn } of WEAPON_MODELS) file(url, ({ scene }) => {
     for (const [shape, name] of Object.entries(parts)) registerWeaponModel(shape, scene.getObjectByName(name), worn?.[shape] ? scene.getObjectByName(worn[shape]) : undefined);
   });
@@ -94,6 +100,9 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
     if (outfit) files.push(keep(outfit), OUTFIT_SWORDS_URL);
     if (!m.npc) files.push(...WEAPON_MODELS.filter((w) => id.endsWith(w.sect)).map((w) => w.url));
     if (id === 'han_thiet') files.push(FORGE_URL);
+    if (CRAFTERS.has(id)) files.push(CRAFT_URL);
+    const hair = HAIR_FILES[id];
+    if (hair) files.push(keep(hair));
     q.need(`nguoi:${id}`, files);
   }
   for (const [id, asset] of Object.entries(BEAST_MODELS)) q.need(`thu:${id}`, [file(asset.url, (model) => {
@@ -102,6 +111,7 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
     unifyRig(model.scene);
     beasts.set(id, { asset, model });
   })]);
+  for (const [id, url] of Object.entries(PACK_ARMOR)) q.need(`giap:${id}`, [file(url, ({ scene }) => registerPackArmor(id, scene))]);
   for (const [id, asset] of Object.entries(list)) q.need(`quai:${id}`, [file(asset.url, (model) => {
     if (!registerMonsterModel(id, asset, model)) throw new Error('model quái không đạt');
   })]);
@@ -111,7 +121,7 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
     const id = key.slice(6) as HumanModelId, outfit = OUTFIT_FILES[id], outfits = (outfit && scenes.get(outfit)) || null;
     const scene = scenes.get(HUMAN_MODELS[id].url);
     // Thiếu đe thì thợ rèn vẫn đứng cầm búa cũ, thiếu áo mới thì mặc đồ gốc.
-    if (scene && clips) humans.set(id, { scene, clips, sword: scenes.get(SWORD_URL) ?? null, forge: id === 'han_thiet' ? (scenes.get(FORGE_URL) ?? null) : null, outfits, outfitSwords: outfits && (scenes.get(OUTFIT_SWORDS_URL) ?? null) });
+    if (scene && clips) humans.set(id, { scene, clips, sword: scenes.get(SWORD_URL) ?? null, forge: id === 'han_thiet' ? (scenes.get(FORGE_URL) ?? null) : null, craft: CRAFTERS.has(id) ? (scenes.get(CRAFT_URL) ?? null) : null, hair: scenes.get(HAIR_FILES[id] ?? '') ?? null, outfits, outfitSwords: outfits && (scenes.get(OUTFIT_SWORDS_URL) ?? null) });
   };
   return q;
 }

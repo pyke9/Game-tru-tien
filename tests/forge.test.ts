@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { GltfCharacter } from '../client/src/entities/gltfCharacter';
-import { ANVIL, BEATS, HAMMER, REST_TIME, beatTime } from '../client/src/entities/motion/forge';
+import { ANVIL, BEATS, ForgeWork, HAMMER, REST_TIME, beatTime } from '../client/src/entities/motion/forge';
 import { NpcView } from '../client/src/entities/npcView';
 import { getNpc, npcYaw } from '../shared/data/npcs';
 import { realPerson } from './helpers/person';
@@ -29,11 +29,11 @@ async function smith(fps: number) {
       each(t);
     }
   };
-  return { v, model, scene, run, work: model.work! };
+  return { v, model, scene, run, work: model.work as ForgeWork };
 }
 const palmGap = (m: GltfCharacter) => {
   // Chỗ nắm trên cán so với tâm nắm tay phải (gốc ngón giữa).
-  const at = m.work!.hammer.getWorldPosition(new THREE.Vector3());
+  const at = (m.work as ForgeWork).hammer.getWorldPosition(new THREE.Vector3());
   return at.distanceTo(m.root.getObjectByName('RightHandMiddle1')!.getWorldPosition(new THREE.Vector3()));
 };
 const billet = () => new THREE.Vector3(0, ANVIL.top, ANVIL.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), npcYaw(def)).add(new THREE.Vector3(def.x, 3, def.z));

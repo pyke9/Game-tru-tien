@@ -1,4 +1,8 @@
+import { speechTime, type Speech } from '../entities/motion/manner';
 import { PORTRAITS } from '../assets';
+import { SKETCHES } from '../../../shared/data/npcStory';
+import { beastName, SKETCH_IDS, SKETCH_NPC, toSketch } from '../../../shared/sketch';
+import { sketchHtml } from './bestiary';
 import { assetUrl } from '../assetCatalog';
 import { comfort } from '../comfort';
 import { placeAt } from './places';
@@ -7,6 +11,7 @@ import { recipesOf } from '../../../shared/data/recipes';
 import { getItem, weaponFor } from '../../../shared/data/items';
 import { LOOT } from '../../../shared/data/loot';
 import { SPAWN_ZONES, getMonster } from '../../../shared/data/monsters';
+import { npcPlaces } from '../npcPlaces';
 import { NPCS, getNpc, type NpcDef } from '../../../shared/data/npcs';
 import {
   QUESTS,
@@ -89,16 +94,16 @@ export function npcMarker(st: UiState, npcId: string): NpcMarker {
 /** Vị trí nên tới để làm tiếp nhiệm vụ: NPC trả nếu đã xong, nếu không thì vùng quái / NPC cần gặp. */
 export function questDestination(st: UiState, q: QuestDef, from: { x: number; z: number }): { x: number; z: number; label: string } | null {
   if (isComplete(st, q)) {
-    const n = getNpc(q.turnIn)!;
-    return { x: n.x, z: n.z, label: n.name };
+    const { x, z } = npcPlaces.at(q.turnIn);
+    return { x, z, label: getNpc(q.turnIn)!.name };
   }
   const prog = progressOf(st, q);
   for (let i = 0; i < q.objectives.length; i++) {
     const o = q.objectives[i];
     if (prog[i] >= objectiveTarget(o)) continue;
     if (o.type === 'talk') {
-      const n = getNpc(o.npc)!;
-      return { x: n.x, z: n.z, label: n.name };
+      const { x, z } = npcPlaces.at(o.npc);
+      return { x, z, label: getNpc(o.npc)!.name };
     }
     if (o.type === 'field') {
       const mask = st.quests.active[q.id]?.[i] ?? 0;
@@ -125,13 +130,31 @@ function herbTalk(st: UiState): string {
 
 // ======================= Hội thoại NPC =======================
 
-type Page = { kind: 'main' } | { kind: 'offer'; q: string } | { kind: 'turnin'; q: string } | { kind: 'topic'; t: string } | { kind: 'gift' };
+type Page = { kind: 'main' } | { kind: 'offer'; q: string } | { kind: 'turnin'; q: string } | { kind: 'topic'; t: string } | { kind: 'gift' } | { kind: 'sketch'; b: string };
 
 export class NpcDialog extends GameWindow {
   npc: NpcDef | null = null;
   private page: Page = { kind: 'main' };
   /** Lời đáp sau món quà vừa tặng, thay câu chào tới khi rời đi. */
   private said: string | null = null;
+
+  /** Câu NPC đang nói và lúc nói xong; chờ khung hình đầu tiên mới bấm giờ. */
+  private line = '';
+  private until: number | null = null;
+
+  /** Đang nói câu vừa hiện hay đã nói xong, đợi người chơi. `now` là giờ của game (giây). */
+  speech(now: number): Speech {
+    if (!this.isOpen) return 'listen';
+    this.until ??= now + speechTime(this.line);
+    return now < this.until ? 'speak' : 'listen';
+  }
+  /** Vẽ lại mà lời không đổi thì không nói lại từ đầu. Trang tặng quà chỉ có lời dẫn, NPC đứng đợi. */
+  private hear(): void {
+    const text = this.page.kind === 'gift' ? '' : (this.body.querySelector('.npc-text')?.textContent ?? '');
+    if (text === this.line) return;
+    this.line = text;
+    this.until = null;
+  }
 
   constructor(
     root: HTMLElement,
@@ -147,6 +170,8 @@ export class NpcDialog extends GameWindow {
     if (!this.npc) return;
     this.page = { kind: 'main' };
     this.said = null;
+    this.line = '';
+    this.until = null;
     this.setTitle(`${this.npc.name} · ${this.npc.title}`);
     // Báo server đã gặp NPC (hoàn thành mục tiêu "gặp ...").
     this.act.send({ t: 'talk', npc: npcId });
@@ -207,6 +232,23 @@ export class NpcDialog extends GameWindow {
           actions.push(() => this.act.send({ t: 'kin_pick', npc: npc.id }));
         }
       }
+      if (npc.id === SKETCH_NPC && st.sketch) {
+        for (const id of toSketch(st.sketch)) {
+          rows.push(`<span class="qm talk">✎</span> Kể về ${esc(beastName(id))} vừa gặp`);
+          actions.push(() => {
+            this.act.send({ t: 'sketch', beast: id });
+            this.go({ kind: 'sketch', b: id });
+          });
+        }
+        const n = st.sketch.drawn.length;
+        if (n) {
+          rows.push(`<span class="qm talk">✎</span> Xem tập phác họa yêu thú (${n}/${SKETCH_IDS.length})`);
+          actions.push(() => this.go({ kind: 'sketch', b: st.sketch!.drawn.at(-1)! }));
+        } else if (!st.sketch.met.length) {
+          rows.push('<span class="qm locked">✎</span> <span class="tip-meta">Phác họa yêu thú (gặp một loài rồi về kể)</span>');
+          actions.push(() => this.act.flash('Tới gần một con Dã Trư ở Rừng Trúc, nhìn cho kỹ rồi quay lại kể.'));
+        }
+      }
       if (rows.length) html += `<div class="npc-options">${rows.map((r, i) => `<div class="npc-opt" data-i="${i}">${r}</div>`).join('')}</div>`;
       if (npc.shop) buttons.push({ label: 'Xem hàng', cls: 'primary', fn: () => this.openService(npc.id, 'shop') });
       if (npc.forge) buttons.push({ label: 'Cường hóa', cls: 'primary', fn: () => this.openService(npc.id, 'forge') });
@@ -223,6 +265,13 @@ export class NpcDialog extends GameWindow {
       buttons.push({ label: picked ? 'Tiếp tục' : 'Để ta nghĩ thêm', cls: picked ? 'primary' : '', fn: () => this.go({ kind: 'main' }) });
       this.body.innerHTML = html + this.buttonRow(buttons);
       this.body.querySelectorAll<HTMLElement>('[data-c]').forEach((el) => el.addEventListener('click', () => this.act.send({ t: 'kin_talk', topic: t.id, choice: el.dataset.c! })));
+    } else if (this.page.kind === 'sketch') {
+      const id = this.page.b, drawn = st.sketch?.drawn ?? [];
+      html += `<div class="q-title">${esc(beastName(id))}</div><p class="npc-text">${esc(SKETCHES[id].say)}</p>${sketchHtml(id)}`;
+      const next = drawn[(drawn.indexOf(id) + 1) % drawn.length];
+      if (drawn.length > 1 && drawn.includes(id)) buttons.push({ label: `Lật sang ${beastName(next)}`, fn: () => this.go({ kind: 'sketch', b: next }) });
+      buttons.push({ label: 'Tiếp tục', cls: 'primary', fn: () => this.go({ kind: 'main' }) });
+      this.body.innerHTML = html + this.buttonRow(buttons);
     } else if (this.page.kind === 'gift') {
       this.renderGift(npc, buttons);
     } else {
@@ -242,6 +291,7 @@ export class NpcDialog extends GameWindow {
       this.body.innerHTML = html + this.buttonRow(buttons);
     }
     this.body.querySelectorAll<HTMLButtonElement>('.npc-buttons button').forEach((b, i) => b.addEventListener('click', () => buttons[i].fn()));
+    this.hear();
   }
 
   private renderGift(npc: NpcDef, buttons: { label: string; cls?: string; fn: () => void }[]): void {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LOOT } from '../../shared/data/loot';
 import { SPAWN_ZONES, getMonster } from '../../shared/data/monsters';
+import { npcPlaces } from './npcPlaces';
 import { NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import {
   QUESTS,
@@ -107,7 +108,7 @@ export class AutoPilot {
   /** Điểm treo máy của chế độ farm. */
   private anchor: Pt = { x: 0, z: 0 };
   /** Chỉ đi tới một điểm rồi dừng (dẫn tới lôi đài). */
-  private walk: (Pt & { label: string }) | null = null;
+  private walk: { to: () => Pt; label: string } | null = null;
   private ring: THREE.Mesh;
   /** Lệnh di chuyển hiện tại; null nếu không cần di chuyển. */
   cmd: AutoCommand | null = null;
@@ -167,9 +168,10 @@ export class AutoPilot {
   }
 
   /** Tự đi tới một điểm rồi dừng. */
-  travelTo(dest: Pt, label: string): void {
+  /** `dest` là hàm khi đích biết đi (NPC tuần tra). */
+  travelTo(dest: Pt | (() => Pt), label: string): void {
     this.start('quest', `Tự đi tới ${label.toLowerCase()} (Q hoặc phím di chuyển để dừng).`);
-    if (this.active) this.walk = { ...dest, label };
+    if (this.active) this.walk = { to: typeof dest === 'function' ? dest : () => dest, label };
   }
 
   start(mode: AutoMode = 'quest', note?: string): void {
@@ -239,10 +241,11 @@ export class AutoPilot {
 
     if (this.walk) {
       const p = this.host.pos();
-      const d = Math.hypot(this.walk.x - p.x, this.walk.z - p.z);
+      const to = this.walk.to();
+      const d = Math.hypot(to.x - p.x, to.z - p.z);
       if (d < 2 && !p.flying) return this.stop('Đã tới ' + this.walk.label.toLowerCase() + '.');
-      if (!this.questFlight(this.walk, 2, this.walk.label, this.walk.label)) {
-        this.steer(this.walk, dt);
+      if (!this.questFlight(to, 2, this.walk.label, this.walk.label)) {
+        this.steer(to, dt);
         this.render(this.walk.label, `Đang đi · ${Math.round(d)} m`);
       }
       this.checkStuck(dt);
@@ -321,11 +324,12 @@ export class AutoPilot {
   private doNpc(goal: Extract<Goal, { kind: 'npc' }>, dt: number): void {
     const npc = getNpc(goal.npc)!;
     const p = this.host.pos();
-    const d = Math.hypot(npc.x - p.x, npc.z - p.z);
+    const at = npcPlaces.at(npc.id);
+    const d = Math.hypot(at.x - p.x, at.z - p.z);
     const verb = goal.act === 'accept' ? 'nhận' : goal.act === 'turnin' ? 'trả' : 'gặp';
-    if (this.questFlight(npc, ARRIVE_NPC, goal.quest, npc.name)) return;
+    if (this.questFlight(at, ARRIVE_NPC, goal.quest, npc.name)) return;
     if (d > ARRIVE_NPC) {
-      this.steer({ x: npc.x, z: npc.z }, dt);
+      this.steer({ x: at.x, z: at.z }, dt);
       this.render(goal.quest, `Đi tới ${npc.name} để ${verb} nhiệm vụ · ${Math.round(d)} m`);
       return;
     }

@@ -108,10 +108,14 @@ export interface AnimInput {
   level?: number;
   meditation?: boolean;
   talking?: boolean;
+  /** Đang nói hay đang nghe trong lúc `talking`; bỏ trống là nói suốt. */
+  speech?: 'speak' | 'listen';
   seated?: number;
   seatHeight?: number;
   /** Làm việc tại chỗ (thợ rèn gõ đe). */
   working?: boolean;
+  /** Trời tối, tay trái giơ đèn lồng (đội trưởng tuần sơn). */
+  lantern?: boolean;
   /** Đang xoay người tại chỗ một góc lớn (NPC quay về người chơi). */
   turning?: boolean;
   /** Tốc độ ngang, m/s. */

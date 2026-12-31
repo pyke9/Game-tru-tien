@@ -8,7 +8,8 @@ import { compactPrimitive, prune, dedup, weld, meshopt, listTextureSlots } from 
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import * as L from './lib.mjs';
 
-const DIR = 'client/public/models', [want = 'all', OUT = DIR] = process.argv.slice(2);
+const DIR = 'client/public/models', KEEP = process.argv.includes('--ghi-lai'), [want = 'all', OUT = DIR] = process.argv.slice(2).filter((x) => !x.startsWith('--'));
+/** `--ghi-lai`: file từng nén, vừa thêm động tác: chỉ dồn khít lại, giữ nguyên lưới và ảnh. */
 /** Cạnh dài nhất và chất lượng theo việc của ảnh. Ảnh màu giữ nguyên cỡ và dùng AVIF: viền thêu sắc nét không bị lem như webp ở cùng dung lượng. */
 const TEXTURE = { color: [4096, 57], normal: [512, 80], rough: [256, 78], ao: [512, 70], emissive: [512, 80] };
 const kindOf = (slots) => (slots.some((s) => /baseColor/.test(s)) ? 'color' : slots.includes('normalTexture') ? 'normal' : slots.some((s) => /emissive/.test(s)) ? 'emissive' : slots.includes('metallicRoughnessTexture') ? 'rough' : 'ao');
@@ -153,6 +154,7 @@ const jobs = [];
 for (const f of want === 'all' ? readdirSync(DIR).filter((x) => x.endsWith('.glb')) : want.split(',').map((x) => x.replace(/(\.glb)?$/, '.glb'))) {
   if (/; packed$/.test(split(readFileSync(`${DIR}/${f}`))[0].asset.generator ?? '')) { console.log(f, 'đã nén'); continue; }
   const doc = (await L.io.read(`${DIR}/${f}`)).setLogger(new Logger(Logger.Verbosity.ERROR)), root = doc.getRoot();
+  if (KEEP) { jobs.push({ f, before: statSync(`${DIR}/${f}`).size, glb: Buffer.from(await L.io.writeBinary(doc)), skins: root.listSkins().length }); continue; }
   roundOff(doc); await doc.transform(prune({ keepLeaves: true }), weld()); oneSkin(doc); await shrinkTextures(doc); thin(doc, ['loi_xa.glb', 'xa_vuong.glb'].includes(f) ? ROUND : THIN); dropStill(doc);
   await doc.transform(prune({ keepLeaves: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 13, quantizeNormal: 8, quantizeTexcoord: 12, quantizeColor: 8, quantizationVolume: root.listSkins().length ? 'scene' : 'mesh' }));
   jobs.push({ f, before: statSync(`${DIR}/${f}`).size, glb: Buffer.from(await L.io.writeBinary(doc)), skins: root.listSkins().length });
