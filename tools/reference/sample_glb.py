@@ -65,7 +65,7 @@ def export(m, out, png=None):
         n['translation'] = n['matrix'][12:15]
         n['rotation'] = quat(n.pop('matrix'))
     root = len(nodes)
-    nodes.append(dict(name='mirror', scale=[-1, 1, 1], children=[i for i, b in enumerate(bones) if b['parent'] < 0]))
+    nodes.append(dict(name='mirror', scale=[-1, 1, 1], **({'extras': m['extras']} if m.get('extras') else {}), children=[i for i, b in enumerate(bones) if b['parent'] < 0]))
     meshes, images, skins, loose = [], [], [], []
     shown = {} if png else json.loads((OUT/'previews.json').read_text('utf8'))
     for s in m['skins']:
@@ -81,11 +81,17 @@ def export(m, out, png=None):
         for q in s['meshes']:
             if png and q['kind'] == 'rigid':
                 bone = q['bone']
-                assert bones[bone]['name'] == q['name'].split('_')[0]
+                if not 0 <= bone < len(bones):
+                    raise ValueError(f"rigid {q['name']}: bone {bone}")
                 at = dict(POSITION=put('f', 'VEC3', q['pos'], 5126, 34962, True),
                           NORMAL=put('f', 'VEC3', q['nor'], 5126, 34962),
                           TEXCOORD_0=put('f', 'VEC2', q['uv'], 5126, 34962))
-                nodes[bone]['mesh'] = len(meshes)
+                if 'mesh' in nodes[bone]:
+                    # Two pieces on one bone: a node holds one mesh, so the second gets a child of its own.
+                    nodes[bone].setdefault('children', []).append(len(nodes))
+                    nodes.append(dict(name=q['name'], mesh=len(meshes)))
+                else:
+                    nodes[bone]['mesh'] = len(meshes)
                 meshes.append(dict(name=q['name'], primitives=[dict(attributes=at,
                     indices=put('H', 'SCALAR', [[i] for i in q['tri']], 5123, 34963), material=base+q['tex'])]))
                 continue
@@ -104,11 +110,20 @@ def export(m, out, png=None):
     for c in m['clips']:
         count = int(c['frames'])+1
         times = put('f', 'SCALAR', [[i/c['fps']] for i in range(count)], 5126, None, True)
+        still = put('f', 'SCALAR', [[0.0]], 5126, None, True) if m.get('lean') else None
         ch, sa = [], []
         for t in c['tracks']:
             for key, kind in (('pos', 'translation'), ('rot', 'rotation')):
                 rows = [mox.sample(t[key], min(c['start']+i*1000/c['fps'], c['start']+c['frames']*1000/c['fps']-.01)) for i in range(count)]
-                sa.append(dict(input=times, output=put('f', 'VEC3' if key == 'pos' else 'VEC4', rows, 5126), interpolation='LINEAR'))
+                fixed = still is not None and all(abs(x-y) < 1e-5 for r in rows for x, y in zip(r, rows[0]))
+                if fixed:
+                    # A bone that never leaves the rest pose needs no track at all.
+                    rest = nodes[t['bone']][kind]
+                    signs = (1, -1) if kind == 'rotation' else (1,)
+                    if min(max(abs(s*x-y) for x, y in zip(rows[0], rest)) for s in signs) < 1e-4:
+                        continue
+                    rows = rows[:1]
+                sa.append(dict(input=still if fixed else times, output=put('f', 'VEC3' if key == 'pos' else 'VEC4', rows, 5126), interpolation='LINEAR'))
                 ch.append(dict(sampler=len(sa)-1, target=dict(node=t['bone'], path=kind)))
         anims.append(dict(name=c['name'], channels=ch, samplers=sa))
     doc = dict(asset=dict(version='2.0', copyright='Local study only. Not for distribution.'), scene=0, scenes=[dict(nodes=[root])], nodes=nodes, meshes=meshes, skins=skins,
@@ -116,7 +131,11 @@ def export(m, out, png=None):
                materials=[dict(doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i), metallicFactor=0, roughnessFactor=.8)) for i in range(len(images))])
     if png:
         for material in doc['materials']:
-            material.update(alphaMode='MASK', alphaCutoff=0.45)
+            image = doc['images'][material['pbrMetallicRoughness']['baseColorTexture']['index']]
+            at = views[image['bufferView']]['byteOffset']
+            # PNG colour type 2 has no alpha channel at all.
+            if blob[at+25] != 2:
+                material.update(alphaMode='MASK', alphaCutoff=0.45)
     text = json.dumps(doc, ensure_ascii=False).encode()
     text += b' '*(-len(text) % 4)
     blob.extend(bytes(-len(blob) % 4))

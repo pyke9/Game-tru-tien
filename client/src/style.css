@@ -641,6 +641,7 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .ap-row { display: grid; grid-template-columns: 78px 1fr auto; align-items: center; gap: 8px; }
 .ap-row.ap-col { grid-template-columns: 78px 1fr; align-items: start; }
 .ap-label { font-size: 13px; color: var(--gold); font-family: var(--font); }
+.ap-gap { margin: 6px 0 0; font-size: 13px; line-height: 1.45; }
 .ap-row.ap-col .ap-label { padding-top: 3px; }
 .ap-toggle { grid-column: 2 / 4; display: flex; gap: 4px; }
 .ap-toggle button {
@@ -812,6 +813,10 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .slot .gl { width: 40px; height: 40px; color: color-mix(in srgb, var(--el) 45%, #fff); filter: drop-shadow(0 1px 1px #000); }
 .sk-icon { display: block; width: 44px; height: 44px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 4px; color: color-mix(in srgb, var(--el) 45%, #fff); }
 .icon .gl { padding: 3px; filter: drop-shadow(0 1px 1px #000); }
+/* Ảnh V2 của bản dev phủ kín ô, che nét vẽ bên dưới; số lượng, cấp cường hóa và hồi chiêu vẫn nằm trên. */
+.ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; background: var(--ink-1); pointer-events: none; }
+.sk-icon { position: relative; overflow: hidden; }
+.item-tip .ph { position: static; float: right; width: 52px; height: 52px; margin: 0 0 6px 10px; border-radius: 4px; }
 .icon.empty { border-color: var(--line); color: var(--line); background: var(--ink-1); cursor: default; }
 .icon.kind-consumable.life { background: linear-gradient(150deg, #5c2a28, #1d1011); }
 .icon.kind-consumable { background: linear-gradient(150deg, #33424a, #10191d); }

@@ -61,7 +61,10 @@ export class LazyCharacter implements CharacterView {
   setBlinkSeed(n: number): void { this.set('seed', (v) => v.setBlinkSeed(n)); }
   pushExpression(e: Expression, dur: number): void { if (this.view) this.view.pushExpression(e, dur); else this.set(`e:${e}`, (v) => v.pushExpression(e, dur)); }
   clearExpression(e: Expression): void { if (this.view) this.view.clearExpression(e); else this.state.delete(`e:${e}`); }
-  near(dist: number): void { this.hold.near(dist); }
+  near(dist: number): void {
+    this.hold.near(dist);
+    this.set('near', (v) => v.near?.(dist));
+  }
   dispose(): void {
     this.hold.drop();
     this.view?.dispose();

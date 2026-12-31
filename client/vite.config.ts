@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { existsSync, createReadStream } from 'node:fs';
+import { existsSync, createReadStream, readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { assetCatalog } from '../tools/assetCatalog';
 
@@ -11,16 +11,18 @@ export default defineConfig({
     name: 'jade-local',
     apply: 'serve',
     config() {
-      const dir = root + '../reference/reports/TruTienJade15/jade-pair/';
-      const names = ['male', 'female', 'guard', 'healer'].filter(n => existsSync(dir + n + '.glb'));
-      return { define: { __JADE_MODELS__: JSON.stringify(names) } };
+      const v2 = root + '../reference/reports/TruTienJade15/pair-v2/';
+      const parts = existsSync(v2) ? readdirSync(v2).filter(f => /^[a-z_0-9-]+\.glb$/.test(f)).map(f => f.slice(0, -4)) : [];
+      const icons = existsSync(v2 + 'icon') ? readdirSync(v2 + 'icon').filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)) : [];
+      return { define: { __JADE_V2__: JSON.stringify(parts), __JADE_ICONS__: JSON.stringify(icons) } };
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const match = /^\/jade-local\/(male|female|guard|healer)\.glb$/.exec(req.url ?? '');
+        const match = /^\/jade-local\/v2\/(?:([a-z_0-9-]+\.glb)|(icon\/[a-z_0-9-]+\.png))$/.exec(req.url ?? '');
         if (!match) return next();
-        const file = root + '../reference/reports/TruTienJade15/jade-pair/' + match[1] + '.glb';
-        res.setHeader('Content-Type', 'model/gltf-binary');
+        const name = match[1] ?? match[2];
+        const file = root + '../reference/reports/TruTienJade15/pair-v2/' + name;
+        res.setHeader('Content-Type', match[1] ? 'model/gltf-binary' : 'image/png');
         createReadStream(file).on('error', () => { res.statusCode = 404; res.end(); }).pipe(res);
       });
     },

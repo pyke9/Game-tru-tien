@@ -2051,6 +2051,7 @@ export class Game {
     this.tracker.update(this.state, this.orbit.yaw);
     this.mapWin.update(performance.now());
     this.travel.move(this.state);
+    this.travel.live(this.state, dt, this.time);
     this.field.update(dt, this.time, this.nowTick, this.state, this.orbit.yaw);
     const cap = breakthroughAt(realmForLevel(this.self.level).maxLevel);
     this.cultWin.update({

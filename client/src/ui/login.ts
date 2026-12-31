@@ -19,6 +19,7 @@ import { CharacterPreview } from './characterPreview';
 import { changeSect, cycle, faceLabel, hairLabel, initCreator, randomize, setParam, type CreatorState } from './creatorState';
 import { esc } from './window';
 import { mountPasswordForm } from './settingsUi';
+import { wardrobeGaps } from '../entities/wardrobeLocal';
 
 const log = createLogger('lobby');
 
@@ -460,6 +461,7 @@ export class Lobby {
             ${swatchHtml('eye', EYE_COLORS)}
             ${rangeHtml('height', HEIGHT_RANGE)}
             ${rangeHtml('build', BUILD_RANGE)}
+            <p class="ap-gap" role="status" hidden></p>
           </div>
         </div>
         <p class="error" id="create-error"></p>
@@ -494,6 +496,9 @@ export class Lobby {
         if (r.value !== String(v)) r.value = String(v);
         panel.querySelector(`.ap-num[data-k="${r.dataset.k}"]`)!.textContent = `${v}%`;
       });
+      const gap = wardrobeGaps(sectId, ap), note = panel.querySelector<HTMLElement>('.ap-gap')!;
+      note.hidden = !gap;
+      note.textContent = gap ?? '';
       const sect = getSect(sectId);
       if (preview && sect) preview.show(sect, ap);
     };

@@ -4,6 +4,8 @@ import { computeStats, expToNext, realmForLevel } from '../../../shared/progress
 import type { CharacterInfo } from '../../../shared/protocol';
 import { REALM_TINT } from '../entities/tribulationScene';
 import { glyph, type Glyph } from './icons';
+import { setWearer } from './jadeIcons';
+import { decodeAppearance, defaultAppearance } from '../../../shared/appearance';
 import { placeAt } from './places';
 import { GameWindow } from './window';
 import { CHAT_CHANNEL_NAMES, CHAT_MAX_LENGTH, type ChatChannel } from '../../../shared/social';
@@ -154,6 +156,7 @@ export class Hud {
 
   setCharacter(c: CharacterInfo): void {
     const sect = getSect(c.sectId)!;
+    setWearer(c.sectId, (decodeAppearance(c.ap) ?? defaultAppearance(c.sectId)).gender);
     const stats = computeStats(sect, c.level);
     const realm = realmForLevel(c.level);
     this.nameEl.textContent = c.name;

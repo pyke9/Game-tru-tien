@@ -134,12 +134,12 @@ export class CharacterPreview {
   }
 
   /**
-   * Hiện nhân vật phái `sect` với ngoại hình `ap`. Cùng phái thì chỉ gọi `setAppearance` (đổi ngay trong
-   * khung kế tiếp, 1.2); khác phái thì dựng model mới vì trang phục theo phái.
+   * Hiện nhân vật phái `sect` với ngoại hình `ap`. Cùng phái và giới thì chỉ gọi `setAppearance` (đổi ngay trong
+   * khung kế tiếp, 1.2); khác thì dựng model mới vì thân người và trang phục theo phái, giới.
    */
   show(sect: SectDef, ap: Appearance): void {
     if (this.disposed) return;
-    const key = sect.id === 'lang_tieu' ? sect.id + '/' + ap.gender : sect.id;
+    const key = `${sect.id}/${ap.gender}`;
     if (this.model && this.outfitKey === key) {
       this.model.setAppearance(ap);
       return;

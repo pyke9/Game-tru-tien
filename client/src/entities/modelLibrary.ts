@@ -6,6 +6,7 @@ import { unifyRig } from './rig';
 import { registerWeaponModel } from './handWeapon';
 import { saluteClip } from './motion/salute';
 import { loadModel, imagesReady, type FetchedModel } from './modelFetch';
+import { partKey, partUrl, wardrobeParts } from './jadeMode';
 import { ModelQueue, type Hold, type ModelHealth, type ModelState } from './modelQueue';
 import { HUMAN_CLIPS_URL, HUMAN_MODELS, SWORD_URL, FORGE_URL, CRAFT_URL, HAIR_FILES, OUTFIT_FILES, OUTFIT_SWORDS_URL, WEAPON_MODELS, type HumanModelId, type HumanSource, type HumanSpec } from './humanModels';
 
@@ -38,6 +39,9 @@ export function beastFromFile(id: string): { view: GltfMonster; asset: BeastMode
   const b = beasts.get(id);
   return b ? { view: new GltfMonster({ id, scale: 1, noElement: true }, b.asset, b.model), asset: b.asset } : null;
 }
+/** Mảnh trang phục V2 (chỉ có ở bản dev). */
+const wardrobe = new Map<string, LoadedModel>();
+export const wardrobePart = (name: string): LoadedModel | null => wardrobe.get(name) ?? null;
 const humans = new Map<HumanModelId, HumanSource>();
 export const humanSource = (id: HumanModelId): HumanSource | null => humans.get(id) ?? null;
 
@@ -59,6 +63,7 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
   humans.clear();
   beasts.clear();
   loaded.clear();
+  wardrobe.clear();
   const q = (queue = new ModelQueue((key) => compose(key)));
   const file = (url: string, use: (m: LoadedModel) => void) => {
     // Ảnh còn thiếu của lần đọc trước: chờ ảnh về đủ mới đọc lại file, khỏi dựng lại vô ích.
@@ -111,6 +116,7 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
     unifyRig(model.scene);
     beasts.set(id, { asset, model });
   })]);
+  for (const n of wardrobeParts()) q.need(partKey(n), [file(partUrl(n), (m) => void wardrobe.set(n, m))]);
   for (const [id, url] of Object.entries(PACK_ARMOR)) q.need(`giap:${id}`, [file(url, ({ scene }) => registerPackArmor(id, scene))]);
   for (const [id, asset] of Object.entries(list)) q.need(`quai:${id}`, [file(asset.url, (model) => {
     if (!registerMonsterModel(id, asset, model)) throw new Error('model quái không đạt');

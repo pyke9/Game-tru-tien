@@ -89,6 +89,10 @@ export class NpcView implements HitReceiver {
   setNear(dist: number): void {
     this.model.near?.(dist < NPC_FETCH ? Math.round(dist / 5) * 5 : Infinity);
   }
+  /** Đứng yên một chỗ do nơi khác sắp đặt, không theo lịch của làng. */
+  idle(dt: number, time: number): void {
+    this.model.update(dt, { speed: 0, flying: false, grounded: true, vy: 0 }, time);
+  }
   /** Chọn mức chi tiết theo khoảng cách tới camera. */
   setDistance(dist: number): void {
     const l = npcLod(dist, this.lod);
