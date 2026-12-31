@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ALTAR_FLOOR, nearAltar } from '../../../shared/world/altar';
 import { PLAZA_RADIUS, SPAWN_PLATEAU_RADIUS, WATER_LEVEL } from '../../../shared/constants';
 import type { Heightfield } from '../../../shared/terrain';
-import { scorch } from '../../../shared/world/serpentDen';
+import { scorch, slitherBare } from '../../../shared/world/serpentDen';
 import { onFloor } from '../../../shared/structures';
 import { TRAILS, trailMask } from '../../../shared/world/trails';
 
@@ -91,7 +91,7 @@ export function heightTexture(hf: Heightfield): THREE.DataTexture {
       const plaza = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), PLAZA_RADIUS - 1, PLAZA_RADIUS + 1.5);
       data[i * 4] = hf.data[i];
       data[i * 4 + 1] = road;
-      data[i * 4 + 2] = Math.max(road, plaza, scorch(x, z), nearAltar(x, z, ALTAR_FLOOR + 0.5) || onFloor(hf, x, z, step * 1.42) ? 1 : 0);
+      data[i * 4 + 2] = Math.max(road, plaza, scorch(x, z), slitherBare(x, z), nearAltar(x, z, ALTAR_FLOOR + 0.5) || onFloor(hf, x, z, step * 1.42) ? 1 : 0);
       data[i * 4 + 3] = 1;
     }
   }
@@ -298,4 +298,27 @@ export function displace(geo: THREE.BufferGeometry, amount: number, seed = 1, sc
 export function isGrassAllowed(hf: Heightfield, x: number, z: number): boolean {
   const h = hf.heightAt(x, z);
   return h > WATER_LEVEL + 1 && roadMask(x, z) < 0.2 && Math.hypot(x, z) > PLAZA_RADIUS + 2;
+}
+
+/** Ống thuôn theo các điểm: thân và cành cây cháy. */
+export function limb(pts: THREE.Vector3[], r: number, sides: number, steps: number, tip = 0.12): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts), pos: number[] = [], idx: number[] = [];
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps, c = curve.getPoint(t), d = curve.getTangent(t);
+    const x = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)).normalize(), y = new THREE.Vector3().crossVectors(d, x);
+    const w = r * (1 - (1 - tip) * t);
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2, q = w * (1 + 0.16 * Math.sin(a * 3 + s * 0.7) + 0.08 * Math.sin(s * 2.3 + k));
+      pos.push(c.x + x.x * Math.cos(a) * q + y.x * Math.sin(a) * q, c.y + x.y * Math.cos(a) * q + y.y * Math.sin(a) * q, c.z + x.z * Math.cos(a) * q + y.z * Math.sin(a) * q);
+      if (s) {
+        const [A, B, C, D] = [(s - 1) * sides + k, (s - 1) * sides + ((k + 1) % sides), s * sides + k, s * sides + ((k + 1) % sides)];
+        idx.push(A, C, B, B, C, D);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }

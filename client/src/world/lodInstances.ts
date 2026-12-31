@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ViewCull } from './viewCull';
 
 /** Vật rải số lượng lớn (cây, đá): gần dùng hình đầy đủ, xa dùng hình thưa, ngoài tầm thì bỏ. */
 export interface LodRange {
@@ -42,7 +43,8 @@ export class LodInstances {
     return this.far ? [this.near, this.far] : [this.near];
   }
 
-  update(cam: THREE.Vector3, player: THREE.Vector3, r: LodRange): void {
+  /** Có `view` thì bỏ vật ngoài khung nhìn; vật quanh người chơi luôn giữ vì bóng của nó có thể đổ vào khung hình. */
+  update(cam: THREE.Vector3, player: THREE.Vector3, r: LodRange, view?: ViewCull): void {
     const M = this.matrices;
     const reach = (r.shadow + 10) ** 2;
     const count = [0, 0];
@@ -52,6 +54,7 @@ export class LodInstances {
         const d = (M[i + 12] - cam.x) ** 2 + (M[i + 14] - cam.z) ** 2;
         if (d > r.radius ** 2) continue;
         if (((M[i + 12] - player.x) ** 2 + (M[i + 14] - player.z) ** 2 < reach) !== (pass === 0)) continue;
+        if (pass === 1 && view && !view.sees(M[i + 12], M[i + 13], M[i + 14])) continue;
         const was = this.thin[i / 16];
         const k = this.far && d > (was ? r.far * LOD_BACK : r.far) ** 2 ? 1 : 0;
         if (k !== was) {
@@ -69,8 +72,13 @@ export class LodInstances {
     meshes.forEach((m, k) => {
       m.count = count[k];
       m.visible = count[k] > 0;
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      // Chỉ gửi phần đầu mảng đang dùng.
+      for (const a of [m.instanceMatrix, m.instanceColor]) {
+        if (!a || !count[k]) continue;
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, count[k] * a.itemSize);
+        a.needsUpdate = true;
+      }
     });
   }
 }

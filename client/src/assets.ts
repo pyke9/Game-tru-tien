@@ -43,6 +43,11 @@ export const BEAST_MODELS: Readonly<Record<string, BeastModelAsset>> = {
   thanh_dieu: { url: '/models/thanh_dieu.glb', height: 0.8, flies: true },
 };
 
+/** Loài mới chỉ có hình V2: thiếu file thì mượn con có dáng gần nhất trong bản phát hành. */
+export const STAND_IN: Readonly<Record<string, string>> = {
+  cu_chuong_hung: 'bach_nha', long_nhan_ngac: 'da_tru', tuyet_ung: 'ngan_linh', tuyet_ho: 'suong_lang', bang_long: 'xa_vuong', bach_ho: 'nguyet_lang', kinh_yeu: 'tinh_quan',
+};
+
 /** Model quái theo id (`shared/data/monsters.ts`), ví dụ `thanh_lang: { url: '/models/thanh_lang.glb', height: 1.2 }`. */
 export const MONSTER_MODELS: Readonly<Record<string, MonsterModelAsset>> = {
   thanh_lang: { url: '/models/thanh_lang.glb', height: 1.3, gait: { Walk: 0.55, Run: 3.9 } },

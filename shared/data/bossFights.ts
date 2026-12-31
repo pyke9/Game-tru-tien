@@ -1,4 +1,5 @@
 import type { MonsterSpecial } from './monsters';
+import { NEW_FIGHTS } from './newBeasts';
 import { ROCK_KING } from './rockKing';
 import { SERPENT_KING } from './serpentKing';
 
@@ -12,5 +13,5 @@ export interface TwoPhaseFight {
   readonly moves: readonly (readonly MonsterSpecial[])[];
 }
 
-const FIGHTS: ReadonlyMap<string, TwoPhaseFight> = new Map([ROCK_KING, SERPENT_KING].map((f) => [f.id, f]));
+const FIGHTS: ReadonlyMap<string, TwoPhaseFight> = new Map([ROCK_KING, SERPENT_KING, ...NEW_FIGHTS].map((f) => [f.id, f]));
 export const twoPhase = (id: string): TwoPhaseFight | undefined => FIGHTS.get(id);

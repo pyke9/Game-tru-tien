@@ -4,6 +4,7 @@ import { readField, type FieldSave } from '../shared/field';
 import { readCultivation, type Cultivation } from '../shared/breakthrough';
 import { readRoot, type ElementId } from '../shared/elements';
 import { readKin, type Kin } from '../shared/kin';
+import { readSketch } from '../shared/sketch';
 import { readPath, type Path } from '../shared/path';
 import { readJourney, type Journey } from '../shared/journey';
 import { encodeAppearance, sanitizeAppearance, type Appearance } from '../shared/appearance';
@@ -60,6 +61,8 @@ export interface CharacterRecord {
   cult?: Cultivation;
   /** Hảo cảm và kỳ ngộ; hồ sơ cũ chưa có. */
   kin?: Kin;
+  /** Yêu thú đã gặp và đã được Tố Lam vẽ; hồ sơ cũ chưa có. */
+  sketch?: import('../shared/sketch').SketchSave;
   /** Pháp tướng và chí nguyện; hồ sơ cũ chưa có. */
   path?: Path;
   /** Linh căn. Thiếu = chưa thức tỉnh, được chọn miễn phí một lần (kể cả nhân vật cũ). */
@@ -95,6 +98,7 @@ export function migrateRecord(r: Partial<CharacterRecord> & { name: string }, lo
     ...(r.journey ? { journey: readJourney(r.journey) } : {}),
     ...(r.cult ? { cult: readCultivation(r.cult) } : {}),
     ...(r.kin ? { kin: readKin(r.kin) } : {}),
+    ...(r.sketch ? { sketch: readSketch(r.sketch) } : {}),
     ...(r.path ? { path: readPath(r.path) } : {}),
     root: readRoot(r.root) ?? undefined,
     id: r.id ?? 0,

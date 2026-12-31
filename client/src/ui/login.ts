@@ -1,3 +1,4 @@
+import { assetUrl } from '../assetCatalog';
 import { APPEARANCE_FIELD_NAMES, encodeAppearance, sanitizeAppearance, type Appearance } from '../../../shared/appearance';
 import { PROTOCOL_VERSION } from '../../../shared/constants';
 import {
@@ -18,6 +19,7 @@ import { CharacterPreview } from './characterPreview';
 import { changeSect, cycle, faceLabel, hairLabel, initCreator, randomize, setParam, type CreatorState } from './creatorState';
 import { esc } from './window';
 import { mountPasswordForm } from './settingsUi';
+import { wardrobeGaps } from '../entities/wardrobeLocal';
 
 const log = createLogger('lobby');
 
@@ -226,6 +228,7 @@ export class Lobby {
         <button class="primary" id="auth-go">Đăng nhập</button>
         <button type="button" id="open-art">Xem tranh nhân vật</button>
         <p class="hint">Mật khẩu được băm (scrypt) trên server; trình duyệt chỉ giữ mã phiên nếu chọn "Ghi nhớ".</p>
+        <p class="hint"><a href="/credits.html" target="_blank">Nguồn mô hình và giấy phép</a></p>
       </div>`;
     const $ = <T extends HTMLElement>(s: string) => this.el.querySelector<T>(s)!;
     const userIn = $<HTMLInputElement>('#auth-user');
@@ -248,7 +251,7 @@ export class Lobby {
       const show = (delta: number) => {
         index = (index + delta + art.length) % art.length;
         const [file, label] = art[index];
-        img.src = `/portraits/${file}.png`;
+        img.src = assetUrl(`/portraits/${file}.png`);
         img.alt = label;
         dialog.querySelector('span')!.textContent = label;
       };
@@ -459,6 +462,7 @@ export class Lobby {
             ${swatchHtml('eye', EYE_COLORS)}
             ${rangeHtml('height', HEIGHT_RANGE)}
             ${rangeHtml('build', BUILD_RANGE)}
+            <p class="ap-gap" role="status" hidden></p>
           </div>
         </div>
         <p class="error" id="create-error"></p>
@@ -493,6 +497,9 @@ export class Lobby {
         if (r.value !== String(v)) r.value = String(v);
         panel.querySelector(`.ap-num[data-k="${r.dataset.k}"]`)!.textContent = `${v}%`;
       });
+      const gap = wardrobeGaps(sectId, ap), note = panel.querySelector<HTMLElement>('.ap-gap')!;
+      note.hidden = !gap;
+      note.textContent = gap ?? '';
       const sect = getSect(sectId);
       if (preview && sect) preview.show(sect, ap);
     };

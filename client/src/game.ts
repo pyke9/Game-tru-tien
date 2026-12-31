@@ -14,7 +14,12 @@ import * as THREE from 'three';
 import { INTERP_DELAY_TICKS, SIM_DT, SIM_HZ } from '../../shared/constants';
 import { moveModifiers, playersHostile } from '../../shared/combat';
 import { getItem } from '../../shared/data/items';
-import { MONSTERS } from '../../shared/data/monsters';
+import { MONSTERS, attacksOnSight } from '../../shared/data/monsters';
+import { npcPlaces } from './npcPlaces';
+import { alertAt, banterAt } from '../../shared/npcLife';
+import { Residents } from './world/residents';
+import { NpcBubble } from './ui/npcBubble';
+import type { Guest } from './entities/motion/lookAt';
 import { NPCS, NPC_INTERACT_RANGE, getNpc } from '../../shared/data/npcs';
 import { FACTION_NAMES, getSect } from '../../shared/data/sects';
 import { sectSkills, type SkillDef } from '../../shared/data/skills';
@@ -31,6 +36,10 @@ import {
   FLAG_MEDITATE,
   FORM_SHIFT,
   FLAG_STANCE,
+  FLAG_FORAGE,
+  FLAG_REST,
+  FLAG_LEADER,
+  FLAG_DECOY,
   FLAG_STEALTH,
   type CharacterInfo,
   type CombatEvent,
@@ -148,6 +157,9 @@ const TAB_RANGE = 40;
 /** Hai mẫu liên tiếp cách nhau hơn mức này coi là server dịch chuyển tức thời. */
 const SNAP_DIST = 4;
 
+/** Giữa quảng trường. */
+const PLAZA = { x: 0, z: 0 };
+
 /**
  * Vòng lặp game phía client.
  * - Nhân vật mình: dự đoán ngay bằng stepMovement, server xác nhận rồi đối chiếu.
@@ -170,6 +182,10 @@ export class Game {
   private quality: GfxQuality = 'high';
   /** Đếm ngược tới lần gán LOD kế tiếp (mỗi `LOD_INTERVAL` giây). */
   private lodTimer = 0;
+  private readonly bubble: NpcBubble;
+  private readonly residents: Residents;
+  /** NPC đang được giữ chân, đã báo server. */
+  private heldNpc: string | null = null;
   private input: Input;
   private hf: Heightfield;
   private fx: FxManager;
@@ -327,6 +343,7 @@ export class Game {
     this.post = new PostFx(this.renderer, this.scene, this.camera);
     this.nearShadow = new NearShadow(this.scene, this.renderer, this.env.sun);
     this.nearShadow.receive(this.env.terrain);
+    npcPlaces.reset(() => this.conn.serverNow(), welcome.npcs);
     this.weather = new WeatherRenderer(this.scene, welcome.env.weather[0]);
     this.applyQuality(loadQuality());
     this.input = new Input(this.renderer.domElement);
@@ -408,6 +425,8 @@ export class Game {
       this.ui.shopNpc = null;
       this.bagWin.render();
     });
+    this.bubble = new NpcBubble(uiRoot);
+    this.residents = new Residents(this.scene, (x, z) => this.hf.heightAt(x, z));
     this.forgeWin = new ForgeWindow(uiRoot, this.ui, actions, () => this.refreshWindows());
     this.guildWin = new GuildWindow(uiRoot, this.ui, actions, () => this.self.name, (id) => this.setTarget(id));
     this.dialog = new NpcDialog(uiRoot, this.ui, actions, (id, kind) => {
@@ -458,7 +477,7 @@ export class Game {
     });
     this.kinWin = new KinWindow(uiRoot, this.ui, (npc) => {
       const n = getNpc(npc)!;
-      this.autoPilot.travelTo(n, n.name);
+      this.autoPilot.travelTo(() => npcPlaces.at(n.id), n.name);
     });
     this.fate = new FateUi(this.scene, this.hf, uiRoot, quests, this.ui, {
       choose: (choice) => {
@@ -615,6 +634,7 @@ export class Game {
     this.listen('bossSchedule', m => this.bossUi.setSchedule(m));
     this.listen('snap', (m) => this.onSnap(m));
     this.listen('welcome', (m) => this.onWelcome(m));
+    this.listen('npcs', (m) => (npcPlaces.view = m.v));
     this.listen('weather', (m) => this.onWeather(m));
     this.listen('pong', (m) => (this.ping = Date.now() - m.c));
     this.listen('pjoin', (m) => {
@@ -743,6 +763,10 @@ export class Game {
       this.ui.kin = m.view;
       this.refreshWindows();
     });
+    this.listen('sketch', (m) => {
+      this.ui.sketch = m.view;
+      this.refreshWindows();
+    });
     this.listen('path', (m) => {
       this.ui.path = m.view;
       this.pathWin.render();
@@ -828,6 +852,8 @@ export class Game {
     this.dangerCue.dispose();
     this.deployables.dispose();
     for (const npc of this.npcs) npc.dispose();
+    this.residents.dispose();
+    this.bubble.dispose();
     for (const h of this.owned.values()) h.drop();
     this.nearShadow.dispose();
     window.removeEventListener('resize', this.onResize);
@@ -1244,6 +1270,20 @@ export class Game {
           this.hud.chargeHint('Né ngang · Shift + phím di chuyển');
         }
         return;
+      case 'rise': {
+        const v = this.viewOf(ev.s);
+        if (!(v instanceof MonsterView)) return;
+        v.rise(ev.t);
+        audio.play('gather', 1, { at: v.root.position, other: true });
+        return;
+      }
+      case 'howl': {
+        const v = this.viewOf(ev.s);
+        if (!v) return;
+        audio.play('gather', 0.8, { at: v.root.position, other: true });
+        if (Math.hypot(v.root.position.x - this.state.x, v.root.position.z - this.state.z) < 20) this.hud.chargeHint('Đầu đàn gọi bầy · hạ nó thì bầy tản');
+        return;
+      }
       case 'tgx':
         this.telegraphs.cancel(ev.s);
         return;
@@ -1483,7 +1523,7 @@ export class Game {
   // ======================= NPC & vật phẩm =======================
 
   private npcDistance(id: string): number {
-    const n = getNpc(id)!;
+    const n = npcPlaces.at(id);
     return Math.hypot(this.state.x - n.x, this.state.z - n.z);
   }
 
@@ -1787,6 +1827,7 @@ export class Game {
     buildQueue.run();
     if (!this.glLost) {
       this.updateNearShadows();
+      this.env.frame(this.camera, this.selfAvatar.root.position);
       this.post.adapt(dt);
       this.post.render();
     }
@@ -1948,7 +1989,7 @@ export class Game {
     this.lodTimer = 0;
     this.env.setQuality(preset);
     this.post.setQuality(preset);
-    setGlowQuality(q);
+    setGlowQuality(q, preset !== 'low');
     this.renderer.shadowMap.enabled = g.shadowSize > 0;
     this.renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (this.nearShadow) this.nearShadow.setQuality(q);
@@ -1962,15 +2003,41 @@ export class Game {
   }
 
   private nearNpcs(): void {
-    for (const n of this.npcs) n.setNear(Math.hypot(n.def.x - this.state.x, n.def.z - this.state.z));
+    for (const n of this.npcs) n.setNear(this.npcDistance(n.def.id));
   }
 
   private updateNpcs(dt: number): void {
     this.nearNpcs();
+    const guests: Guest[] = [];
+    const greet = (id: number, a: Avatar) => { if (a.root.visible) guests.push({ id, x: a.root.position.x, y: a.root.position.y + a.height * 0.9, z: a.root.position.z }); };
+    if (!this.me?.dead) guests.push({ id: this.selfId, x: this.state.x, y: this.state.y + this.selfAvatar.height * 0.9, z: this.state.z });
+    for (const [id, e] of this.entities) if (e.view instanceof Avatar && !e.view.dead) greet(id, e.view);
+    // Người chơi bắt chuyện với một trong hai thì lời giữa họ dừng ngay, không đợi server trả lời.
+    const now = npcPlaces.now(), chat = banterAt(npcPlaces.view, now);
+    const banter = chat && this.heldNpc !== chat.who && this.heldNpc !== chat.other ? chat : null;
+    const cry = alertAt(npcPlaces.view, now), alarm = cry && this.heldNpc !== cry.who ? cry : null;
+    const say: Parameters<NpcBubble['update']>[4][number][] = [];
     for (const n of this.npcs) {
-      n.setVisible((n.def.x-this.state.x)**2+(n.def.z-this.state.z)**2 < GFX[this.preset].npcDist**2);
-      if(n.root.visible) n.update(dt,this.time,this.state,this.dialog.isOpen && this.dialog.npc?.id===n.def.id);
+      n.setVisible(this.npcDistance(n.def.id) < GFX[this.preset].npcDist);
+      const at = npcPlaces.at(n.def.id);
+      const mine = this.dialog.isOpen && this.dialog.npc?.id === n.def.id;
+      // Đang trò chuyện với NPC khác thì quay về phía người đó, tới lượt mới nói.
+      const mate = !mine && banter && (banter.who === n.def.id ? banter.other : banter.other === n.def.id ? banter.who : null);
+      // Hô báo động thì đứng quay vào quảng trường; còn đang chạy về chốt thì vừa chạy vừa hô.
+      const calling = !mine && alarm?.who === n.def.id && !at.moving;
+      const speech = mine ? this.dialog.speech(this.time) : calling ? 'speak' : mate && banter.who === n.def.id && banter.speaking ? 'speak' : 'listen';
+      if(n.root.visible) n.update(dt,this.time,mate ? npcPlaces.at(mate) : calling ? PLAZA : this.state,mine || !!mate || calling, speech, { ...at, y: this.hf.heightAt(at.x, at.z), dark: this.env.night }, guests);
     }
+    const talkTo = this.dialog.isOpen && this.dialog.npc ? npcPlaces.at(this.dialog.npc.id) : null;
+    this.residents.update(dt, this.time, this.state, this.camera.position, GFX[this.preset].npcDist, this.env.night || this.weather.state.kind === 'rain', guests, talkTo);
+    // Nhường chỗ cho hội thoại, cửa hàng và lúc giao chiến; đứng xa thì không hiện.
+    const quiet = this.dialog.isOpen || this.shopWin.isOpen || this.forgeWin.isOpen || !!this.me?.combat;
+    const speaker = banter?.speaking && !quiet && this.npcDistance(banter.who) < 18 ? this.npcs.find((n) => n.def.id === banter.who) : undefined;
+    if (speaker?.root.visible) say.push({ id: speaker.def.id, name: speaker.def.name, text: banter!.text, at: speaker.bubbleAt });
+    // Báo động nghe xa hơn chuyện trò, và chen được cả lúc giao chiến.
+    const herald = alarm && !this.dialog.isOpen && !this.shopWin.isOpen && !this.forgeWin.isOpen && this.npcDistance(alarm.who) < 34 ? this.npcs.find((n) => n.def.id === alarm.who) : undefined;
+    if (herald?.root.visible) say.push({ id: herald.def.id, name: herald.def.name, text: alarm!.text, at: herald.bubbleAt });
+    this.bubble.update(dt, this.camera, innerWidth, innerHeight, say);
     const near = this.nearestNpc();
     const text = near && !this.dialog.isOpen && !this.shopWin.isOpen && !this.forgeWin.isOpen ? `[E] Nói chuyện với ${getNpc(near)!.name}` : this.fieldHint(near);
     if (this.interactHint.textContent !== text) {
@@ -1981,9 +2048,12 @@ export class Game {
     if (this.dialog.isOpen && this.dialog.npc && this.npcDistance(this.dialog.npc.id) > NPC_INTERACT_RANGE + 2) this.dialog.close();
     if (this.shopWin.isOpen && this.ui.shopNpc && this.npcDistance(this.ui.shopNpc) > NPC_INTERACT_RANGE + 2) this.shopWin.close();
     if (this.forgeWin.isOpen && this.forgeWin.npc && this.npcDistance(this.forgeWin.npc) > NPC_INTERACT_RANGE + 2) this.forgeWin.close();
+    const held = (this.dialog.isOpen && this.dialog.npc?.id) || (this.shopWin.isOpen && this.ui.shopNpc) || (this.forgeWin.isOpen && this.forgeWin.npc) || null;
+    if (held !== this.heldNpc) this.conn.send({ t: 'npc_hold', npc: (this.heldNpc = held) });
     this.tracker.update(this.state, this.orbit.yaw);
     this.mapWin.update(performance.now());
     this.travel.move(this.state);
+    this.travel.live(this.state, dt, this.time);
     this.field.update(dt, this.time, this.nowTick, this.state, this.orbit.yaw);
     const cap = breakthroughAt(realmForLevel(this.self.level).maxLevel);
     this.cultWin.update({
@@ -2091,7 +2161,12 @@ export class Game {
       if (e.view instanceof Avatar) {
         e.view.setPk((sample.flags & FLAG_PK) !== 0);
         e.view.setForm((sample.flags >> FORM_SHIFT) & 3);
-      } else if (e.view instanceof MonsterView) e.view.setStance((sample.flags & FLAG_STANCE) !== 0);
+      } else if (e.view instanceof MonsterView) {
+        e.view.setStance((sample.flags & FLAG_STANCE) !== 0);
+        e.view.setHabit(sample.flags & FLAG_REST ? 'rest' : sample.flags & FLAG_FORAGE ? 'forage' : null);
+        e.view.setLeader((sample.flags & FLAG_LEADER) !== 0);
+        e.view.setDecoy((sample.flags & FLAG_DECOY) !== 0);
+      }
       e.view.setHp(sample.hp);
       if (e.snapFrom !== null && renderTick > e.snapFrom) {
         e.snapFrom = null;
@@ -2145,7 +2220,8 @@ export class Game {
         hpPct: v.hpPct,
         hostile,
         dead: v.dead,
-        subtitle: v instanceof SummonView ? 'Đơn vị triệu hồi' : v.def.boss ? 'Thủ lĩnh' : v.def.aggressive ? 'Quái chủ động tấn công' : 'Quái bị động',
+        subtitle: v instanceof SummonView ? 'Đơn vị triệu hồi' :
+          `${v.def.boss ? 'Thủ lĩnh' : 'Quái'} · ${attacksOnSight(v.def, v.level) ? 'Chủ động tấn công' : 'Không đánh trước'}`,
       };
     } else {
       const a = v as Avatar;

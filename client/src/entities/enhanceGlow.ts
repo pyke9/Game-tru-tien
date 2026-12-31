@@ -17,10 +17,12 @@ import {
  */
 
 /** Gfx_Quality hiện tại cho mọi model; Game đặt trong `applyQuality`, Showroom đặt bằng nút. */
-export const glowQuality: { q: GlowQuality } = { q: 'high' };
+export const glowQuality: { q: GlowQuality; edge: boolean } = { q: 'high', edge: true };
 
-export function setGlowQuality(q: GlowQuality): void {
+/** `edge`: có vẽ viền phẩm chất vũ khí không; mức Vừa vẫn vẽ, mức Thấp tắt. */
+export function setGlowQuality(q: GlowQuality, edge = q === 'high'): void {
   glowQuality.q = q;
+  glowQuality.edge = edge;
 }
 
 const MAX_PARTICLES = 40;

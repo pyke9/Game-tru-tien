@@ -180,6 +180,9 @@ it('opens with a leap, keeps the roar, advances once and can be pulled again',as
     expect(boss.pendingSpecial).toBeNull();
     p.state = at(-234,-130);
     world.step();
+    expect(boss.threat.size).toBe(0);
+    world.combat.applyDamage(p, boss, { amount: 1, miss: false, crit: false }, false);
+    world.step();
     world.step();
     expect(boss.pendingSpecial?.skill.shape).toBe('line');
   } finally { await env.close(); }

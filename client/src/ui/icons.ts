@@ -1,6 +1,7 @@
 import type { StatusType } from '../../../shared/combat';
 import type { ItemDef } from '../../../shared/data/items';
 import type { SkillDef } from '../../../shared/data/skills';
+import { photo, skillPhoto } from './jadeIcons';
 import { ELEMENTS, skillElement, type ElementId } from '../../../shared/elements';
 
 /**
@@ -242,5 +243,5 @@ export function itemGlyph(def: Pick<ItemDef, 'id' | 'slot' | 'sectId'>): Glyph |
 export function skillIcon(sk: SkillDef, root: ElementId | null | undefined): string {
   const e = skillElement(sk, root);
   const id = SKILL_GLYPHS[sk.id];
-  return `<span class="sk-icon${e === 'all' ? ' all' : ''}" style="--el:${e && e !== 'all' ? ELEMENTS[e].css : 'var(--text)'}">${id ? glyph(id) : sk.name}</span>`;
+  return `<span class="sk-icon${e === 'all' ? ' all' : ''}" style="--el:${e && e !== 'all' ? ELEMENTS[e].css : 'var(--text)'}">${id ? glyph(id) : sk.name}${photo(skillPhoto(sk.id))}</span>`;
 }

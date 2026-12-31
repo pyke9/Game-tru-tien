@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Group, Mesh, type MeshStandardMaterial, type Object3D, type Texture } from 'three';
 import { getMonster } from '../shared/data/monsters';
+import { getNpc } from '../shared/data/npcs';
 import { getSect } from '../shared/data/sects';
 import { defaultAppearance } from '../shared/appearance';
 import { MONSTER_MODELS } from '../client/src/assets';
@@ -17,7 +18,7 @@ beforeEach(() => {
   // Hình tạm của người vẽ bằng canvas, Node không có: chỉ cần biết nó được dựng và được gỡ.
   vi.doMock('../client/src/entities/characterModel', async (original) => ({
     ...(await original<object>()),
-    CharacterModel: class CharacterModel { root = new Group(); setGear() {} setLod() {} dispose() {} },
+    CharacterModel: class CharacterModel { root = new Group(); setGear() {} setBlinkSeed() {} setLod() {} dispose() {} },
   }));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -80,6 +81,35 @@ describe('thử lại model lỗi', () => {
     expect(api.proceduralFactory.monster(getMonster('thanh_lang')!).constructor.name).toBe('GltfMonster');
     for (const v of [monster, man, woman, late]) v.dispose();
     horse.dispose();
+  }, 60_000);
+
+  // R1: trước đây nhận Tố Lam bằng màu áo, nên đổi màu là mất trâm và ai mặc trùng màu cũng thành Tố Lam.
+  it('Tố Lam và Ngọc Thảo giữ đúng nét riêng khi đảo màu áo và khi tải lại model', async () => {
+    const { lib } = await setup();
+    const { NpcView } = await import('../client/src/entities/npcView');
+    let down = true;
+    const q = lib.startModels({}, async (url) => (base(url) === 'ngoc_thao' && down ? offline() : fromDisk(url)));
+    const lam = getNpc('to_lam')!, smith = getNpc('han_thiet')!;
+    // Ngọc Thảo mượn hồ sơ của người khác như trong `ui/travel.ts`.
+    const views = [
+      new NpcView(lam, 0),
+      new NpcView({ ...lam, robe: 0x5a4636, trim: 0xffffff }, 0),
+      new NpcView({ ...smith, name: 'Thương nhân Ngọc Thảo', robe: lam.robe, trim: lam.trim }, 0, undefined, 'trader'),
+    ];
+    const parts = (v: { root: Object3D }) => { const r: string[] = []; v.root.traverse((o) => void (/^(Crest|Mantle)_/.test(o.name) && r.push(o.name))); return r.sort(); };
+    const LAM = ['Crest_to_lam', 'Mantle_to_lam'], right = [LAM, LAM, ['Mantle_ngoc_thao']];
+    for (const v of views) v.setNear(5);
+    await calm(q);
+    expect(views.map(parts)).toEqual([[], [], []]);
+    down = false;
+    lib.retryModels();
+    await calm(q);
+    expect(views.map(parts)).toEqual(right);
+    // Đi xa rồi quay lại, và người tạo mới khi file đã sẵn: vẫn đúng.
+    for (const v of views) { v.setDistance(1000); v.setDistance(3); }
+    const again = [new NpcView({ ...lam, robe: 1 }, 0), new NpcView({ ...smith, robe: lam.robe }, 0, undefined, 'trader')];
+    expect([...views, ...again].map(parts)).toEqual([...right, LAM, ['Mantle_ngoc_thao']]);
+    for (const v of [...views, ...again]) v.dispose();
   }, 60_000);
 
   it('hỏng file kiếm chung không làm mất model người', async () => {

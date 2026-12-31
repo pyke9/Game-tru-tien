@@ -1,4 +1,4 @@
-﻿import {build} from 'esbuild';
+import {build} from 'esbuild';
 import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,existsSync,statSync} from 'node:fs';
@@ -6,11 +6,14 @@ import {tmpdir} from 'node:os';
 import sharp from 'sharp';
 const stance=process.argv.includes('--stance');
 const people=process.argv.includes('--people');
+const pair=process.argv.includes('--pair');
+const work=process.argv.includes('--work');
+const rest=process.argv.includes('--rest');
 const faces=people||process.argv.includes('--faces');
-const portrait=faces||process.argv.includes('--portrait');
-const dir=people?'reference/reports/people/':faces?'reference/reports/faces/':portrait?'reference/reports/portraits/':stance?'reference/reports/stances/':'reference/reports/materials/';
+const portrait=work||rest||pair||faces||process.argv.includes('--portrait');
+const dir=work?'reference/reports/work/':rest?'reference/reports/rest/':pair?'reference/reports/pair/':people?'reference/reports/people/':faces?'reference/reports/faces/':portrait?'reference/reports/portraits/':stance?'reference/reports/stances/':'reference/reports/materials/';
 mkdirSync(dir,{recursive:true});
-const bundle=await build({entryPoints:[portrait?'tools/reference/portrait-entry.mjs':stance?'tools/reference/stance-entry.mjs':'tools/reference/material-entry.mjs'],bundle:true,write:false,define:{'import.meta.env.DEV':'true','import.meta.env.PEOPLE':String(people),'import.meta.env.FACES':String(faces)},format:'esm'});
+const bundle=await build({entryPoints:[work?'tools/reference/work-entry.mjs':rest?'tools/reference/rest-entry.mjs':pair?'tools/reference/pair-entry.mjs':portrait?'tools/reference/portrait-entry.mjs':stance?'tools/reference/stance-entry.mjs':'tools/reference/material-entry.mjs'],bundle:true,write:false,define:{'import.meta.env.DEV':'true','import.meta.env.PEOPLE':String(people),'import.meta.env.FACES':String(faces)},format:'esm'});
 let finish,fail;
 const done=new Promise((ok,no)=>{finish=ok;fail=no});
 const http=createServer(async(req,res)=>{
@@ -38,7 +41,7 @@ try{
  console.log(stats);writeFileSync(dir+'stats.json',JSON.stringify(stats,null,2));
  if(stance)writeFileSync(dir+'index.html',readFileSync('tools/reference/stances.html'));
  const thumbs=[];
- const width=portrait?260:stance?300:360,height=portrait?260:stance?300:203,cols=portrait?4:stance?3:2;
+ const width=work?320:rest?260:pair?400:portrait?260:stance?300:360,height=work?400:rest?390:pair?400:portrait?260:stance?300:203,cols=work?5:rest?6:pair?3:portrait?4:stance?3:2;
  for(const [key,data] of Object.entries(shots)){
    const bytes=Buffer.from(data.split(',')[1],'base64');
    writeFileSync(dir+key+'.png',bytes);

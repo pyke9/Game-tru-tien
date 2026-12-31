@@ -114,6 +114,13 @@ export class TravelUi {
     this.panel.hidden=!this.panel.hidden;
     if(this.latest&&!this.panel.hidden) this.draw(...this.latest);
   }
+  /** Thương nhân đổi trạm theo máy chủ: chỉ tải hình khi lại gần, gần mới thở và chớp mắt. */
+  live(p:Pos,dt:number,time:number) {
+    if(!this.root.visible) return;
+    const at=this.trader.root.position, far=Math.hypot(at.x-p.x,at.z-p.z);
+    this.trader.setNear(far);
+    if(far<60) this.trader.idle(dt,time);
+  }
   move(p:Pos) {
     if(this.halo.visible) this.halo.position.set(p.x,p.y,p.z);
     const v=this.latest?.[0];

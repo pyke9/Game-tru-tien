@@ -231,6 +231,36 @@ describe('H3 · Săn Mồi của Lang Vương', () => {
     expect(boss.statuses.some((s) => s.name === 'Choáng sau va chạm')).toBe(true);
   });
 
+  /** Mọi đòn đều qua phép tung né tránh: cấp 12 né được khoảng 2% số đòn. `0.5` là trúng thường, `0.999` là né được. */
+  const roll = (v: number) => { world().combat['rng'] = () => v; };
+  /** Tụ Hắc Phong Tuyệt Sát với người chơi đứng tại chỗ; trả kết quả của đòn đó lên người chơi. */
+  async function finale(x: number, z: number, luck: number) {
+    const { p, boss } = await arena();
+    roll(luck);
+    put(p, x, z);
+    boss.hp = Math.floor(boss.maxHp * 0.15);
+    boss.attackReadyTick = 1e9;
+    p.hp = 20;
+    const hits: string[] = [];
+    const emit = world().combat.emit.bind(world().combat);
+    vi.spyOn(world().combat, 'emit').mockImplementation((e, at) => { if (e.k === 'hit' && e.d === p.id && e.s === boss.id) hits.push(e.h); emit(e, at); });
+    world().step();
+    expect(boss.pendingSpecial!.skill.name).toBe('Hắc Phong Tuyệt Sát');
+    // Bỏ hai con sói con để chỉ còn đúng một đòn.
+    for (const [id, m] of world().monsters.monsters) if (m !== boss) world().monsters.monsters.delete(id);
+    while (boss.pendingSpecial) world().step();
+    return { alive: p.alive, hits };
+  }
+  it('tuyệt kỹ: đứng trống thì gục', async () => {
+    expect(await finale(-234, -129, 0.5)).toEqual({ alive: false, hits: ['dmg'] });
+  });
+  it.each([['đông', -222], ['tây', -246]])('tuyệt kỹ: núp sau đá phía %s thì sống mà không cần may mắn', async (_, x) => {
+    expect(await finale(x as number, -135, 0.5)).toEqual({ alive: true, hits: [] });
+  });
+  it('tuyệt kỹ: đứng trống mà sống thì chỉ có thể do chỉ số né, và máy chủ báo là trượt', async () => {
+    expect(await finale(-234, -129, 0.999)).toEqual({ alive: true, hits: ['miss'] });
+  });
+
   /** Ba lượt thua cố ý: mỗi lượt bỏ qua một cảnh báo, máy chủ phải gọi đúng tên đòn kết liễu. */
   it.each([
     ['đứng yên trước vệt đỏ', 'Săn Mồi', 2, 0.4],
@@ -238,6 +268,7 @@ describe('H3 · Săn Mồi của Lang Vương', () => {
     ['không núp khi tụ tuyệt kỹ', 'Hắc Phong Tuyệt Sát', 2, 0.15],
   ])('ghi nguyên nhân chết: %s → %s', async (_, move, phase, part) => {
     const { p, boss } = await arena();
+    roll(0.5);
     const notes: string[] = [];
     vi.spyOn(world(), 'notify').mockImplementation((who, text) => { if (who === p) notes.push(text); });
     boss.phase = phase as number;

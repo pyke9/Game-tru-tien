@@ -1,3 +1,4 @@
+import { NEW_BEASTS, NEW_ZONES } from './newBeasts';
 import { HUNTING_GROUNDS } from './monsters';
 /**
  * Bảng rơi đồ theo loại quái. Mỗi dòng tung xúc xắc độc lập.
@@ -155,6 +156,21 @@ export const LOOT: Record<string, LootTable> = {
     ],
   },
 };
+
+/** Loài mới chỉ rơi đồ đã có, nên bản không thả chúng cũng đọc được mọi file lưu. */
+for (const z of NEW_ZONES) {
+  const def = NEW_BEASTS.find((m) => m.id === z.monsterId)!, tier = z.minLevel < 31 ? 4 : z.minLevel < 46 ? 5 : z.minLevel < 61 ? 6 : 7;
+  const base = z.minLevel * (def.boss ? 8 : 1);
+  LOOT[z.monsterId] = {
+    gold: [base, base * 2],
+    drops: [
+      { item: 'mat_tier_' + tier, chance: def.boss ? 1 : 0.4, min: 1, max: def.boss ? 4 : 1 },
+      { item: 'mat_luyen_thach', chance: def.boss ? 1 : 0.12, ...(def.boss ? { min: 2, max: 4 } : {}) },
+      { item: def.damageType === 'magic' ? 'pot_mp_3' : 'pot_hp_3', chance: 0.08 },
+      { weaponTier: tier, chance: def.boss ? 0.25 : 0.015 },
+    ],
+  };
+}
 
 for (const g of HUNTING_GROUNDS) {
   const boss = g.monster.boss;

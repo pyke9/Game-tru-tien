@@ -16,6 +16,7 @@ export interface GameServices {
   daily?: Pick<import('./daily').DailySystem,'onCollect'>;
   cultivation?: Pick<import('./cultivation').CultivationSystem,'addMind'>;
   kin?: Pick<import('./kin').KinSystem,'perk'>;
+  npcLife?: Pick<import('./npcLife').NpcLife, 'spot'>;
   path?: Pick<import('./path').PathSystem,'mod'>;
   achievements?: Pick<import('./achievement').AchievementSystem,'check'>;
   readonly tick: number;
@@ -56,7 +57,8 @@ export class ItemSystem {
       this.svc.notify(p, 'Bạn đã trọng thương.', 'fail');
       return null;
     }
-    if (Math.hypot(p.state.x - npc.x, p.state.z - npc.z) > NPC_INTERACT_RANGE + 1) {
+    const at = this.svc.npcLife?.spot(npc) ?? npc;
+    if (Math.hypot(p.state.x - at.x, p.state.z - at.z) > NPC_INTERACT_RANGE + 1) {
       this.svc.notify(p, `Hãy lại gần ${npc.name}.`, 'fail');
       return null;
     }

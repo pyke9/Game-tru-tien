@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BossPose } from '../../../shared/data/monsters';
-import type { AttackState, Lod, MonsterView } from './modelApi';
+import type { AttackState, Lod, MonsterHabit, MonsterView } from './modelApi';
 import { holdModel } from './modelLibrary';
 import type { Hold } from './modelQueue';
 
@@ -10,6 +10,8 @@ export class LazyMonster implements MonsterView {
   private view: MonsterView | null = null;
   private lod: Lod = 'full';
   private stance = false;
+  private habit: MonsterHabit = null;
+  private leader = false;
   private readonly hold: Hold;
 
   constructor(key: string, readonly height: number, private readonly make: () => MonsterView, now = false) {
@@ -21,6 +23,8 @@ export class LazyMonster implements MonsterView {
     const view = this.make();
     view.setLod?.(this.lod);
     view.setStance?.(this.stance);
+    view.setHabit?.(this.habit);
+    view.setLeader?.(this.leader);
     this.view = view;
     this.root.add(view.root);
     if (!old) return;
@@ -34,6 +38,15 @@ export class LazyMonster implements MonsterView {
     this.stance = on;
     this.view?.setStance?.(on);
   }
+  setHabit(h: MonsterHabit): void {
+    this.habit = h;
+    this.view?.setHabit?.(h);
+  }
+  setLeader(on: boolean): void {
+    this.leader = on;
+    this.view?.setLeader?.(on);
+  }
+  rise(sec: number): void { this.view?.rise?.(sec); }
   dash(): void { (this.view?.dash ?? this.view?.playAttack)?.call(this.view); }
   setLod(l: Lod): void {
     this.lod = l;

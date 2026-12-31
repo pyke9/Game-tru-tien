@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CREST_RISE } from './crests';
 import { FORMS } from '../../../shared/path';
 import { DharmaView } from './dharmaView';
-import { getMonster, type MonsterDef, type BossPose } from '../../../shared/data/monsters';
+import { attacksOnSight, getMonster, type MonsterDef, type BossPose } from '../../../shared/data/monsters';
 import { FACTION_NAMES, getSect, type SectDef } from '../../../shared/data/sects';
 import type { CharacterInfo } from '../../../shared/protocol';
 import { appearanceError, decodeAppearance, defaultAppearance, type Appearance } from '../../../shared/appearance';
@@ -16,8 +16,11 @@ import {
   type CharacterView,
   type GearVis,
   type ModelFactory,
+  type MonsterHabit,
   type MonsterView as MonsterModelView,
 } from './modelApi';
+import { holdModel } from './modelLibrary';
+import type { Hold } from './modelQueue';
 import type { LookCandidates } from './motion/lookAt';
 import type { Lod as LodLevel } from './lod';
 import { ELEMENTS, monsterElement, type ElementId } from '../../../shared/elements';
@@ -315,7 +318,7 @@ export class MonsterView implements UnitView {
     this.model = factory.monster(this.def);
     this.height = this.model.height;
     this.root.add(this.model.root);
-    const nameColor = this.def.boss ? '#ffb347' : this.def.aggressive ? '#ff7b6b' : '#f5e27a';
+    const nameColor = this.def.boss ? '#ffb347' : attacksOnSight(this.def, level) ? '#ff7b6b' : '#f5e27a';
     this.element = this.def.noElement ? null : monsterElement(this.def.id);
     const el = this.element && ELEMENTS[this.element];
     this.tag = createNameTag(this.def.name, `${this.def.boss ? 'Thủ lĩnh · ' : ''}Cấp ${level}`, nameColor, null, false, undefined, el ? { text: el.name, color: el.css } : undefined);
@@ -351,6 +354,36 @@ export class MonsterView implements UnitView {
 
   setStance(on: boolean): void {
     this.model.setStance?.(on);
+  }
+
+  setHabit(h: MonsterHabit): void {
+    this.model.setHabit?.(h);
+  }
+
+  /** Bộ giáp đầu đàn tải khi có con cần; bảng tên nhích lên để không lẫn vào gai. */
+  private armor: Hold | null = null;
+  setLeader(on: boolean): void {
+    if (!on || this.armor) return;
+    this.armor = holdModel(`giap:${this.def.id}`);
+    this.model.setLeader?.(true);
+    this.tag.position.y += 0.3 * this.def.scale;
+    this.hpBar.sprite.position.y += 0.3 * this.def.scale;
+  }
+
+  /** Vầng gương dưới chân Kính Yêu thật; bóng giả không có. */
+  private glass: THREE.Mesh | null = null;
+  setDecoy(on: boolean): void {
+    if (this.def.id !== 'kinh_yeu') return;
+    if (!this.glass) {
+      if (on) return;
+      this.glass = mirrorPool(1.25 * this.def.scale);
+      this.root.add(this.glass);
+    }
+    this.glass.visible = !on && !this.dead;
+  }
+
+  rise(sec: number): void {
+    this.model.rise?.(sec);
   }
 
   /** Đang trong cú lao: đòn trúng tính theo chỗ thân quét qua, không theo khung của đòn đánh thường. */
@@ -393,9 +426,41 @@ export class MonsterView implements UnitView {
   dispose(): void {
     disposeSprite(this.tag);
     this.hpBar.dispose();
+    this.armor?.drop();
+    this.glass?.geometry.dispose();
     this.model.dispose();
     this.hitProxy.geometry.dispose();
   }
+}
+
+let glassMaterial: THREE.MeshBasicMaterial | null = null;
+/** Đĩa gương nằm sát đất: viền bạc, trong loang ánh tím. Chất liệu dùng chung. */
+function mirrorPool(radius: number): THREE.Mesh {
+  if (!glassMaterial) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d')!, fill = g.createRadialGradient(128, 128, 6, 128, 128, 126);
+    for (const [at, color] of [[0, 'rgba(120,92,190,.75)'], [0.6, 'rgba(66,48,120,.6)'], [0.8, 'rgba(104,86,170,.55)'], [0.86, 'rgba(196,186,236,.95)'], [0.9, 'rgba(120,104,176,.8)'], [0.95, 'rgba(180,164,232,.9)'], [1, 'rgba(120,96,190,0)']] as const) fill.addColorStop(at, color);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 256, 256);
+    // Hai vệt sáng chéo để đọc ra mặt gương, không lẫn với vòng báo đòn.
+    g.lineCap = 'round';
+    for (const [w, y, a] of [[16, 0, 0.34], [7, 26, 0.24]] as const) {
+      g.strokeStyle = `rgba(214,206,255,${a})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(72, 150 + y);
+      g.lineTo(156, 66 + y);
+      g.stroke();
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    glassMaterial = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  }
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(radius, 40).rotateX(-Math.PI / 2), glassMaterial);
+  pool.position.y = 0.12;
+  pool.renderOrder = 2;
+  return pool;
 }
 
 function disposeSprite(s: THREE.Sprite): void {

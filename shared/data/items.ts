@@ -120,11 +120,14 @@ function weaponBonus(sectId: string, p: number): StatBonus {
   return b;
 }
 
+/** Phẩm chất của trang bị theo bậc. */
+export const rarityOfTier = (tier: number): Rarity => (tier >= 6 ? 'epic' : tier === 5 ? 'rare' : tier === 4 ? 'fine' : 'common');
+
 function buildEquipment(): ItemDef[] {
   const out: ItemDef[] = [];
   for (const t of TIERS) {
     const p = t.power;
-    const rarity: Rarity = t.tier >= 6 ? 'epic' : t.tier === 5 ? 'rare' : t.tier === 4 ? 'fine' : 'common';
+    const rarity = rarityOfTier(t.tier);
     const price = r(20 * p * p);
     for (const sect of SECTS) {
       out.push({

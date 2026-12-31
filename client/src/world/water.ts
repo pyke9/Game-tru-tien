@@ -119,7 +119,7 @@ export function fragmentShader(useReflection: boolean): string {
 
       vec3 n = normalize(vec3(-g.x * 0.25, 1.0, -g.y * 0.25));
       vec3 v = normalize(cameraPosition - vWPos);
-      float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+      float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
 
       // Phản chiếu: ảnh thật (Cao) hoặc màu trời (Thấp).
       vec3 reflection;

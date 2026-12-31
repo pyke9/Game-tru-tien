@@ -168,6 +168,7 @@ export class JourneySystem {
     const level = Math.min(5,p.level);
     const m = this.world.monsters.spawnAt(id,level,pos.x,pos.z+6)!;
     m.trialOwner = p.id;
+    m.trialArena = true;
     m.trialChief = r.kind === 'chief';
     if (m.trialChief) m.hp = m.maxHp *= 3;
     m.state = 'chase';

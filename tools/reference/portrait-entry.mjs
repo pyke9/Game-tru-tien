@@ -23,7 +23,7 @@ async function run(){
     const id=key==='to_lam'?'ngoc_thao':key;
     const sect=getSect(id.replace(/^n[amu]+_/,''))??getSect('lang_tieu');
     const npc=getNpc(key);
-    const h=new GltfCharacter(npc?{...sect,color:npc.robe,accent:npc.trim}:sect,id,humanSource(id),{...defaultAppearance(sect.id),gender:id.startsWith('nu_')?'female':'male'});
+    const h=new GltfCharacter(npc?{...sect,color:npc.robe,accent:npc.trim}:sect,id,humanSource(id),{...defaultAppearance(sect.id),gender:id.startsWith('nu_')?'female':'male'},key);
     scene.add(h.root);
     h.setBlinkSeed(2);
     for(let i=0;i<15;i++)h.update(1/30,{speed:0,flying:false,grounded:true,vy:0},i/30);

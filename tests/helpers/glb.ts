@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 
 /** Đọc file GLB thật của game trong Node: giữ lưới, xương, động tác; bỏ ảnh vì Node không giải mã được. */
 export async function loadGlb(name: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
-  const file = readFileSync(`client/public/models/${name}.glb`);
+  const file = readFileSync(name.endsWith('.glb') ? name : `client/public/models/${name}.glb`);
   const size = file.readUInt32LE(12);
   const json = JSON.parse(file.subarray(20, 20 + size).toString());
   delete json.images;

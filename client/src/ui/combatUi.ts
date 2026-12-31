@@ -4,6 +4,7 @@ import { getSkill, type SkillDef } from '../../../shared/data/skills';
 import { BEATS, ELEMENTS, beatenBy, dealsDamage, edge, harmonyOf, skillElement, type ElementId } from '../../../shared/elements';
 import type { SelfCombat, StatusView } from '../../../shared/protocol';
 import { glyph, SKILL_GLYPHS, STATUS_GLYPHS, type Glyph } from './icons';
+import { photo, skillPhoto } from './jadeIcons';
 
 const TARGET_LABELS: Record<SkillDef['target'], string> = {
   enemy: 'Một kẻ địch',
@@ -101,7 +102,7 @@ export class CombatUi {
     skills.forEach((sk, i) => {
       const el = document.createElement('button');
       el.className = 'slot';
-      el.innerHTML = `<span class="key">${i + 1}</span>${glyph(SKILL_GLYPHS[sk.id])}<span class="mp">${sk.mpCost ? sk.mpCost : ''}</span><i class="el"></i><b class="edge"></b><div class="cd"></div>`;
+      el.innerHTML = `<span class="key">${i + 1}</span>${glyph(SKILL_GLYPHS[sk.id])}${photo(skillPhoto(sk.id))}<span class="mp">${sk.mpCost ? sk.mpCost : ''}</span><i class="el"></i><b class="edge"></b><div class="cd"></div>`;
       el.setAttribute('aria-label', sk.name);
       el.addEventListener('click', () => this.onUse(i));
       el.addEventListener('mouseenter', () => this.showTip(sk, el));

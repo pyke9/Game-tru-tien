@@ -13,12 +13,16 @@ import type { Logger } from './logger';
 import { World } from './world';
 
 export interface ServerOptions {
+  /** Chia sẻ cổng web khi chơi thử LAN. Máy chủ HTTP chưa được gọi listen. */
+  lan?: { server: import('node:http').Server; host: string };
   port: number;
   dev: boolean;
   dataDir: string;
   log: Logger;
   /** Mặc định true. Kiểm thử tắt để tự sinh quái đúng chỗ cần. */
   spawnMonsters?: boolean;
+  /** Loài mới có hình trên máy chủ này (dev, LAN); bỏ trống thì không thả con nào. */
+  newBeasts?: readonly string[];
   /** Mọi tài khoản là quản trị (chỉ kiểm thử). */
   adminAll?: boolean;
   dayMinutes?: number;
@@ -53,6 +57,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const world = new World(store, hf, log, {
     dev: opts.dev,
     spawnMonsters: opts.spawnMonsters,
+    newBeasts: opts.newBeasts,
     serverState: new ServerStateStore(db),
     guilds,
     accounts,
@@ -60,10 +65,15 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     environment: { dayMinutes, tz: opts.tz || DEFAULT_TZ, worldSeed: opts.worldSeed ?? TERRAIN_SEED },
   });
 
-  const wss = new WebSocketServer({ port: opts.port, host: opts.adminAll ? '127.0.0.1' : undefined, maxPayload: MAX_MESSAGE_BYTES });
+  const lan = opts.adminAll ? undefined : opts.lan;
+  const wss = new WebSocketServer({
+    ...(lan ? { server: lan.server } : { port: opts.port, host: opts.adminAll ? '127.0.0.1' : undefined }),
+    maxPayload: MAX_MESSAGE_BYTES,
+  });
   await new Promise<void>((resolve, reject) => {
     wss.once('listening', resolve);
     wss.once('error', reject);
+    if (lan) lan.server.listen(opts.port, lan.host);
   });
   const port = (wss.address() as AddressInfo).port;
   wss.on('connection', (ws, req) => world.attach(ws, `${req.socket.remoteAddress}:${req.socket.remotePort}`));
@@ -109,7 +119,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
   }, 30_000);
 
-  log.info(`Server lắng nghe ws://localhost:${port}${opts.dev ? ' (chế độ phát triển)' : ''}`);
+  log.info(`Server lắng nghe ws://${lan?.host ?? 'localhost'}:${port}${opts.dev ? ' (chế độ phát triển)' : ''}`);
 
   return {
     port,
@@ -121,6 +131,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       world.shutdown();
       for (const c of wss.clients) c.terminate();
       await new Promise<void>((r) => wss.close(() => r()));
+      if (lan) await new Promise<void>((resolve) => lan.server.close(() => resolve()));
       db.close();
       log.info('Server đã dừng');
     },

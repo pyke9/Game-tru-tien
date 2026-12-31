@@ -7,6 +7,7 @@ import { proceduralFactory, type CharacterView } from './modelApi';
 import { createNameTag } from './nameTag';
 import { PetView } from './petView';
 import { mergeStatic } from '../world/mergeStatic';
+import { seeThrough } from '../world/shared';
 
 // Personal story props are drawn only for the player taking the chapter.
 export class JourneyScene {
@@ -38,6 +39,8 @@ export class JourneyScene {
     const veil = new THREE.Mesh(new THREE.CircleGeometry(2.9,40),
       new THREE.MeshBasicMaterial({color:0x135369,side:THREE.DoubleSide,opacity:0.68,transparent:true,depthWrite:false}));
     this.portal.add(veil);
+    // Sư phụ thả người chơi xuống sát vòm: camera ở phía tây thì vòm phải tan đi, không che mất nhân vật.
+    for (const m of [...rock,veil.material]) seeThrough(m);
     for (let i=0;i<3;i++) {
       const seal = new THREE.Mesh(new THREE.OctahedronGeometry(0.3),new THREE.MeshStandardMaterial({color:0xffdf93}));
       seal.position.set((i-1)*1.2,1.5,0.45);

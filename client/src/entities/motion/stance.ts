@@ -35,3 +35,8 @@ export function weaponHold(s: StanceState, flying: boolean): WeaponHold {
   if (s.stance) return 'hand';
   return s.sheathing >= 1 ? 'back' : 'hand';
 }
+
+/** Lúc được đứng dáng nghỉ của phái: đứng yên trên đất, tay trống, không bận việc gì khác. */
+export function restful(a: { speed: number; grounded: boolean; flying: boolean; busy: boolean; combat?: boolean; casting?: unknown; talking?: boolean; turning?: boolean; meditation?: boolean; dead?: boolean; seated?: number }): boolean {
+  return a.grounded && !a.flying && a.speed < 0.2 && !a.busy && !a.combat && !a.casting && !a.talking && !a.turning && !a.meditation && !a.dead && !a.seated;
+}

@@ -1,4 +1,4 @@
-import type { ForgeWork } from './motion/forge';
+import type { WorkAct } from './motion/handWork';
 import type * as THREE from 'three';
 import type { Appearance } from '../../../shared/appearance';
 import type { BossPose, MonsterDef } from '../../../shared/data/monsters';
@@ -7,8 +7,9 @@ import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import { MonsterModel } from './monsterModel';
 import { humanSource, modelState, monsterFromFile } from './modelLibrary';
-import { MONSTER_MODELS } from '../assets';
-import { humanModelId, villagerStyle, type NpcStyle } from './humanModels';
+import { MONSTER_MODELS, STAND_IN } from '../assets';
+import { monsterV2 } from './jadeMode';
+import { humanLook, humanModelId, villagerStyle, type NpcStyle } from './humanModels';
 import { GltfCharacter } from './gltfCharacter';
 import { LazyCharacter } from './lazyCharacter';
 import { LazyMonster } from './lazyMonster';
@@ -48,7 +49,7 @@ export type AttackState = { elapsed: number; phases: Readonly<AttackPhases> } | 
 export interface CharacterView extends HitReceiver {
   readonly root: THREE.Object3D;
   /** Việc đang làm tại chỗ (thợ rèn): đồ nghề đứng yên trong cảnh, độ bận tay 0..1, số nhát đã gõ. Không có việc thì null. */
-  readonly work?: ForgeWork | null;
+  readonly work?: WorkAct | null;
   update(dt: number, a: AnimInput, time: number): void;
   /** Bắt đầu đòn: lấy đà → ra đòn → thu đòn (4.3). */
   playAttack(variant?: 1 | 2): void;
@@ -85,6 +86,8 @@ export interface CharacterView extends HitReceiver {
   dispose(): void;
 }
 
+export type MonsterHabit = 'forage' | 'rest' | null;
+
 /** Giao diện model quái. Khác lớp hiển thị `MonsterView` trong `avatar.ts` (model + tên + thanh máu). */
 export interface MonsterView extends HitReceiver {
   readonly root: THREE.Object3D;
@@ -95,6 +98,12 @@ export interface MonsterView extends HitReceiver {
   charge(duration: number, pose?: BossPose): void;
   /** Boss vào pha hai: đổi thế đứng và ngoại hình; model một pha thì bỏ qua. */
   setStance?(on: boolean): void;
+  /** Lúc rảnh: đang ủi đất hay nằm nghỉ; model không có clip thì đứng như thường. */
+  setHabit?(h: MonsterHabit): void;
+  /** Đầu đàn: đeo thêm sừng và gai lưng. */
+  setLeader?(on: boolean): void;
+  /** Đang cuộn mình ngủ thì bung dậy trong `sec` giây. */
+  rise?(sec: number): void;
   /** Báo đòn xong, lao đi: chạy hoặc vồ cho tới khi thân dừng dời chỗ. Model không có thì dùng `playAttack`. */
   dash?(): void;
   /** Đổi giữa lưới đầy đủ và lưới nhẹ; model không có bản nhẹ thì bỏ qua. */
@@ -106,27 +115,27 @@ export interface MonsterView extends HitReceiver {
 }
 
 export interface ModelFactory {
-  /** `ap` bỏ trống thì dùng ngoại hình mặc định của phái/kiểu NPC. */
-  character(sect: SectDef, ap?: Appearance, npc?: NpcStyle): CharacterView;
+  /** `ap` bỏ trống thì dùng ngoại hình mặc định của phái/kiểu NPC. `who` là id NPC, để người dùng chung file vẫn có nét riêng. */
+  character(sect: SectDef, ap?: Appearance, npc?: NpcStyle, who?: string): CharacterView;
   monster(def: MonsterDef): MonsterView;
 }
 
 /** Người và quái đã có file GLB (`humanModels.ts`, `assets.ts`) thì dùng file; còn lại dựng bằng code. */
 export const proceduralFactory: ModelFactory = {
-  character(sect, ap, npc) {
+  character(sect, ap, npc, who) {
     const old = () => new CharacterModel(sect, villagerStyle(npc), ap);
     const id = humanModelId(sect, ap, npc);
     if (!id) return old();
     const now = () => {
       const src = humanSource(id);
-      return src ? new GltfCharacter(sect, id, src, ap) : old();
+      return src ? new GltfCharacter(sect, id, src, ap, humanLook(id, who)) : old();
     };
     const state = modelState(`nguoi:${id}`);
     return state ? new LazyCharacter(`nguoi:${id}`, now, state === 'poor') : now();
   },
   monster(def) {
     const now = () => monsterFromFile(def) ?? new MonsterModel(def);
-    const state = modelState(`quai:${def.id}`), asset = MONSTER_MODELS[def.id];
+    const state = modelState(`quai:${def.id}`), asset = monsterV2()[def.id] ?? MONSTER_MODELS[def.id] ?? MONSTER_MODELS[STAND_IN[def.id]];
     return state && asset ? new LazyMonster(`quai:${def.id}`, (asset.height + (asset.hover ?? 0)) * def.scale, now, state === 'poor') : now();
   },
 };

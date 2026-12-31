@@ -1,8 +1,8 @@
-import { attachInRestPose, bindFrame, GarmentWind, GuardPose, grip, type Vec } from './garmentMotion';
+import { attachInRestPose, bindFrame, CLOTH, GarmentWind, GuardPose, grip, type Cloth, type Vec } from './garmentMotion';
 import type { Wind } from '../../../shared/wind';
 import * as THREE from 'three';
+import { sleepHidden } from './sleepHidden';
 import { attachCrest } from './crests';
-import { getNpc } from '../../../shared/data/npcs';
 import { attachMantle } from './mantle';
 import { bladeFinish } from './surfaceFinish';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -11,8 +11,11 @@ import { EYE_COLORS, HAIR_COLORS, SKIN_COLORS } from '../../../shared/data/appea
 import type { SectDef } from '../../../shared/data/sects';
 import { KNOCK_DUR, knockOffset } from '../fx/hitFeedback';
 import { ATTACK_PHASES, CLIP_CONTACT, advanceAttack, attackDuration, impactAt } from './attackTiming';
-import { EnhanceGlow } from './enhanceGlow';
-import { HUMAN_MODELS, type HumanModelId, type HumanSource, type HumanSpec } from './humanModels';
+import { EnhanceGlow, glowQuality } from './enhanceGlow';
+import { WeaponEdge } from './weaponEdge';
+import { RARITY_COLORS, rarityOfTier, type Rarity } from '../../../shared/data/items';
+import { qualityRim } from '../../../shared/glow';
+import { HUMAN_MODELS, PERSONS, type HumanLook, type HumanModelId, type HumanSource, type HumanSpec } from './humanModels';
 import type { AnimInput, AttackState, CharacterView, GearVis, Lod } from './modelApi';
 import { blinkingAt, type Expression } from './motion/expression';
 import { SECT_WEAPON_KIND, type WeaponKind } from '../../../shared/data/visuals';
@@ -21,12 +24,21 @@ import { handWeapon, type HandWeapon } from './handWeapon';
 import { PLAIN, faceShape, hairParts, hasTopknot, outfitOf, outfitShows, wholeOutfit, type OutfitPick, wearsHat, wearsHood } from './humanOutfit';
 import { Regalia } from './regalia';
 import { cullSphere, mergeSameMaterial, shadowCaster, shareSkeleton } from './rig';
+import { REST_STYLES } from './motion/idle';
+import { RestPose } from './motion/restPose';
+import { restful } from './motion/stance';
+import { Manner, MANNERS } from './motion/manner';
+import { NpcSkin } from './npcSkin';
+import { Wardrobe, wardrobeSet } from './wardrobeLocal';
+import { Layer } from './motion/layer';
 import { LegPose, swordStance } from './motion/legPose';
 import { ForgeWork } from './motion/forge';
+import { Lantern } from './motion/lantern';
+import { CRAFTS, HandWork, type CraftId, type WorkAct } from './motion/handWork';
 import { WeaponDraw, type WornAt } from './motion/drawWeapon';
 import { SALUTE, SALUTE_TIME } from './motion/salute';
 import { softLight, type Dye } from './softLight';
-import { LOOK, lookAngles, pickLookTarget, stepAngle, type LookCandidates } from './motion/lookAt';
+import { LOOK, easeAngle, lookAngles, pickLookTarget, stepAngle, type LookCandidates } from './motion/lookAt';
 
 /** Tốc độ đất (m/s) mà clip đi, chạy khớp bàn chân; đo từ bàn chân trụ trong file. */
 export const GAIT = { Walk: 1.52, Jog: 2.84, Run: 4.04, Sprint: 6.78 } as const;
@@ -68,92 +80,15 @@ interface FileDye {
 }
 const DYE_LEVEL: Record<string, number> = { Outfit: 0.042, Armor: 0.22, Boots: 0.05 };
 
-/** Mỗi clip tách thân trên, thân dưới để vừa chạy vừa chém mà chân không khựng; tách một lần rồi dùng chung. */
-const splitCache = new WeakMap<THREE.AnimationClip, [THREE.AnimationClip, THREE.AnimationClip]>();
-function split(clip: THREE.AnimationClip): [THREE.AnimationClip, THREE.AnimationClip] {
-  let r = splitCache.get(clip);
-  if (!r) {
-    const up = clip.tracks.filter((t) => UPPER.test(t.name));
-    const low = clip.tracks.filter((t) => !UPPER.test(t.name));
-    r = [new THREE.AnimationClip(`${clip.name}^`, clip.duration, up), new THREE.AnimationClip(`${clip.name}_`, clip.duration, low)];
-    splitCache.set(clip, r);
-  }
-  return r;
-}
-
-/** Một tầng động tác (thân trên hoặc thân dưới): trộn mượt giữa các clip, tổng trọng số luôn bằng 1. */
-class Layer {
-  private readonly actions = new Map<string, THREE.AnimationAction>();
-  /** Trọng số và tốc độ đổi trọng số của từng clip đang trộn. */
-  private readonly weight = new Map<string, { w: number; v: number }>();
-  current = '';
-  /** Khóa của clip hiện tại; bản đôi mang thêm dấu `'`. */
-  private key = '';
-  constructor(private readonly mixer: THREE.AnimationMixer, clips: readonly THREE.AnimationClip[], half: 0 | 1) {
-    for (const c of clips) this.actions.set(c.name, mixer.clipAction(split(c)[half]));
-  }
-  /** `restart`: phát lại từ đầu dù đang là clip này, trộn từ dáng cũ sang bằng bản đôi để không giật về đầu clip. */
-  play(name: string, restart: boolean): void {
-    if (name === this.current && !restart) return;
-    const base = this.actions.get(name);
-    if (!base) return;
-    const key = name === this.current && this.key === name ? `${name}'` : name;
-    let a = this.actions.get(key);
-    if (!a) this.actions.set(key, (a = this.mixer.clipAction(base.getClip().clone())));
-    const old = this.actions.get(this.key);
-    if (!a.isRunning() || !((this.weight.get(key)?.w ?? 0) > 0.01) || restart) {
-      a.reset().play();
-      // Đổi giữa các kiểu bước: giữ nguyên nhịp chân.
-      if (old && name in GAIT && this.current in GAIT) a.time = (old.time / old.getClip().duration) * a.getClip().duration;
-    }
-    this.current = name;
-    this.key = key;
-    if (!this.weight.has(key)) this.weight.set(key, { w: 0, v: 0 });
-  }
-  /** Nhịp hiện tại của clip đang phát, 0..1. */
-  phase(): number {
-    const a = this.actions.get(this.key);
-    return a ? a.time / a.getClip().duration : 0;
-  }
-  /** `at` khác null thì đặt clip hiện tại ở đúng giây đó, không tự chạy. */
-  update(dt: number, fade: number, speed: number, at: number | null): void {
-    // Lò xo tắt dần tới hạn: khởi đầu êm, không bật mạnh ở khung đầu, và cho cùng kết quả ở 30 hay 60 FPS.
-    const o = fade > 0 ? 5.8 / fade : 0;
-    const e = Math.exp(-o * dt);
-    let sum = 0;
-    for (const [n, s] of this.weight) {
-      const goal = n === this.key ? 1 : 0;
-      if (fade <= 0) [s.w, s.v] = [goal, 0];
-      else {
-        const x = s.w - goal;
-        const j = s.v + o * x;
-        s.w = Math.max(0, goal + (x + j * dt) * e);
-        s.v = (s.v - o * j * dt) * e;
-      }
-      sum += s.w;
-    }
-    // Clip duy nhất vừa bắt đầu (chưa có gì để trộn từ) thì hiện ngay.
-    if (sum < 1e-6) sum = this.weight.get(this.key)!.w = 1;
-    for (const [n, s] of this.weight) {
-      const a = this.actions.get(n)!;
-      if (n !== this.key && s.w < 0.004 && s.v <= 0) {
-        a.stop();
-        this.weight.delete(n);
-        continue;
-      }
-      a.setEffectiveWeight(s.w / sum);
-      if (n === this.key) {
-        a.setEffectiveTimeScale(at === null ? speed : 0);
-        if (at !== null) a.time = Math.min(at, a.getClip().duration - 1e-3);
-      }
-    }
-  }
-}
-
 /** Người dựng từ file GLB: đầu, tóc, áo, vũ khí rời nhau, chung bộ xương 65 khớp. */
 export class GltfCharacter implements CharacterView {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
+  /** Bộ tháo rời V2 (chỉ bản dev); đủ mảnh thì thay hẳn hình của game, bộ xương cũ ngừng chạy. */
+  private readonly v2: Wardrobe | null = null;
+  private v2On = false;
+  /** Thân mới của dân làng (chỉ bản dev), chép tư thế từ bộ xương của game. */
+  private readonly skin: NpcSkin | null = null;
   private readonly mixer: THREE.AnimationMixer;
   private readonly up: Layer;
   private readonly low: Layer;
@@ -167,10 +102,17 @@ export class GltfCharacter implements CharacterView {
   private joined: THREE.Mesh[] = [];
   private joinedKey = '';
   private readonly glow: EnhanceGlow;
+  private readonly edge = new WeaponEdge();
+  /** Phẩm chất vũ khí đang cầm. */
+  private rarity: Rarity = 'common';
   private readonly rim: THREE.Color;
   /** Dân làng: hình cố định theo file, không nhuộm, không đổi trang bị. */
   private readonly fixed: boolean;
+  /** Tố Lam: tóc, nẹp áo, trâm và nhịp nói riêng trên file dùng chung. */
   private readonly cartographer: boolean;
+  /** Tóc và nét mặt riêng của người dùng chung file. */
+  private readonly person: (typeof PERSONS)[HumanLook];
+  private ownHair = false;
   private readonly faceAnchor?: THREE.Vector4;
   private handSword: THREE.Object3D | null = null;
   private offSword: THREE.Object3D | null = null;
@@ -201,7 +143,8 @@ export class GltfCharacter implements CharacterView {
   private combo = 0;
   private drawnT = 0;
   private readonly drawing: WeaponDraw;
-  readonly work: ForgeWork | null = null;
+  readonly work: WorkAct | null = null;
+  readonly lantern: Lantern | null = null;
   private hitT = 0;
   private hitClipT = 0;
   /** Đòn đánh hoặc cú giật người vừa bắt đầu lại từ đầu. */
@@ -232,10 +175,11 @@ export class GltfCharacter implements CharacterView {
   private readonly tmpP = new THREE.Quaternion();
   private readonly tmpV = new THREE.Vector3();
 
-  constructor(private readonly sect: SectDef, private readonly id: HumanModelId, source: HumanSource, ap?: Appearance) {
+  constructor(private readonly sect: SectDef, private readonly id: HumanModelId, source: HumanSource, ap?: Appearance, look: HumanLook = id) {
     const spec: HumanSpec = HUMAN_MODELS[id];
     this.fixed = !!spec.npc;
-    this.cartographer = id === 'ngoc_thao' && sect.color === getNpc('to_lam')?.robe;
+    this.cartographer = look === 'to_lam';
+    this.person = PERSONS[look];
     this.kind = this.fixed ? null : (SECT_WEAPON_KIND[sect.id] ?? 'sword');
     const model = (this.model = cloneRig(source.scene));
     const eyes = model.getObjectByName('Eyes');
@@ -245,11 +189,12 @@ export class GltfCharacter implements CharacterView {
       const center = g.boundingBox.getCenter(new THREE.Vector3());
       // Độ nở hai bên hàm theo mét, giữ nguyên khuôn mặt tùy chỉnh của người chơi.
       const jaw: Partial<Record<HumanModelId, number>> = {
-        thanh_y: .003, ngoc_thao: .006, ly_tuan_son: .005, han_thiet: .007, van_hac: -.002, ho_phuc: .006,
+        thanh_y: .003, ly_tuan_son: .005, han_thiet: .007, van_hac: -.002, ho_phuc: .006,
       };
-      this.faceAnchor = new THREE.Vector4(center.x,center.y,center.z,this.cartographer ? .001 : jaw[id] ?? 0);
+      this.faceAnchor = new THREE.Vector4(center.x,center.y,center.z,this.person?.face.jaw ?? jaw[id] ?? 0);
     }
-    if (source.outfits) this.graft(source.outfits);
+    if (source.outfits) this.hasOutfits = this.graft(source.outfits);
+    if (source.hair && this.person) this.ownHair = this.graft(source.hair, true);
     this.skeletons = shareSkeleton(model);
     this.rim = new THREE.Color(sect.accent).multiplyScalar(0.05);
     this.glow = new EnhanceGlow(sect.accent, this.rim, this.root, (m, c) => {
@@ -258,7 +203,7 @@ export class GltfCharacter implements CharacterView {
       if (!this.flashing) m.emissive.copy(c);
     });
     this.body.add(model);
-    this.root.add(this.body);
+    this.root.add(sleepHidden(this.body));
     this.root.updateMatrixWorld(true);
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     // Mảnh có biểu cảm dùng bản vật liệu riêng: chung với mảnh thường thì shader phải đổi qua lại mỗi lần vẽ.
@@ -284,28 +229,75 @@ export class GltfCharacter implements CharacterView {
     // Khối bao nới rộng để không mất hình ở mép màn hình khi cúi, chém, ngã.
     cullSphere(this.root, [...this.meshes.full, ...this.meshes.far], new THREE.Vector3(0, 1, 0), 2.6);
     this.guard = new GuardPose(this.kind, this.bones);
+    this.relax = new RestPose(this.root, this.bones, this.fixed ? null : (REST_STYLES[sect.id] ?? null));
+    this.manner = new Manner(this.root, this.bones, this.fixed ? (MANNERS[look] ?? null) : null);
     this.legs = new LegPose(this.root, this.bones);
     this.drawing = new WeaponDraw(this.root, this.bones);
     if (source.forge) {
       this.work = new ForgeWork(this.root, this.bones, source.forge, source.clips);
       for (const m of this.meshes.full) if (m.name.startsWith('Bua')) m.visible = false;
-    }
+    } else if (source.craft && look in CRAFTS) this.work = new HandWork(this.root, this.bones, source.craft, source.clips, look as CraftId);
+    const lamp = id === 'ly_tuan_son' ? source.craft?.getObjectByName('Den') : null;
+    if (lamp) this.lantern = new Lantern(this.root, this.bones, lamp, source.clips);
     if (spec.sword && source.sword) this.mountSword(source.sword, own, source.outfitSwords ?? null);
     this.mixer = new THREE.AnimationMixer(model);
-    this.up = new Layer(this.mixer, source.clips, 0);
-    this.low = new Layer(this.mixer, source.clips, 1);
+    this.up = new Layer(this.mixer, source.clips, 0, UPPER, GAIT);
+    this.low = new Layer(this.mixer, source.clips, 1, UPPER, GAIT);
     for (const c of source.clips) this.lengths.set(c.name, c.duration);
     if (!this.fixed) this.regalia = new Regalia(this.chest, this.root, sect, undefined, true);
     this.root.add(this.chest);
-    const look = this.cartographer ? 'to_lam' : id;
     this.crest = attachCrest(model, look);
     this.mantle = attachMantle(model, look);
     for (const item of [this.mantle, this.crest]) if (item) {
       const m = item.material;
       this.mats.push({ m, emissive: m.emissive.clone(), color: m.color.clone(), transparent: m.transparent });
     }
-    this.setAppearance(ap ?? defaultAppearance(sect.id));
+    if (this.fixed) this.skin = NpcSkin.of(look, this.body, this.bones, (m) => this.adoptV2(m), () => this.refreshParts());
+    this.looks = ap ?? defaultAppearance(sect.id);
+    const set = this.fixed ? null : wardrobeSet(sect.id, this.looks, null);
+    if (set) {
+      this.v2 = new Wardrobe(set.base, {
+        adopt: (src) => this.adoptV2(src),
+        drop: (m) => {
+          const i = this.mats.findIndex((x) => x.m === m);
+          if (i >= 0) this.mats.splice(i, 1);
+        },
+        changed: () => this.showV2(),
+      });
+      this.root.add(sleepHidden(this.v2.group));
+    }
+    this.setAppearance(this.looks);
     this.dress();
+    this.dressV2();
+    if (this.fixed) this.refreshParts();
+  }
+
+  /** Bản vật liệu riêng của một mảnh V2. */
+  private adoptV2(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    const m = src.clone();
+    // Tua tóc và diềm mỏng: ngưỡng cao hơn để ở xa ảnh thu nhỏ không lấp kín kẽ hở.
+    if (src.alphaTest) Object.assign(m, { alphaTest: 0.62, alphaToCoverage: true });
+    softLight(m, { rim: this.rim });
+    this.mats.push({ m, emissive: m.emissive.clone(), color: m.color.clone(), transparent: m.transparent });
+    if (this.stealth) this.fade(m, m.transparent);
+    return m;
+  }
+
+  /** Bộ V2 vừa đủ mảnh hoặc vừa đổi vũ khí: hiện nó và chuyển ánh cường hóa sang vũ khí mới. */
+  private showV2(): void {
+    const v = this.v2;
+    if (!v?.ready) return;
+    if (!this.v2On) {
+      this.v2On = this.snap = true;
+      this.body.visible = false;
+      v.group.visible = true;
+      this.mixer.stopAllAction();
+    }
+    this.glow.detach();
+    this.edge.detach();
+    this.glow.attach([v.weapon], null);
+    this.edge.attach([v.weapon]);
+    this.glow.setTargets(v.blades, (m) => this.mats.find((x) => x.m === m)?.emissive ?? m.emissive);
   }
 
   private adopt(src: THREE.MeshStandardMaterial, own: Map<THREE.Material, THREE.MeshStandardMaterial>, key = src.name): THREE.MeshStandardMaterial {
@@ -320,7 +312,7 @@ export class GltfCharacter implements CharacterView {
       if (/^Outfit(_\d+)?$/.test(m.name)) {
         const base = m.name === 'Outfit' ? 0x344678 : m.name === 'Outfit_2' ? 0x7795bc : 0x233455;
         const ink = { base: new THREE.Color(base), trim: new THREE.Color(m.name === 'Outfit_2' ? 0xb9cdea : this.sect.accent), amount: { value: 1 }, level: .18 };
-        softLight(m, { dye: ink, rim: this.rim, flutter: 'hem', motion: this.wind.offset });
+        softLight(m, { dye: ink, rim: this.rim, flutter: 'hem', motion: this.wind.offset, axis: this.wind.root, legs: this.wind.legs });
         own.set(src,m);
         this.mats.push({ m, emissive:m.emissive.clone(), color:m.color.clone(), transparent:m.transparent });
         return m;
@@ -332,10 +324,10 @@ export class GltfCharacter implements CharacterView {
     // Mảnh áo và giáp dùng chung một vật liệu mỗi loại; ống giày nhuộm riêng nên có khóa riêng.
     const dye: Dye | undefined = level ? { base: new THREE.Color(), trim: new THREE.Color(), amount: { value: 0 }, level } : undefined;
     if (dye) this.dyes.set(key, dye);
-    const flutter = /^(Hair|Ribbon)$/.test(m.name) ? 'hair' : /^Outfit(_\d+)?$/.test(m.name) || CLOTHS.test(m.name) ? 'hem' : undefined;
-    softLight(m, { flutter, motion: this.wind.offset, rim: m.name === 'Hair' ? undefined : this.rim, dye,
-      iris: m.name === 'Eye' && !this.fixed ? this.iris : undefined, skin: m.name === 'Skin' || m.name === 'Eye',
-      hair: m.name === 'Hair', face: m.name === 'Skin' ? this.faceAnchor : undefined });
+    const flutter: Cloth | undefined = m.name === 'Hair' ? 'hair' : m.name === 'Ribbon' ? 'ribbon' : /^(Rope|Sash)$/.test(m.name) ? 'cord' : /^Outfit(_\d+)?$/.test(m.name) || CLOTHS.test(m.name) ? 'hem' : undefined;
+    softLight(m, { flutter, motion: flutter && this.wind.layers[CLOTH[flutter].layer], axis: this.wind.root, legs: this.wind.legs, rim: m.name === 'Hair' ? undefined : this.rim, dye,
+      iris: m.name === 'Eye' && !this.fixed ? this.iris : undefined, gaze: m.name === 'Eye' && this.fixed ? this.gaze : undefined, skin: m.name === 'Skin' || m.name === 'Eye',
+      hair: m.name === 'Hair', face: m.name === 'Skin' ? this.faceAnchor : undefined, trait: m.name === 'Skin' ? this.person?.face : undefined });
     own.set(src, m);
     this.mats.push({ m, emissive: m.emissive.clone(), color: m.color.clone(), transparent: m.transparent });
     return m;
@@ -347,8 +339,9 @@ export class GltfCharacter implements CharacterView {
   private readonly fileDyes = new Map<string, FileDye>();
   private readonly swordSets: { o: THREE.Object3D; set: string | null }[] = [];
 
-  /** Gắn các mảnh trang phục của file riêng vào đúng bộ xương này (khớp theo tên). */
-  private graft(src: THREE.Object3D): void {
+  /** Gắn các mảnh của file riêng vào đúng bộ xương này (khớp theo tên). `borrow`: vật liệu lấy của mảnh có tên trùng tên vật liệu. */
+  private graft(src: THREE.Object3D, borrow = false): boolean {
+    let any = false;
     const bones = new Map<string, THREE.Bone>();
     this.model.traverse((o) => void (o instanceof THREE.Bone && bones.set(o.name, o)));
     const parts: THREE.SkinnedMesh[] = [];
@@ -357,9 +350,15 @@ export class GltfCharacter implements CharacterView {
       const list = m.skeleton.bones.map((b) => bones.get(b.name));
       if (list.some((b) => !b)) continue;
       m.bind(new THREE.Skeleton(list as THREE.Bone[], m.skeleton.boneInverses), m.bindMatrix);
+      if (borrow) {
+        const lender = this.model.getObjectByName((m.material as THREE.Material).name);
+        if (!(lender instanceof THREE.Mesh)) continue;
+        m.material = lender.material;
+      }
       this.model.add(m);
-      this.hasOutfits = true;
+      any = true;
     }
+    return any;
   }
 
   /** Chọn riêng từng phần trang phục, đè lên lựa chọn theo món đang mặc; null để trả về theo món. */
@@ -433,6 +432,7 @@ export class GltfCharacter implements CharacterView {
     this.root.add(this.flySword);
     this.deck = this.deckOf(this.flySword);
     this.glow.attach([this.handSword], this.flySword);
+    this.edge.attach([this.handSword]);
     const blades = new Set<THREE.MeshStandardMaterial>();
     this.handSword.traverse((o) => void (o instanceof THREE.Mesh && !o.name.startsWith('enhance') && o.material instanceof THREE.MeshStandardMaterial && blades.add(o.material)));
     this.glow.setTargets([...blades], (m) => this.mats.find((x) => x.m === m)?.emissive ?? m.emissive);
@@ -449,6 +449,7 @@ export class GltfCharacter implements CharacterView {
     if (this.weapon) {
       const old = new Set<THREE.Material>(this.weapon.mats);
       this.glow.detach();
+      this.edge.detach();
       this.weapon.dispose();
       for (let i = this.mats.length - 1; i >= 0; i--) if (old.has(this.mats[i].m)) this.mats.splice(i, 1);
     }
@@ -488,6 +489,7 @@ export class GltfCharacter implements CharacterView {
     this.flySword = fly;
     this.offSword = left ? w.off : null;
     this.glow.attach(this.offSword ? [w.hand, this.offSword] : [w.hand], fly);
+    this.edge.attach(this.offSword ? [w.hand, this.offSword] : [w.hand]);
     this.glow.setTargets(w.mats, (m) => this.mats.find((x) => x.m === m)?.emissive ?? m.emissive);
   }
   /** Độ cao mặt trên của phi kiếm dưới hai bàn chân, đo thẳng trên lưới vì mỗi món dày mỏng khác nhau. */
@@ -507,6 +509,11 @@ export class GltfCharacter implements CharacterView {
   }
   private readonly rest = new Map<THREE.Object3D, ReturnType<typeof bindFrame>>();
   private readonly guard: GuardPose;
+  /** Dáng nghỉ theo phái của người chơi. */
+  private readonly relax: RestPose;
+  /** Cách nghe, nói, kết thúc của NPC có nét riêng. */
+  private readonly manner: Manner;
+  private readonly gaze = new THREE.Vector2();
   private readonly legs: LegPose;
   /** Mặt trên của vũ khí dưới chân, tính từ gốc nhóm phi kiếm. */
   private deck = 0;
@@ -517,13 +524,26 @@ export class GltfCharacter implements CharacterView {
     attachInRestPose(o, bone, this.rest.get(bone)!, at, blade, edge, scale);
   }
 
+  /** Dung mạo đang mặc; bộ V2 chọn mặt và tóc theo đây. */
+  private looks: Appearance;
+  /** Đưa trang bị và dung mạo hiện tại sang bộ V2; ô nào không đổi thì giữ nguyên. */
+  private dressV2(): void {
+    const set = this.v2 && wardrobeSet(this.sect.id, this.looks, this.gear);
+    if (!set) return;
+    this.v2!.hair.setHex(HAIR_COLORS[this.looks.hairColor] ?? HAIR_COLORS[0]).multiplyScalar(1.3);
+    this.v2!.wear(set.pick);
+  }
+
   setAppearance(ap: Appearance): void {
+    this.looks = ap;
     const player = !this.fixed;
     const h = (player ? (ap.height / 100) * 1.8 : HUMAN_MODELS[this.id].height) / FILE_HEIGHT[this.id];
     const w = player ? 1 + (ap.build / 100 - 1) * 0.6 : 1;
     this.avatarHeight = h * FILE_HEIGHT[this.id];
     this.body.scale.set(h * w, h, h * w);
+    this.v2?.size(this.avatarHeight, w);
     if (!player) return;
+    this.dressV2();
     this.iris.setHex(EYE_COLORS[ap.eye] ?? EYE_COLORS[0]);
     this.hair = hairParts(ap);
     this.hat = wearsHat(ap);
@@ -544,12 +564,14 @@ export class GltfCharacter implements CharacterView {
   setGear(v: GearVis): void {
     this.gear = v;
     this.dress();
+    this.dressV2();
     this.setGlow(v.e);
   }
   /** Đổi màu áo, giáp, giày, kiếm và bật mảnh giáp theo món đang mặc. */
   private dress(): void {
     if (this.fixed) return;
     const o = outfitOf(this.gear, this.sect.id);
+    this.rarity = this.gear?.w ? rarityOfTier(slotVisual('weapon', this.gear.w, this.sect.id).vis?.tier ?? 1) : 'common';
     this.pick = !this.hasOutfits ? PLAIN : (this.forced ?? (o.set ? wholeOutfit(o.set) : PLAIN));
     for (const s of this.swordSets) s.o.visible = s.set === this.pick.kiem;
     this.worn = new Set(o.parts);
@@ -598,6 +620,11 @@ export class GltfCharacter implements CharacterView {
 
   /** Mảnh nào hiện: theo mức chi tiết, kiểu tóc và trang bị. */
   private refreshParts(): void {
+    if (this.skin?.ready) {
+      // Thân mới đã thay toàn bộ người; đạo cụ trên tay không nằm trong các danh sách này.
+      for (const o of [...this.meshes.full, ...this.meshes.far, ...this.joined, this.mantle, this.crest]) if (o) o.visible = false;
+      return;
+    }
     const full = this.lod === 'full';
     const hat = this.hat && this.meshes.full.some((m) => m.name === 'Hat');
     const hood = this.hood && this.meshes.full.some((m) => m.name === 'Hood');
@@ -608,6 +635,7 @@ export class GltfCharacter implements CharacterView {
     const chosen = (n: string) => {
       const set = outfitShows(n, this.pick);
       if (set !== null) return set;
+      if (this.ownHair && /^(Hair_(?!Cap)|Pin$|Crown$)/.test(n)) return this.person!.hair.includes(n);
       if (this.fixed || !OPTIONAL.test(n)) return true;
       if (n === 'Hood') return hood;
       // Trong mũ trùm chỉ còn mái và mai tóc; phần còn lại sẽ chọc qua vải.
@@ -746,8 +774,9 @@ export class GltfCharacter implements CharacterView {
       if (!this.wasTalking) this.bow = SALUTE_TIME - 0.15;
       this.bow -= dt;
       // Tay cầm búa thì gật đầu, không chắp tay.
-      return this.bow > 0 ? all(this.lengths.has(SALUTE) && !this.work ? SALUTE : 'Nod', 0.2) : all('Talking 1', 0.4);
+      return this.bow > 0 ? all(this.lengths.has(SALUTE) && !(this.work instanceof ForgeWork) && !this.lantern?.weight ? SALUTE : 'Nod', 0.2) : a.speech === 'listen' ? all('Breathing Idle', 0.5) : all('Talking 1', 0.4);
     }
+    if (a.working && this.work instanceof HandWork) return all('Breathing Idle', 0.4);
     if (a.working && this.work) return { up: 'Breathing Idle', low: 'Sword Idle', speed: 0.8, fade: 0.4 };
     // Xoay người tại chỗ: chân nhấc bước theo, không trượt đế giày.
     if (a.turning) return { up: 'Breathing Idle', low: 'Walk', speed: 0.85, fade: 0.16 };
@@ -757,7 +786,11 @@ export class GltfCharacter implements CharacterView {
       this.fidget = 6;
     }
     this.fidget = Math.max(0, this.fidget - dt);
-    return all(this.fidget > 0.4 ? 'Look Around' : 'Breathing Idle', 0.45);
+    // Đang nhìn khách thì thôi ngó quanh, kẻo hai lần quay cổ cộng vào nhau.
+    if (this.fixed && this.look?.npcDialog) [this.fidget, this.nextFidget] = [0, Math.max(this.nextFidget, 3)];
+    // Phái đã có thói quen riêng thì không ngó quanh kiểu chung.
+    const own = this.fixed ? undefined : REST_STYLES[this.sect.id];
+    return own ? all('Breathing Idle', 0.45, own.pace) : all(this.fidget > 0.4 ? 'Look Around' : 'Breathing Idle', 0.45);
   }
 
   update(dt: number, a: AnimInput, time: number): void {
@@ -816,6 +849,7 @@ export class GltfCharacter implements CharacterView {
       upAt = (1 - this.hitClipT / 0.4) * 0.6 * this.clipLength('Hit Front');
       fade = 0.08;
     }
+    if (this.v2On) return this.updateV2(dt, a, time, dashing, seat);
     if (dashing) {
       // Hai khung cách nhau nửa vòng là hai chân đổi chỗ: chọn khung gần nhịp chân đang chạy hơn.
       if (!this.dashing) this.dashAt = DASH_FRAME + (this.low.phase() > 0.53 ? 0.5 : 0);
@@ -833,34 +867,44 @@ export class GltfCharacter implements CharacterView {
     this.low.update(dt, this.snap ? 0 : lowAt !== null ? fade : c.fade, c.speed, dying ?? lowAt);
     this.snap = false;
     // Gỡ ngược thứ tự đặt: lớp chồng sau cùng trả về trước.
+    this.skin?.restore();
+    this.lantern?.restore();
     this.work?.restore();
     this.drawing.restore();
     this.legs.restore();
+    this.manner.restore();
+    this.relax.restore();
     this.guard.restore();
     this.mixer.update(dt);
     this.guard.apply(dt, this.drawnT > 0 && a.speed < .2 && a.grounded,
       this.attackE >= 0 || !!a.casting || a.dead || a.flying || !!seat || this.hitClipT > 0);
+    this.relax.apply(dt, this.lod !== 'proxy' && restful({ ...a, seated: seat, busy: this.attackE >= 0 || this.hitClipT > 0 || this.drawnT > 0 || this.drawing.weight > 0 || !!this.handSword?.visible }), this.seed, this.attackE >= 0);
+    // Đang chắp tay chào thì để nguyên động tác chào, chào xong mới nghe và nói theo nết riêng.
+    if (this.lod === 'full') this.manner.apply(dt, a.talking && this.bow <= 0 ? (a.turning ? 'listen' : (a.speech ?? 'speak')) : null, !!a.dead || a.speed > 0.2 || !!a.meditation || this.hitClipT > 0);
+    this.gaze.copy(this.manner.gaze);
     this.flyW = a.flying && !a.dead ? Math.min(1, this.flyW + dt / 0.3) : Math.max(0, this.flyW - dt / 0.12);
     if (this.lod !== 'proxy') {
       if (seat > 0) this.legs.apply(seat, this.straddle);
       else this.legs.apply(this.flyW, swordStance);
     }
-    if (this.lod === 'full' && !a.dead && !seat && !a.working) {
+    if (this.lod === 'full' && !a.dead && !seat && !(a.working && this.work instanceof ForgeWork)) {
       const p = this.root.getWorldPosition(this.tmpV);
       const e = this.root.matrixWorld.elements;
       this.wind.step(p, Math.atan2(e[8], e[10]), this.avatarHeight, a.speed, a.flying || !a.grounded, dt, time, this.fixed ? .65 : 1);
+      this.wind.trackLegs(this.bones, this.avatarHeight / 1.8);
     } else this.wind.reset();
 
-    if (this.lod === 'full') {
-      this.turnHead(a, dt);
-      this.face(a, time, dt);
-    }
+    // Camera đứng sau lưng người chơi nên NPC cách vài mét đã ở mức giảm: vẫn phải quay đầu nhìn khách.
+    if (this.lod === 'full' || (this.fixed && this.lod === 'reduced')) this.turnHead(a, dt);
+    if (this.lod === 'full') this.face(a, time, dt);
     this.placeSword(a, time);
     if (this.handSword && this.hipSword) this.drawing.apply(this.handSword, this.hipSword, this.kind ? WORN_AT[this.kind] : 'sheath');
     if (this.work) {
       this.work.step(dt, !!a.working && !a.dead);
-      if (this.lod !== 'proxy') this.work.apply(time);
+      if (this.lod !== 'proxy' || this.work instanceof HandWork) this.work.apply(time);
     }
+    this.lantern?.update(dt, !!a.lantern && !a.dead, time);
+    this.skin?.pose();
     if (this.regalia) {
       const spine = this.bones.get('Spine1');
       if (spine) this.chest.position.y = this.root.worldToLocal(spine.getWorldPosition(this.tmpV)).y - 0.3;
@@ -868,11 +912,38 @@ export class GltfCharacter implements CharacterView {
     }
     const drawn = !!this.handSword?.visible;
     const ph = this.phases;
+    this.edge.set(RARITY_COLORS[this.rarity], this.stealth ? 0 : qualityRim(this.rarity, glowQuality.edge, this.lod));
     this.glow.update(dt, {
       lod: this.lod,
       stealth: this.stealth,
       swinging: drawn && this.attackE >= ph.windup && this.attackE <= impactAt(ph) + ph.recover * 0.3,
       hand: drawn ? this.handSword : null,
+    });
+  }
+  /** Phần cuối của `update` khi mặc bộ V2: chỉ một bộ xương chạy, nhịp đòn và trạng thái vẫn lấy của game. */
+  private updateV2(dt: number, a: AnimInput, time: number, dashing: boolean, seat: number): void {
+    const v = this.v2!, ph = this.phases, hit = impactAt(ph);
+    this.deadT = a.dead ? this.deadT + dt * 1.6 : 0;
+    this.flyW = a.flying && !a.dead ? Math.min(1, this.flyW + dt / 0.3) : Math.max(0, this.flyW - dt / 0.12);
+    this.body.position.y += Math.sin(time * 1.9) * 0.01 * this.flyW;
+    this.lookAround(a, dt);
+    v.place(this.body, a.seatHeight ?? 0, seat);
+    v.update(dt, {
+      a, dash: dashing, combo: this.combo, drawn: this.drawnT > 0, dead: this.deadT, snap: this.snap, yaw: this.yaw, pitch: this.pitch,
+      attack: this.attackE < 0 ? null : this.attackE < hit ? this.attackE / hit : 1 + (this.attackE - hit) / ph.recover,
+      again: this.attackE >= 0 ? this.swung : this.flinched,
+      hurt: this.hitClipT / 0.4,
+    });
+    this.swung = this.flinched = this.snap = false;
+    if (this.flySword) this.flySword.visible = false;
+    this.regalia?.update(dt, time, a.level ?? 1, this.lod === 'full' && !a.stealth && !a.dead, !!a.casting || !!a.meditation, a.grounded && !a.flying);
+    const armed = this.drawnT > 0 || this.attackE >= 0;
+    this.edge.set(RARITY_COLORS[this.rarity], this.stealth ? 0 : qualityRim(this.rarity, glowQuality.edge, this.lod));
+    this.glow.update(dt, {
+      lod: this.lod,
+      stealth: this.stealth,
+      swinging: this.attackE >= ph.windup && this.attackE <= hit + ph.recover * 0.3,
+      hand: armed ? v.weapon : null,
     });
   }
   /** Hai chân kẹp hai bên lưng thú, gối mở ra ngoài. */
@@ -908,13 +979,26 @@ export class GltfCharacter implements CharacterView {
     this.body.position.y += bob;
   }
 
+  /** Góc đầu mượt dần tới chỗ đang nhìn. */
+  private lookAround(a: AnimInput, dt: number): void {
+    const pick = this.look && !a.dead && !a.meditation && this.attackE < 0 ? pickLookTarget(this.look) : null;
+    const want = this.look ? lookAngles(this.look.forwardYaw, this.look.self, pick) : { headYaw: 0, headPitch: 0 };
+    const [yaw, pitch] = [want.headYaw * 0.8, want.headPitch * 0.6];
+    if (this.fixed) {
+      this.yaw = easeAngle(this.yaw, yaw, dt);
+      this.pitch = easeAngle(this.pitch, pitch, dt);
+      // Mắt liếc trước, đầu quay theo sau.
+      this.gaze.x += THREE.MathUtils.clamp((want.headYaw - this.yaw) * 0.14, -0.07, 0.07);
+    } else {
+      this.yaw = stepAngle(this.yaw, yaw, dt, LOOK.maxSpeed);
+      this.pitch = stepAngle(this.pitch, pitch, dt, LOOK.maxSpeed);
+    }
+  }
+
   private turnHead(a: AnimInput, dt: number): void {
     const head = this.bones.get('Head');
     if (!head?.parent) return;
-    const pick = this.look && !a.dead && this.attackE < 0 ? pickLookTarget(this.look) : null;
-    const want = this.look ? lookAngles(this.look.forwardYaw, this.look.self, pick) : { headYaw: 0, headPitch: 0 };
-    this.yaw = stepAngle(this.yaw, want.headYaw * 0.8, dt, LOOK.maxSpeed);
-    this.pitch = stepAngle(this.pitch, want.headPitch * 0.6, dt, LOOK.maxSpeed);
+    this.lookAround(a, dt);
     if (Math.abs(this.yaw) + Math.abs(this.pitch) < 1e-3) return;
     // Xoay quanh trục đứng của thân, quy về hệ của xương cổ.
     head.parent.getWorldQuaternion(this.tmpP);
@@ -928,8 +1012,8 @@ export class GltfCharacter implements CharacterView {
 
   private face(a: AnimInput, time: number, dt: number): void {
     this.shout = Math.max(0, this.shout - dt);
-    const blink = a.dead || a.meditation || blinkingAt(this.seed, this.clock) ? 1 : 0;
-    const speaking = a.talking && !a.dead && !a.turning && !a.meditation;
+    const blink = a.dead || a.meditation || blinkingAt(this.seed, this.clock) ? 1 : this.manner.lids;
+    const speaking = a.talking && a.speech !== 'listen' && !a.dead && !a.turning && !a.meditation;
     const tempo = this.id === 'van_hac' || this.id === 'ba_to' ? .82 : this.cartographer ? .95 : this.id === 'ngoc_thao' ? 1.12 : 1;
     const phase = time * tempo;
     const open = speaking ? Math.max(0, Math.sin(phase * 11) * .5 + Math.sin(phase * 7.3) * .4) * .55
@@ -937,7 +1021,7 @@ export class GltfCharacter implements CharacterView {
     const warm = this.id === 'thanh_y' || this.id === 'ngoc_thao';
     const stern = this.id === 'ly_tuan_son' || this.id === 'han_thiet';
     const smile = speaking ? (warm ? .48 : stern ? .09 : .3) * (.88 + .12 * Math.sin(phase * 3))
-      : warm && !a.dead && !a.meditation && !a.working ? .1 : 0;
+      : warm && !a.dead && !a.meditation && !a.working ? .1 + this.manner.smile : a.dead ? 0 : this.manner.smile;
     const k = 1 - Math.exp(-dt * 26);
     for (const m of this.faces) {
       const d = m.morphTargetDictionary!;
@@ -951,18 +1035,34 @@ export class GltfCharacter implements CharacterView {
   private setStealth(on: boolean): void {
     if (on === this.stealth) return;
     this.stealth = on;
-    for (const s of this.mats) {
-      s.m.transparent = on || s.transparent;
-      s.m.opacity = on ? 0.3 : 1;
-      s.m.needsUpdate = true;
+    for (const s of this.mats) this.fade(s.m, s.transparent);
+  }
+  private fade(m: THREE.MeshStandardMaterial, transparent: boolean): void {
+    m.transparent = this.stealth || transparent;
+    m.opacity = this.stealth ? 0.3 : 1;
+    // Ngưỡng cắt so với độ mờ đã nhân vào, nên phải hạ theo, nếu không mảnh có tua biến mất hẳn.
+    if (m.alphaTest) {
+      m.userData.cut ??= { at: m.alphaTest, cover: m.alphaToCoverage };
+      m.alphaTest = m.userData.cut.at * m.opacity;
+      m.alphaToCoverage = !this.stealth && m.userData.cut.cover;
     }
+    m.needsUpdate = true;
   }
 
+  /** Bộ V2 tải từng mảnh nên vẫn cần biết khoảng cách sau khi hình của game đã xong. */
+  near(dist: number): void {
+    this.v2?.near(dist);
+    this.skin?.near(dist);
+  }
   dispose(): void {
+    this.v2?.dispose();
+    this.skin?.dispose();
     this.work?.dispose();
+    this.lantern?.dispose();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot() as THREE.Object3D);
     this.glow.dispose();
+    this.edge.dispose();
     this.weapon?.dispose();
     this.regalia?.dispose();
     for (const s of this.skeletons) s.dispose();

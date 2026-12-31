@@ -9,10 +9,12 @@
     "dev:server": "tsx watch server/index.ts --dev",
     "playtest:boar": "tsx tests/boarLab.ts",
     "dev:client": "vite --config client/vite.config.ts",
+    "lan": "tsx tools/lan.ts",
     "start:server": "tsx server/index.ts",
     "balance": "tsx server/balanceCli.ts",
     "admin": "tsx server/adminCli.ts",
     "build": "vite build --config client/vite.config.ts",
+    "release": "npm run build && node tools/release.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

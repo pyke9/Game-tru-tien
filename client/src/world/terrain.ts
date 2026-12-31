@@ -221,6 +221,44 @@ export function createTerrain(hf: Heightfield): THREE.Mesh {
   return splitTerrain(geo, mat, res);
 }
 
+/** Ô đất cách camera hơn `from` mét thì gộp mỗi `step` mắt lưới thành một. Mắt lưới gốc rộng khoảng 2 m. */
+export const THIN = [{ step: 2, from: 90 }, { step: 4, from: 230 }] as const;
+
+/**
+ * Lưới thưa của một ô, dùng lại đúng các đỉnh sẵn có. Mép ô giữ nguyên mọi đỉnh gốc, nên ô thưa nằm cạnh ô dày
+ * vẫn khít, không hở khe nhìn thấy trời.
+ */
+export function thinTile(res: number, cx: number, cz: number, w: number, h: number, s: number): number[] {
+  const at = (x: number, z: number) => (cz + z) * (res + 1) + cx + x, out: number[] = [];
+  for (let z = 0; z < h; z += s) for (let x = 0; x < w; x += s) {
+    if (x > 0 && z > 0 && x + s < w && z + s < h) {
+      out.push(at(x, z), at(x, z + s), at(x + s, z), at(x, z + s), at(x + s, z + s), at(x + s, z));
+      continue;
+    }
+    // Ô sát mép: xòe quạt từ tâm, đi vòng ngược chiều kim đồng hồ nhìn từ trên xuống.
+    const ring: number[] = [];
+    const side = (edge: boolean, p: (k: number) => number) => { for (let k = 0; k < s; k += edge ? 1 : s) ring.push(p(k)); };
+    side(x === 0, (k) => at(x, z + k));
+    side(z + s === h, (k) => at(x + k, z + s));
+    side(x + s === w, (k) => at(x + s, z + s - k));
+    side(z === 0, (k) => at(x + s - k, z));
+    const mid = at(x + s / 2, z + s / 2);
+    ring.forEach((a, i) => out.push(mid, a, ring[(i + 1) % ring.length]));
+  }
+  return out;
+}
+
+/** Chọn độ dày lưới cho từng ô theo khoảng cách từ camera tới mép gần nhất của ô. */
+export function thinTerrain(root: THREE.Mesh, cam: THREE.Vector3): void {
+  for (const o of [root, ...root.children]) {
+    const { geometry, userData } = o as THREE.Mesh;
+    if (!userData.levels) continue;
+    const d = geometry.boundingBox!.distanceToPoint(cam);
+    const index = userData.levels[THIN.filter((t) => d > t.from).length];
+    if (geometry.index !== index) geometry.setIndex(index);
+  }
+}
+
 /** Chia mặt đất thành các ô dùng chung bộ đỉnh, nhờ vậy ô ngoài tầm nhìn không phải vẽ. */
 function splitTerrain(geo: THREE.BufferGeometry, mat: THREE.Material, res: number): THREE.Mesh {
   const CHUNKS = 8;
@@ -229,6 +267,7 @@ function splitTerrain(geo: THREE.BufferGeometry, mat: THREE.Material, res: numbe
   const v = new THREE.Vector3();
   let root: THREE.Mesh | null = null;
   for (let cz = 0; cz < res; cz += step) for (let cx = 0; cx < res; cx += step) {
+    const w = Math.min(step, res - cx), h = Math.min(step, res - cz);
     const ids: number[] = [];
     const box = new THREE.Box3();
     // PlaneGeometry xếp mỗi ô vuông 6 chỉ số, lần lượt theo hàng.
@@ -241,12 +280,14 @@ function splitTerrain(geo: THREE.BufferGeometry, mat: THREE.Material, res: numbe
     }
     const part = new THREE.BufferGeometry();
     for (const [name, attr] of Object.entries(geo.attributes)) part.setAttribute(name, attr);
-    part.setIndex(new THREE.BufferAttribute(new Uint32Array(ids), 1));
+    const full = new THREE.BufferAttribute(new Uint32Array(ids), 1);
+    part.setIndex(full);
     part.boundingBox = box;
     part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const mesh = new THREE.Mesh(part, mat);
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
+    mesh.userData.levels = [full, ...THIN.map((t) => (w % t.step || h % t.step ? full : new THREE.BufferAttribute(new Uint32Array(thinTile(res, cx, cz, w, h, t.step)), 1)))];
     if (root) root.add(mesh);
     else root = mesh;
   }

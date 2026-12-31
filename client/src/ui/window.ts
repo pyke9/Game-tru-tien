@@ -4,6 +4,7 @@ import { enhancedBonus } from '../../../shared/forge';
 import { equipError } from '../../../shared/inventory';
 import { itemImpact, itemSources, type Impact, type Wearer } from '../../../shared/itemInsight';
 import { glyph, itemGlyph } from './icons';
+import { itemPhoto, photo } from './jadeIcons';
 
 /** Cửa sổ kéo được, có tiêu đề và nút đóng. Các cửa sổ túi đồ, nhân vật, nhiệm vụ, cửa hàng kế thừa. */
 export class GameWindow {
@@ -165,7 +166,7 @@ export function itemTooltip(
   const lines: string[] = [];
   const e = opts.e ?? 0;
   lines.push(
-    `<div class="tip-name" style="color:${RARITY_COLORS[def.rarity]}">${esc(def.name)}${e ? ` <span class="enh">+${e}</span>` : ''}${opts.count && opts.count > 1 ? ` ×${opts.count}` : ''}</div>`,
+    `${photo(itemPhoto(def))}<div class="tip-name" style="color:${RARITY_COLORS[def.rarity]}">${esc(def.name)}${e ? ` <span class="enh">+${e}</span>` : ''}${opts.count && opts.count > 1 ? ` ×${opts.count}` : ''}</div>`,
   );
   const kind = def.kind === 'equip' && def.slot ? EQUIP_SLOT_NAMES[def.slot] : KIND_NAMES[def.kind];
   lines.push(`<div class="tip-meta">${kind} · ${RARITY_NAMES[def.rarity]}</div>`);
@@ -212,7 +213,7 @@ export function itemTooltip(
 export function itemIconHtml(def: ItemDef, n = 1, e = 0): string {
   const g = itemGlyph(def);
   const potion = def.use?.hp ? ' life' : def.use?.mp ? ' mana' : '';
-  return `<div class="icon kind-${def.kind}${potion}${def.slot ? ` slot-${def.slot}` : ''}" aria-label="${esc(def.name)}" style="border-color:${RARITY_COLORS[def.rarity]};color:${RARITY_COLORS[def.rarity]}">${g ? glyph(g) : `<span>${esc(def.name)}</span>`}${n > 1 ? `<b>${n}</b>` : ''}${e ? `<i class="enh">+${e}</i>` : ''}</div>`;
+  return `<div class="icon kind-${def.kind}${potion}${def.slot ? ` slot-${def.slot}` : ''}" aria-label="${esc(def.name)}" style="border-color:${RARITY_COLORS[def.rarity]};color:${RARITY_COLORS[def.rarity]}">${g ? glyph(g) : `<span>${esc(def.name)}</span>`}${photo(itemPhoto(def))}${n > 1 ? `<b>${n}</b>` : ''}${e ? `<i class="enh">+${e}</i>` : ''}</div>`;
 }
 
 // ---------- Hộp xác nhận ----------

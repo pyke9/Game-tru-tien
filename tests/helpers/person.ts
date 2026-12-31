@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GltfCharacter } from '../../client/src/entities/gltfCharacter';
 import { registerWeaponModel } from '../../client/src/entities/handWeapon';
-import { OUTFIT_FILES, WEAPON_MODELS, type HumanModelId } from '../../client/src/entities/humanModels';
+import { HAIR_FILES, OUTFIT_FILES, WEAPON_MODELS, type HumanLook, type HumanModelId } from '../../client/src/entities/humanModels';
 import { defaultAppearance, type Appearance } from '../../shared/appearance';
 import { getSect } from '../../shared/data/sects';
 import { saluteClip } from '../../client/src/entities/motion/salute';
@@ -22,10 +22,10 @@ export async function realClips(): Promise<THREE.AnimationClip[]> {
 }
 
 /** Nhân vật dựng từ file GLB thật của dự án; cần `document` giả cho texture vẽ bằng canvas. */
-export async function realPerson(id: HumanModelId, body: Partial<Pick<Appearance, 'height' | 'build'>> = {}): Promise<GltfCharacter> {
+export async function realPerson(id: HumanModelId, body: Partial<Pick<Appearance, 'height' | 'build'>> = {}, look: HumanLook = id): Promise<GltfCharacter> {
   await (weapons ??= loadWeapons());
   const sect = getSect(id.replace(/^n[amu]+_/, '')) ?? getSect('lang_tieu')!;
-  return new GltfCharacter(sect, id, { scene: (await loadGlb(id)).scene, clips: await realClips(), sword: (await loadGlb('kiem')).scene, forge: id === 'han_thiet' ? (await loadGlb('de_ren')).scene : null, ...(await outfitsOf(id)) }, { ...defaultAppearance(sect.id), ...body });
+  return new GltfCharacter(sect, id, { scene: (await loadGlb(id)).scene, clips: await realClips(), sword: (await loadGlb('kiem')).scene, forge: id === 'han_thiet' ? (await loadGlb('de_ren')).scene : null, craft: id === 'ly_tuan_son' || id === 'ngoc_thao' || id === 'thanh_y' ? (await loadGlb('dao_cu_nghe')).scene : null, hair: HAIR_FILES[id] ? (await loadGlb(HAIR_FILES[id]!.replace(/^.*\/|\.glb$/g, ''))).scene : null, ...(await outfitsOf(id)) }, { ...defaultAppearance(sect.id), ...body }, look);
 }
 
 async function outfitsOf(id: string) {

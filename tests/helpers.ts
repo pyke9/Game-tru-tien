@@ -99,7 +99,7 @@ export interface TestEnv {
   close(): Promise<void>;
 }
 
-export async function startTestServer(opts: { spawnMonsters?: boolean; adminAll?: boolean; dataDir?: string; keepData?: boolean } = {}): Promise<TestEnv> {
+export async function startTestServer(opts: { spawnMonsters?: boolean; newBeasts?: readonly string[]; adminAll?: boolean; dataDir?: string; keepData?: boolean } = {}): Promise<TestEnv> {
   const dataDir = opts.dataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'vtl-test-'));
   const server = await startServer({
     port: 0,
@@ -107,6 +107,7 @@ export async function startTestServer(opts: { spawnMonsters?: boolean; adminAll?
     dataDir,
     log: createLogger({ level: 'warn', console: false }),
     spawnMonsters: opts.spawnMonsters,
+    newBeasts: opts.newBeasts,
     adminAll: opts.adminAll ?? true,
   });
   const clients: TestClient[] = [];

@@ -18,7 +18,9 @@ const log = createLogger({
 
 // GAME_DATA_DIR: thư mục dữ liệu khác (ví dụ chạy server thử nghiệm song song mà không đụng dữ liệu thật).
 const dataDir = process.env.GAME_DATA_DIR ? path.resolve(process.env.GAME_DATA_DIR) : path.join(root, 'server-data');
-const server = await startServer({ port, dev, dataDir, log, dayMinutes, tz: process.env.VTL_TZ });
+// Hình loài mới nằm ngoài kho mã, chỉ bản dev mới tìm tới.
+const newBeasts = dev ? Object.keys((await import('../tools/monsterV2')).monsterV2().list) : [];
+const server = await startServer({ port, dev, newBeasts, dataDir, log, dayMinutes, tz: process.env.VTL_TZ });
 
 let shuttingDown = false;
 const shutdown = async (signal: string) => {

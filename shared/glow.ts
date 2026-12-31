@@ -20,6 +20,13 @@ export interface GlowParams {
   trail: boolean;
 }
 
+/** Độ mạnh viền sáng theo phẩm chất vũ khí. Độ sáng giữ dưới ngưỡng bloom để viền gọn quanh lưỡi, không lóa ra nền. */
+export const QUALITY_RIM = { common: 0, fine: 0.45, rare: 0.65, epic: 0.9 } as const;
+/** Viền phẩm chất ở khung này: mức đồ họa thấp và người ở xa thì tắt hẳn. */
+export function qualityRim(rarity: keyof typeof QUALITY_RIM, on: boolean, lod: GlowLod): number {
+  return !on || lod !== 'full' ? 0 : QUALITY_RIM[rarity];
+}
+
 /** Ngưỡng bloom của `UnrealBloomPass` trong `client/src/world/postfx.ts`. */
 export const GLOW_BLOOM_THRESHOLD = 0.92;
 /** Hệ số hạt ở chế độ Thấp (bảng con số: hạt ×0,45). */

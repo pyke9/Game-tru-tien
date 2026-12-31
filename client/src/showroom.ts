@@ -74,7 +74,7 @@ SECTS.forEach((sect, i) => {
 });
 NPCS.forEach((npc, i) => {
   const base = getSect('lang_tieu')!;
-  const m = factory.character({ ...base, color: npc.robe, accent: npc.trim }, undefined, NPC_STYLE[npc.id] ?? 'elder');
+  const m = factory.character({ ...base, color: npc.robe, accent: npc.trim }, undefined, NPC_STYLE[npc.id] ?? 'elder', npc.id);
   m.root.position.set((i - (NPCS.length - 1) / 2) * 1.8, 0, -4);
   label(m.root, npc.name, npc.title, 2.5);
   scene.add(m.root);

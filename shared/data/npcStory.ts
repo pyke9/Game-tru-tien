@@ -17,6 +17,22 @@ export interface TasteDef {
   thanks: Record<'liked' | 'plain' | 'disliked', string>;
 }
 
+/** Tố Lam vẽ lại yêu thú theo lời kể: `say` là lời nàng lúc vẽ, `note` là dòng ghi bên tranh, hiện cả trong sổ quái. */
+export const SKETCHES: Readonly<Record<string, { say: string; note: string }>> = {
+  da_tru: {
+    say: 'Khoan, nó ủi đất hay đang ngửi? Ngươi cúi xuống làm thử ta xem. Phải rồi, cái gáy gù lên thế này.',
+    note: 'Nét gáy vẽ ba lần mới đúng. Người kể bảo lúc nó ngẩng đầu, đất còn dính trên mũi.',
+  },
+  nham_lang: {
+    say: 'Đá mọc trên lưng sói? Ngươi có chắc là không nhìn nhầm mỏm núi không. Vậy ta tô đá trước, sói sau.',
+    note: 'Phiến vai to hơn đầu. Con đi đầu bầy còn có sừng, lần sau ai thấy thì kể thêm cho ta.',
+  },
+  loi_xa: {
+    say: 'Nó ngóc đầu cao hơn người à? Đừng kể nhanh thế, tay ta đang run đây này.',
+    note: 'Vảy bụng nhạt màu, xếp ngang như bậc thang. Dưới đất nó đi qua có vệt uốn, lần theo là gặp.',
+  },
+};
+
 export const TASTES: Record<string, TasteDef> = {
   to_lam: {
     nature: 'Tỉ mỉ khi vẽ, hay quên khi đi đường.',

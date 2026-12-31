@@ -98,3 +98,64 @@ export function stepAngle(cur: number, target: number, dt: number, maxRadPerSec 
   if (Math.abs(d) <= step) return target;
   return cur + Math.sign(d) * step;
 }
+
+/** NPC nhìn khách đi ngang. Khoảng cách tính bằng mét, thời gian bằng giây. */
+export const GUEST = {
+  /** Để ý khi khách vào tầm này, thôi khi ra quá tầm kia: hai ngưỡng khác nhau để đứng ở mép không bật tắt. */
+  near: 7,
+  leave: 8.2,
+  /** Chỉ nhìn người trong góc này so với thân; đang nhìn dở thì theo thêm một chút. */
+  yaw: (58 * Math.PI) / 180,
+  yawKeep: (68 * Math.PI) / 180,
+  /** Đã nhìn ai thì nhìn ít nhất chừng này, và chỉ đổi sang người gần hơn hẳn. */
+  hold: 1.6,
+  closer: 1.5,
+  /** Mất dấu khách thì nghỉ một nhịp mới nhìn người khác. */
+  pause: 0.7,
+  /** Khách đứng yên lâu thì đưa mắt đi chỗ khác một lúc. */
+  attention: 7,
+  aside: 4.5,
+  /** Tốc độ quay cổ tối đa (rad/s) và độ êm khi tới gần đích (1/s). */
+  rate: 1.9,
+  ease: 4.5,
+} as const;
+
+export interface Guest extends Vec3 { id: number }
+
+/** Nhớ đang nhìn ai để không đảo qua lại khi hai người đi ngang nhau. */
+export class GuestWatch {
+  id: number | null = null;
+  private since = 0;
+  private rest = 0;
+  private dull = false;
+
+  /** Người đang được nhìn, hoặc null. `yaw` là hướng thân. */
+  pick(self: Vec3, yaw: number, guests: readonly Guest[], now: number): Guest | null {
+    const off = (g: Guest) => Math.abs(norm(Math.atan2(g.x - self.x, g.z - self.z) - yaw));
+    const cur = guests.find((g) => g.id === this.id);
+    let best: Guest | null = null;
+    for (const g of guests) if (dist(self, g) <= GUEST.near && off(g) <= GUEST.yaw && (!best || dist(self, g) < dist(self, best))) best = g;
+    if (cur && dist(self, cur) <= GUEST.leave && off(cur) <= GUEST.yawKeep) {
+      const age = now - this.since;
+      if (best && best !== cur && age >= GUEST.hold && dist(self, best) < dist(self, cur) - GUEST.closer) return this.take(best, now);
+      // Nhìn chán thì quay đi, một lúc sau nhìn lại.
+      if (age >= (this.dull ? GUEST.aside : GUEST.attention)) [this.dull, this.since] = [!this.dull, now];
+      return this.dull ? null : cur;
+    }
+    if (this.id !== null) {
+      this.id = null;
+      this.rest = now + GUEST.pause;
+    }
+    return best && now >= this.rest ? this.take(best, now) : null;
+  }
+  private take(g: Guest, now: number): Guest {
+    this.id = g.id;
+    this.since = now;
+    this.dull = false;
+    return g;
+  }
+}
+
+/** Quay cổ êm: nhanh khi còn lệch xa, chậm dần khi tới nơi. */
+export const easeAngle = (cur: number, target: number, dt: number): number =>
+  stepAngle(cur, target, dt, Math.min(GUEST.rate, 0.12 + Math.abs(norm(target - cur)) * GUEST.ease));

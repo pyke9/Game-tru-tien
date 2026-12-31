@@ -1,4 +1,4 @@
-import { SIM_HZ } from '../shared/constants';
+import { SIM_HZ, WATER_LEVEL } from '../shared/constants';
 import type { MonsterSpecial } from '../shared/data/monsters';
 import { twoPhase } from '../shared/data/bossFights';
 import { wolfCover } from '../shared/world/rockLayout';
@@ -10,18 +10,37 @@ const finale: MonsterSpecial = { name: 'Hắc Phong Tuyệt Sát', radius: 32, w
 const renewal: MonsterSpecial = { name: 'Hồi sinh lực', radius: 3, windup: 3, cooldown: 12, coef: 0 };
 import { resolveCollisions } from '../shared/structures';
 import { moveModifiers } from '../shared/combat';
-import { MONSTERS, getMonster, monsterIndex, monsterStats, type MonsterDef, type SpawnZone } from '../shared/data/monsters';
+import { MONSTERS, attacksOnSight, getMonster, monsterIndex, monsterStats, type MonsterDef, type SpawnZone } from '../shared/data/monsters';
 import { monsterElement, type ElementId } from '../shared/elements';
 import { groundHeight } from '../shared/movement';
 import { DASH_SPEED, isDash } from '../shared/telegraph';
-import { FLAG_COMBAT, FLAG_DEAD, FLAG_MOVING, FLAG_STANCE, MONSTER_ID_BASE, type MonsterTuple } from '../shared/protocol';
+import { FLAG_COMBAT, FLAG_DEAD, FLAG_DECOY, FLAG_FORAGE, FLAG_LEADER, FLAG_MOVING, FLAG_REST, FLAG_STANCE, MONSTER_ID_BASE, type MonsterTuple } from '../shared/protocol';
 import type { Heightfield } from '../shared/terrain';
 import type { CombatSystem } from './combat';
 import type { Logger } from './logger';
 import { dist2, dist3, hasStatus, inSafeZone, isHostile, secToTicks, type Status, type Unit, type UnitStats, type Vec3 } from './units';
 
-/** Bầy sói đá: cú húc của chúng bị trói chân là hỏng. */
-const ROCK_KIN = new Set(['nham_lang', 'nham_giac_vuong']);
+/** Loài lao cả thân: bị trói chân là cú lao hỏng. */
+const CHARGERS = new Set(['nham_lang', 'nham_giac_vuong', 'long_nhan_ngac', 'bach_ho']);
+/** Loài ở bờ nước: không bước hay lao xuống chỗ sâu quá chừng này mét. */
+const SHORE = new Set(['long_nhan_ngac']);
+const WADE = 0.35;
+/** Tuyết Hồ nhảy sang bên khi bị áp sát: tầm, quãng, tốc độ (m/s), giây hồi. */
+const HOP = { near: 4.5, far: 3.4, speed: 12, cooldown: 7 } as const;
+/** Giây cuối của báo đòn mà loài bổ nhào dùng để bay tới chỗ đáp, và khoảng chừa lại để không đè lên người. */
+const DIVE = { sec: 0.45, short: 1.1 } as const;
+/** Bóng giả của Kính Yêu: phần máu và phần công so với bản thật. */
+const DECOY = { hp: 0.1, atk: 0.5 } as const;
+
+/** Loài hiền có nếp sinh hoạt: đi quanh bãi, dừng lại ủi đất hoặc nằm nghỉ. */
+const GRAZERS = new Set(['da_tru', 'tuyet_ho']);
+/** Đang nằm mà có người tới gần chừng này mét thì đứng dậy. */
+const WAKE_NEAR = 3;
+/** Loài đi theo đàn có đầu đàn: mỗi trận đầu đàn gọi tối đa `helpers` con đang rảnh trong `reach` mét; con được gọi chỉ đuổi tới `leash` mét khỏi chỗ của nó. */
+export const PACKS: Readonly<Record<string, { helpers: number; reach: number; leash: number }>> = { nham_lang: { helpers: 2, reach: 14, leash: 22 } };
+/** Boss vùng cuộn mình ngủ khi vắng người. Bị đánh thức thì mất chừng này giây mới đánh, và thêm `calm` giây nữa mới ra chiêu đầu, để màn xuất hiện không che vệt báo. */
+export const DENS: Readonly<Record<string, { rise: number; calm: number }>> = { nham_giac_vuong: { rise: 1.6, calm: 0.5 } };
+export type Habit = 'forage' | 'rest';
 
 type AiState = 'idle' | 'chase' | 'return';
 
@@ -72,7 +91,11 @@ export class Monster implements Unit {
   opening: { by: number; until: number; allies: number; own: boolean } | null = null;
   openReady = 0;
   packOwner?: number;
+  /** Quãng nhảy né còn lại. */
+  hop: { yaw: number; left: number } | null = null;
   trialOwner?: number;
+  /** Quái thử thách cổng thôn: sân đấu lấn vào vùng an toàn, nên nó vẫn đuổi chủ thử thách ở đó. */
+  trialArena?: boolean;
   expedition?: { members:Set<number>; locked:boolean; credit:(id:number)=>void };
   patrol = false;
   trialChief = false;
@@ -102,6 +125,16 @@ export class Monster implements Unit {
   charge: { yaw: number; remaining: number; touched: Set<number>; skill?: MonsterSpecial } | null = null;
   wander: { x: number; z: number } | null = null;
   nextWanderTick = 0;
+  /** Đang kiếm ăn hoặc nằm nghỉ; chỉ có khi chưa ai động tới. */
+  habit: { kind: Habit; until: number } | null = null;
+  /** Đầu đàn của bãi; con hồi sinh thay nó nhận lại vai này. */
+  leader = false;
+  /** Đầu đàn đã gọi bầy trong trận này. */
+  rallied = false;
+  /** Đang đánh giúp đầu đàn nào. */
+  helps: number | null = null;
+  /** Tick dậy xong sau khi bị đánh thức. */
+  rousing = 0;
   diedTick = 0;
   moving = false;
   unreachableSince = -1;
@@ -172,11 +205,17 @@ export class Monster implements Unit {
     const step = Math.min(d - stopAt, speed / SIM_HZ);
     const x = this.x + (dx / d) * step;
     const z = this.z + (dz / d) * step;
+    if (this.shoreAt(x, z)) return false;
     const next = this.def.id === 'da_tru' ? resolveCollisions(this.hf, x, z, this.y) : { x, z };
     this.moveTo(next.x, next.z);
     this._yaw = Math.atan2(dx, dz);
     this.moving = true;
     return d - step <= stopAt + 1e-3;
+  }
+
+  /** Bước tới đây là loài ở bờ phải lội quá sâu. */
+  shoreAt(x: number, z: number): boolean {
+    return SHORE.has(this.def.id) && this.hf.heightAt(x, z) < WATER_LEVEL - WADE;
   }
 
   face(t: Vec3): void {
@@ -186,7 +225,9 @@ export class Monster implements Unit {
   tuple(): MonsterTuple {
     const flags =
       (this.alive ? 0 : FLAG_DEAD) | (this.moving ? FLAG_MOVING : 0) | (this.state === 'chase' ? FLAG_COMBAT : 0) |
-      (this.phase > 0 && twoPhase(this.def.id) ? FLAG_STANCE : 0);
+      (this.phase > 0 && twoPhase(this.def.id) ? FLAG_STANCE : 0) |
+      (this.habit?.kind === 'forage' ? FLAG_FORAGE : 0) | (this.habit?.kind === 'rest' ? FLAG_REST : 0) | (this.leader ? FLAG_LEADER : 0) |
+      (this.def.id === 'kinh_yeu' && this.packOwner !== undefined ? FLAG_DECOY : 0);
     return [
       this.id,
       r2(this.x),
@@ -223,7 +264,7 @@ export class MonsterManager {
   ) {}
 
   spawnZones(zones: readonly SpawnZone[]): void {
-    for (const z of zones) for (let i = 0; i < z.count; i++) this.spawnInZone(z);
+    for (const z of zones) for (let i = 0; i < z.count; i++) this.spawnInZone(z, i === 0 && z.count > 1 && z.monsterId in PACKS);
     this.log.info(`Đã sinh ${this.monsters.size} quái ở ${zones.length} vùng`);
   }
 
@@ -233,13 +274,19 @@ export class MonsterManager {
     return { x: z.x + Math.cos(a) * r, z: z.z + Math.sin(a) * r };
   }
 
-  private spawnInZone(z: SpawnZone): Monster {
+  private spawnInZone(z: SpawnZone, leader = false): Monster {
     const def = getMonster(z.monsterId)!;
     const level = z.minLevel + Math.floor(this.rng() * (z.maxLevel - z.minLevel + 1));
     const p = this.randomPointInZone(z);
     const m = new Monster(this.nextId++, def, level, p.x, p.z, this.hf, z);
+    m.leader = leader;
+    this.sleep(m);
     this.monsters.set(m.id, m);
     return m;
+  }
+
+  private sleep(m: Monster): void {
+    if (m.zone && m.def.id in DENS) m.habit = { kind: 'rest', until: Infinity };
   }
 
   /** Lệnh dev: sinh một con quái tạm cạnh vị trí cho trước. */
@@ -292,18 +339,21 @@ export class MonsterManager {
         if (m.alive) this.combat.emit({ k: 'tgx', s: m.id }, m.pos());
       }
       if (m.pendingSpecial) {
-        if (!m.alive || hasStatus(m, 'stun') || ((m.def.id === 'da_tru' || m.pendingSpecial.skill === leap || (ROCK_KIN.has(m.def.id) && isDash(m.def.id, m.pendingSpecial.skill.shape))) && stopped)) {
+        if (!m.alive || hasStatus(m, 'stun') || ((m.def.id === 'da_tru' || m.pendingSpecial.skill === leap || (CHARGERS.has(m.def.id) && isDash(m.def.id, m.pendingSpecial.skill.shape))) && stopped)) {
           this.combat.cancelMonsterSpecial(m);
           if (!m.alive) {
             this.updateDead(m, tick);
             continue;
           }
         } else if (tick >= m.pendingSpecial.atTick) {
+          const mirror = m.pendingSpecial.skill.name === 'Phân Ảnh';
           this.combat.resolveMonsterSpecial(m);
+          if (mirror) this.splitMirror(m);
           continue;
         } else {
           // Quái đứng yên và không đánh thường trong thời gian báo trước.
           m.moving = false;
+          if (m.pendingSpecial.skill.dive) this.swoop(m, m.pendingSpecial, tick);
           continue;
         }
       }
@@ -312,11 +362,34 @@ export class MonsterManager {
         continue;
       }
       m.moving = false;
+      // Bị đánh hay dính khống chế thì bỏ việc đang làm ngay ở tick này.
+      if (m.habit && (m.threat.size > 0 || m.statuses.length > 0 || m.state !== 'idle')) {
+        const den = m.zone && DENS[m.def.id];
+        m.habit = null;
+        if (den && m.threat.size > 0) {
+          m.rousing = m.attackReadyTick = tick + secToTicks(den.rise);
+          m.specialReadyTick = m.rousing + secToTicks(den.calm);
+          this.combat.emit({ k: 'rise', s: m.id, t: den.rise }, m.pos());
+        }
+      }
       if (hasStatus(m, 'stun')) continue;
+      if (m.rousing > tick) {
+        m.state = 'chase';
+        const t = this.pickTarget(m);
+        if (t) m.face(t.pos());
+        continue;
+      }
       const mods = moveModifiers(m.statuses, false);
       if (m.charge) {
         this.stepCharge(m);
         continue;
+      }
+      if (m.hop) {
+        if (mods.rooted || m.state !== 'chase') m.hop = null;
+        else {
+          this.stepHop(m, m.hop);
+          continue;
+        }
       }
       const speed = m.def.moveSpeed * mods.speedMul * (m.phase >= 2 ? 1.35 : 1);
       switch (m.state) {
@@ -345,7 +418,29 @@ export class MonsterManager {
     if (tick - m.diedTick < secToTicks(zone.respawnSec)) return;
     // Hồi sinh ở điểm ngẫu nhiên trong vùng, cấp ngẫu nhiên.
     this.monsters.delete(m.id);
-    this.spawnInZone(zone);
+    this.spawnInZone(zone, m.leader);
+  }
+
+  /** Đầu đàn vào trận: gọi vài con gần nhất đang rảnh. Con đang bận đánh hoặc đang quay về thì thôi. */
+  private rally(m: Monster, target: Unit): void {
+    const p = PACKS[m.def.id];
+    m.rallied = true;
+    const idle = [...this.near(m, p.reach)].filter((w) => w !== m && w.zone === m.zone && w.alive && w.state === 'idle' && !w.threat.size);
+    idle.sort((a, b) => dist2(a, m) - dist2(b, m));
+    const called = idle.slice(0, p.helpers);
+    for (const w of called) {
+      w.addThreat(target.id, 1);
+      w.helps = m.id;
+      w.state = 'chase';
+    }
+    if (called.length) this.combat.emit({ k: 'howl', s: m.id }, m.pos());
+  }
+
+  /** Con được gọi bỏ về khi đi quá xa, hoặc khi đầu đàn chết hay bỏ cuộc mà chính nó chưa bị đánh. */
+  private quits(m: Monster): boolean {
+    if (m.helps === null) return false;
+    const boss = this.monsters.get(m.helps);
+    return dist2(m, m.home) > PACKS[m.def.id].leash || (m.hp >= m.maxHp && !(boss?.alive && boss.state === 'chase'));
   }
 
   private advanceWolf(m: Monster, target: Unit): void {
@@ -369,10 +464,45 @@ export class MonsterManager {
     }
   }
 
+  /** Đoạn cuối của báo đòn: bay thẳng tới chỗ đáp, dừng ngay trước tâm vùng. */
+  private swoop(m: Monster, p: PendingSpecial, tick: number): void {
+    const left = p.atTick - tick, d = Math.hypot(p.cx - m.x, p.cz - m.z) - DIVE.short;
+    if (left > secToTicks(DIVE.sec) || d < 0.05 || hasStatus(m, 'root') || hasStatus(m, 'bind')) return;
+    const yaw = Math.atan2(p.cx - m.x, p.cz - m.z), step = d / left;
+    m.moveTo(m.x + Math.sin(yaw) * step, m.z + Math.cos(yaw) * step);
+    m.moving = true;
+  }
+
+  private stepHop(m: Monster, h: { yaw: number; left: number }): void {
+    const step = Math.min(h.left, HOP.speed / SIM_HZ);
+    const x = m.x + Math.sin(h.yaw) * step, z = m.z + Math.cos(h.yaw) * step;
+    const free = resolveCollisions(this.hf, x, z, groundHeight(this.hf, x, z));
+    m.moveTo(free.x, free.z);
+    m.moving = true;
+    h.left -= step;
+    if (h.left < 1e-6) m.hop = null;
+  }
+
+  /** Bóng giả đứng cạnh bản thật và cùng danh sách thù; là con phụ nên không rơi đồ, không cho kinh nghiệm. */
+  private splitMirror(m: Monster): void {
+    if (!m.alive || m.packOwner !== undefined) return;
+    const a = m.yaw() + Math.PI / 2, twin = this.spawnAt(m.def.id, m.level, m.x + Math.sin(a) * 4, m.z + Math.cos(a) * 4)!;
+    twin.packOwner = m.id;
+    twin.maxHp = twin.hp = Math.max(1, Math.round(m.maxHp * DECOY.hp));
+    twin.stats = { ...twin.stats, physAtk: twin.stats.physAtk * DECOY.atk, magicAtk: twin.stats.magicAtk * DECOY.atk };
+    twin.home = { ...m.home };
+    twin.phase = 1;
+    twin.state = 'chase';
+    twin.specialReadyTick = this.world.tick + secToTicks(3);
+    for (const [id, v] of m.threat) twin.addThreat(id, v);
+    const foe = this.pickTarget(m);
+    if (foe) twin.face(foe.pos());
+  }
+
   /** Boss hai pha hết máu pha đầu: vỡ giáp hoặc thoát xác. Đang choáng thì đợi tỉnh, để người chơi thấy trọn động tác. */
   private advanceFight(m: Monster): void {
     const f = twoPhase(m.def.id);
-    if (!f || m.phase > 0 || m.hp / m.maxHp > f.breakAt || hasStatus(m, 'stun')) return;
+    if (!f || m.phase > 0 || m.packOwner !== undefined || m.hp / m.maxHp > f.breakAt || hasStatus(m, 'stun')) return;
     m.phase = 1;
     this.combat.cancelMonsterSpecial(m);
     m.charge = null;
@@ -385,17 +515,17 @@ export class MonsterManager {
   }
 
   /** Chọn chiêu của boss hai pha; trả true khi đã ra chiêu. */
-  private fightMove(m: Monster, tp: Vec3, d: number, tick: number, held: boolean): boolean {
+  private fightMove(m: Monster, target: Unit, tp: Vec3, d: number, tick: number, held: boolean): boolean {
     const f = twoPhase(m.def.id);
     if (!f || tick < m.specialReadyTick) return false;
     const dash = (shape?: string) => isDash(m.def.id, shape);
-    const mv = f.moves[m.phase].find((s) => tick >= (m.moveReady.get(s.name) ?? 0) && d <= s.radius - 1 && (!dash(s.shape) || (!held && d > 3)));
+    const mv = f.moves[m.phase].find((s) => tick >= (m.moveReady.get(s.name) ?? 0) && d <= (s.reach ?? s.radius) - 1 && (!dash(s.shape) || (!held && d > 3)));
     if (!mv) return false;
     m.moveReady.set(mv.name, tick + secToTicks(mv.cooldown));
     m.specialReadyTick = tick + secToTicks(mv.windup! + f.rest);
     // Đòn đánh ra sau: quay lưng lại, đuôi chĩa về phía mục tiêu.
     m.face(mv.turn === Math.PI ? { x: 2 * m.x - tp.x, y: tp.y, z: 2 * m.z - tp.z } : tp);
-    this.combat.monsterSpecial(m, mv);
+    this.combat.monsterSpecial(m, mv, target);
     return true;
   }
 
@@ -406,7 +536,11 @@ export class MonsterManager {
     m.guard = m.phase = m.breakReady = m.leapReady = m.huntReady = m.openReady = m.specialReadyTick = 0;
     m.opening = null;
     m.moveReady.clear();
-    if (m.def.id === 'hac_phong_vuong') {
+    m.rallied = false;
+    m.helps = null;
+    m.rousing = 0;
+    m.hop = null;
+    if (m.def.id === 'hac_phong_vuong' || (m.def.id === 'kinh_yeu' && m.packOwner === undefined)) {
       for (const pup of this.monsters.values()) if (pup.packOwner === m.id) this.removeTemporary(pup);
     }
   }
@@ -419,6 +553,11 @@ export class MonsterManager {
       const step = Math.min(0.15, budget);
       const x = m.x + Math.sin(c.yaw) * step;
       const z = m.z + Math.cos(c.yaw) * step;
+      if (m.shoreAt(x, z)) {
+        // Tới mép nước thì ghìm lại trên bờ, không choáng.
+        c.remaining = 0;
+        break;
+      }
       const pushed = resolveCollisions(this.hf, x, z, groundHeight(this.hf, x, z));
       if (Math.hypot(x - pushed.x, z - pushed.z) > 1e-6 || inSafeZone({ x, z })) {
         this.combat.addStatus(m, m, { id: 'wall_impact', damageType: 'physical' }, 'stun', 2, { name: 'Choáng sau va chạm' });
@@ -445,7 +584,7 @@ export class MonsterManager {
       m.state = 'chase';
       return;
     }
-    if (m.def.aggressive) {
+    if (attacksOnSight(m.def, m.level)) {
       let best: Unit | null = null;
       let bestD = m.patrol ? 3 : m.def.aggroRange;
       for (const p of this.world.players()) {
@@ -464,19 +603,46 @@ export class MonsterManager {
     }
     // Đi lang thang quanh chỗ xuất hiện.
     if (rooted) return;
+    if (m.habit) {
+      if (m.habit.until === Infinity) return;
+      if (tick < m.habit.until && !(m.habit.kind === 'rest' && this.crowded(m))) return;
+      m.habit = null;
+      m.nextWanderTick = tick + secToTicks(1.5 + this.rng() * 2);
+      return;
+    }
     if (m.wander) {
-      if (m.stepToward(m.wander.x, m.wander.z, speed * 0.4, 0.3)) m.wander = null;
+      if (m.stepToward(m.wander.x, m.wander.z, speed * 0.4, 0.3)) {
+        m.wander = null;
+        if (GRAZERS.has(m.def.id) && m.zone) this.settle(m, tick);
+      }
     } else if (tick >= m.nextWanderTick) {
       const a = this.rng() * Math.PI * 2;
       const r = 2 + this.rng() * 8;
-      m.wander = { x: m.home.x + Math.cos(a) * r, z: m.home.z + Math.sin(a) * r };
+      m.wander = this.inZone(m, { x: m.home.x + Math.cos(a) * r, z: m.home.z + Math.sin(a) * r });
       m.nextWanderTick = tick + secToTicks(4 + this.rng() * 6);
     }
   }
 
+  /** Kéo điểm đến vào trong bãi: con ở sát mép không đi lạc ra đường. */
+  private inZone(m: Monster, p: { x: number; z: number }): { x: number; z: number } {
+    const z = m.zone, d = z ? Math.hypot(p.x - z.x, p.z - z.z) : 0;
+    return !z || d <= z.radius ? p : { x: z.x + ((p.x - z.x) / d) * z.radius, z: z.z + ((p.z - z.z) / d) * z.radius };
+  }
+
+  /** Tới chỗ mới: phần lớn là ủi đất, đôi khi nằm nghỉ hoặc chỉ đứng. */
+  private settle(m: Monster, tick: number): void {
+    const r = this.rng();
+    if (r < 0.55) m.habit = { kind: 'forage', until: tick + secToTicks(6 + this.rng() * 6) };
+    else if (r < 0.8 && !this.crowded(m)) m.habit = { kind: 'rest', until: tick + secToTicks(12 + this.rng() * 10) };
+  }
+  private crowded(m: Monster): boolean {
+    for (const p of this.world.players()) if (p.alive && !hasStatus(p, 'stealth') && dist2(m, p.pos()) < WAKE_NEAR) return true;
+    return false;
+  }
+
   /** Quái có thể nhắm người chơi này không: còn sống, không tàng hình, không ở vùng an toàn. */
   private canEngage(m: Monster, p: Unit): boolean {
-    return p.alive && isHostile(m, p) && !hasStatus(p, 'stealth') && !inSafeZone(p.pos());
+    return p.alive && isHostile(m, p) && !hasStatus(p, 'stealth') && (m.trialArena || !inSafeZone(p.pos()));
   }
 
   private pickTarget(m: Monster): Unit | null {
@@ -498,17 +664,19 @@ export class MonsterManager {
 
   private updateChase(m: Monster, tick: number, speed: number, rooted: boolean): void {
     const t = this.pickTarget(m);
-    if (!t || dist2(m, m.home) > m.def.leashRange) {
+    if (!t || dist2(m, m.home) > m.def.leashRange || this.quits(m)) {
       this.startReturn(m);
       return;
     }
+    if (m.leader && !m.rallied) this.rally(m, t);
     const tp = t.pos();
     const reach = m.def.attackRange + m.bodyRadius + t.bodyRadius;
     const d = dist3(m, tp);
     const ranged = m.def.attackRange > 5;
     // Quái cận chiến không với tới người đang ngự kiếm trên cao; quá 6 giây thì bỏ cuộc.
     const tooHigh = !ranged && tp.y - groundHeight(this.hf, tp.x, tp.z) > 3;
-    if (tooHigh) {
+    const drowned = m.shoreAt(tp.x, tp.z) && d > reach;
+    if (tooHigh || drowned) {
       if (m.unreachableSince < 0) m.unreachableSince = tick;
       else if (tick - m.unreachableSince > secToTicks(6)) {
         this.startReturn(m);
@@ -543,12 +711,18 @@ export class MonsterManager {
         return;
       }
     }
-    if (this.fightMove(m, tp, d, tick, rooted || hasStatus(m, 'bind'))) return;
-    if (m.def.special && tick >= m.specialReadyTick && d <= m.def.special.radius
-        && ((m.def.id !== 'da_tru' && !ROCK_KIN.has(m.def.id)) || (!rooted && !hasStatus(m, 'bind')))) {
+    if (m.def.id === 'tuyet_ho' && !rooted && !hasStatus(m, 'bind') && m.hp < m.maxHp && tick >= m.leapReady && d < HOP.near) {
+      m.leapReady = tick + secToTicks(HOP.cooldown);
+      m.face(tp);
+      m.hop = { yaw: m.yaw() + (this.rng() < 0.5 ? 1 : -1) * Math.PI * 0.6, left: HOP.far };
+      return;
+    }
+    if (this.fightMove(m, t, tp, d, tick, rooted || hasStatus(m, 'bind'))) return;
+    if (m.def.special && tick >= m.specialReadyTick && d <= (m.def.special.reach ?? m.def.special.radius)
+        && ((m.def.id !== 'da_tru' && !CHARGERS.has(m.def.id)) || (!rooted && !hasStatus(m, 'bind')))) {
       m.specialReadyTick = tick + secToTicks(m.def.special.cooldown);
       m.face(tp);
-      this.combat.monsterSpecial(m);
+      this.combat.monsterSpecial(m, m.def.special, t);
       return;
     }
     if (m.def.id === 'hac_phong_vuong' && m.phase === 2 && !rooted && !hasStatus(m, 'bind')
@@ -586,10 +760,12 @@ export class MonsterManager {
       m.hp = m.maxHp;
       m.statuses = [];
       m.wander = null;
+      this.sleep(m);
     }
   }
 
   onKilled(m: Monster): void {
+    m.habit = null;
     this.resetEncounter(m);
     m.diedTick = this.world.tick;
     m.threat.clear();

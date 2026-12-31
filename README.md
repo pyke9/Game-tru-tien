@@ -32,6 +32,7 @@ Client tự kết nối tới server cùng hostname; muốn chỉ định server
 | `npm test` | Chạy kiểm thử (logic dùng chung + server qua WebSocket thật) |
 | `npm run typecheck` | Kiểm tra kiểu TypeScript toàn bộ project |
 | `npm run build` | Build client ra `dist/client` |
+| `npm run release` | Build rồi cập nhật thư mục phục vụ `dist/live`, giữ 3 bản gần nhất |
 | `npm run start:server` | Chạy server không bật chế độ phát triển |
 | `npm run admin -- list` | Liệt kê tài khoản, quyền, số nhân vật, nhân vật cũ chưa ai nhận |
 | `npm run admin -- grant <tài khoản>` / `revoke <tài khoản>` | Cấp / bỏ quyền quản trị (dùng lệnh dev). Có hiệu lực từ lần vào game sau |
@@ -219,6 +220,16 @@ tests/             Kiểm thử Vitest
 docs/              Tài liệu thiết kế và tiến độ
 ASSETS.md          Danh sách hình, model cần làm và cách thêm vào game
 ```
+
+## Phát hành client
+
+`npm run release` chép file mới vào `dist/live` trước, đổi `index.html` sau cùng. Bị ngắt giữa chừng thì trang vẫn chạy bản cũ; chạy lại lệnh để làm tiếp.
+Trỏ máy chủ web vào `dist/live` và đặt tiêu đề cache:
+
+- File `.html`: `Cache-Control: no-cache`.
+- `/assets`, `/models`, `/portraits` và ảnh ở thư mục gốc: `Cache-Control: public, max-age=31536000, immutable`. Tên các file này đổi theo nội dung.
+
+Nếu phải chép sang máy khác, cũng chép file `.html` sau cùng và không xóa file cũ ngay.
 
 ## Kiến trúc mạng
 

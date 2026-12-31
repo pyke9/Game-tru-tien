@@ -198,7 +198,8 @@ def ski(data):
         raise ValueError(f'ski v{version}')
     r.pos = 108
     # A rigid-only file still counts joints in its header but stores no names.
-    joints = [r.text() for _ in range(used)] if skins else []
+    # Version 8 skins store no names either: their vertices index the skeleton's own bone list, `fields[9]` bones long.
+    joints = [r.text() for _ in range(used)] if skins and version > 8 else []
     pics = [r.text() for _ in range(textures)]
     for _ in range(materials):
         if r.take('11s')[0] != b'MATERIAL: \0':

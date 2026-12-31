@@ -17,7 +17,7 @@ export const DASH_SPEED = 18;
 
 export const TG_WINDUP = { monster: 1, boss: 1.5 } as const;
 
-const DASHERS = new Set(['thanh_lang', 'hac_phong_vuong', 'nham_lang', 'nham_giac_vuong']);
+const DASHERS = new Set(['thanh_lang', 'hac_phong_vuong', 'nham_lang', 'nham_giac_vuong', 'long_nhan_ngac', 'bach_ho']);
 
 /** Chiêu báo trước này là cú lao cả thân (húc, vồ): báo đòn xong mới lao và quét trúng dọc đường. */
 export function isDash(monsterId: string, shape?: string): boolean {

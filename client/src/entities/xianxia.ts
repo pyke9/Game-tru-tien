@@ -1,4 +1,5 @@
 ﻿import * as T from 'three';
+import { assetUrl } from '../assetCatalog';
 
 type CultivatorStyle = 'ice' | 'hero' | 'elder' | 'alchemist' | 'demon';
 const village = ['smith','granny','guard'] as const;
@@ -140,7 +141,7 @@ export function brocade(style: Style, fallback: number, lease: AssetLease) {
     const image = atlases.get(url) ?? new Image();
     if (!atlases.has(url)) {
       atlases.set(url,image);
-      image.src = url;
+      image.src = assetUrl(url);
     }
     const paint = () => {
       const width = image.naturalWidth / panels.length;

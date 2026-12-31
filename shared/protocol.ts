@@ -57,6 +57,8 @@ export type ClientMessage =
   | { t: 'travel'; action: string }
   | { t: 'field'; id: string; pick?: number }
   | { t: 'kin_talk'; topic: string; choice: string }
+  /** Kể cho Tố Lam về một loài đã gặp. */
+  | { t: 'sketch'; beast: string }
   | { t: 'kin_gift'; npc: string; slot: number }
   | { t: 'kin_pick'; npc: string }
   | { t: 'fate'; choice: string }
@@ -98,6 +100,8 @@ export type ClientMessage =
   | { t: 'respawn' }
   // ----- NPC, nhiệm vụ, túi đồ (server kiểm tra khoảng cách, điều kiện, số lượng) -----
   | { t: 'talk'; npc: string }
+  /** Đang mở hội thoại hoặc cửa hàng với NPC này (null là đã đóng): NPC đứng lại đợi. */
+  | { t: 'npc_hold'; npc: string | null }
   | { t: 'qaccept'; q: string }
   | { t: 'qturnin'; q: string }
   | { t: 'qabandon'; q: string }
@@ -161,6 +165,13 @@ export const FLAG_PK = 128;
 export const FLAG_MEDITATE = 256;
 /** Quái đang ở thế đứng pha hai (chỉ dùng trong gói quái). */
 export const FLAG_STANCE = 512;
+/** Quái đang ủi đất kiếm ăn; đang nằm nghỉ. */
+export const FLAG_FORAGE = 1024;
+export const FLAG_REST = 2048;
+/** Quái là đầu đàn của bãi. */
+export const FLAG_LEADER = 4096;
+/** Bóng giả của Kính Yêu. */
+export const FLAG_DECOY = 8192;
 /** Pháp tướng đang hiện: (cờ >> FORM_SHIFT) & 3 là thứ tự trong FORMS, 0 = không. */
 export const FORM_SHIFT = 9;
 
@@ -233,6 +244,10 @@ export type CombatEvent =
   | { k: 'int'; s: number }
   | { k: 'tg'; s: number; sk: string; x: number; z: number; yaw: number; sh: import('./telegraph').TgShape; r: number; a?: number; w?: number; at: number; p?: import('./data/monsters').BossPose }
   | { k: 'tgx'; s: number }
+  /** Boss đang ngủ vừa bị đánh thức, dậy trong `t` giây. Chỉ gửi đúng lúc xảy ra: người vào sau không thấy lại. */
+  | { k: 'rise'; s: number; t: number }
+  /** Đầu đàn gọi bầy tới giúp. */
+  | { k: 'howl'; s: number }
   | { k: 'swordBurst'; s: number; d: number }
   /** Chiêu khống chế của `s` làm `d` lộ sơ hở. */
   | { k: 'open'; s: number; d: number }
@@ -279,10 +294,13 @@ export type ServerMessage =
       state: MoveState;
       roster: CharacterInfo[];
       env: EnvView;
+      /** Chỗ đứng của NPC đang đi lại. */
+      npcs?: import('./npcLife').NpcLifeView;
       /** Zone hiện tại áp thời tiết/gió cho player này. */
       currentZoneId?: number;
     }
   | { t: 'weather'; w: WeatherState }
+  | { t: 'npcs'; v: import('./npcLife').NpcLifeView }
   | { t: 'error'; code: string; message: string }
   | {
       t: 'snap';
@@ -321,6 +339,7 @@ export type ServerMessage =
   | { t: 'travel'; view: import('./expeditions').TravelView }
   | { t: 'field'; view: import('./field').FieldView }
   | { t: 'kin'; view: import('./kin').KinView }
+  | { t: 'sketch'; view: import('./sketch').SketchSave }
   | { t: 'path'; view: import('./path').PathView }
   /** Lời đáp sau một món quà. */
   | { t: 'kin_say'; npc: string; text: string }

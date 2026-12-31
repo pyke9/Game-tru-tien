@@ -328,3 +328,70 @@ export function mergeDelta(base: PoseDelta, add: PoseDelta): PoseDelta {
   }
   return out;
 }
+
+// ---------- Dáng nghỉ của người dựng từ GLB (R4), chồng lên clip đứng thở chung ----------
+/** Góc (rad) quanh trục của người: X dương cúi ra trước, Y dương quay sang trái, Z dương đưa tay trái ra ngoài. */
+export type Turn = readonly [number, number, number];
+export type Turns = Readonly<Record<string, Turn>>;
+export interface RestStyle {
+  /** Một nhịp thở, giây. */
+  period: number;
+  /** Tốc độ clip đứng thở chung. */
+  pace: number;
+  pose: Turns;
+  /** Biên độ thở cộng thêm vào dáng. */
+  breath: Turns;
+  /** Thói quen: cứ khoảng `every` giây làm một lần trong `dur` giây. */
+  habit: { every: number; dur: number; pose: Turns };
+}
+export const REST_STYLES: Readonly<Record<string, RestStyle>> = {
+  // Kiếm tu: lưng thẳng, tay trái đặt lên chuôi kiếm bên hông. Thói quen: ngẩng nhìn xa.
+  lang_tieu: {
+    period: 4.2, pace: 1,
+    pose: { Spine1: [-0.05, 0, 0], Head: [0.03, 0, 0], LeftArm: [0.3, 0, 0.1], LeftForeArm: [-0.85, -0.1, 0] },
+    breath: { Spine2: [-0.014, 0, 0], LeftShoulder: [0, 0, 0.012], RightShoulder: [0, 0, -0.012] },
+    habit: { every: 11, dur: 3.2, pose: { Spine2: [-0.03, 0.1, 0], Head: [-0.1, 0.35, 0] } },
+  },
+  // Thiền sư: một tay dựng trước ngực, thở sâu và chậm. Thói quen: cúi đầu niệm.
+  huyen_nham: {
+    period: 6.4, pace: 0.7,
+    pose: { Spine1: [0.02, 0, 0], Head: [0.08, 0, 0], LeftArm: [-0.3, 0, 0.05], LeftForeArm: [-1.85, 0, -0.55], LeftHand: [-0.6, 0, 0] },
+    breath: { Spine1: [-0.014, 0, 0], Spine2: [-0.02, 0, 0], LeftShoulder: [0, 0, 0.016], RightShoulder: [0, 0, -0.016] },
+    habit: { every: 14, dur: 4.5, pose: { Spine2: [0.06, 0, 0], Head: [0.2, 0, 0] } },
+  },
+  // Trận sư: tay phải co trước bụng bấm đốt tính quẻ. Thói quen: ngẩng xem thiên tượng.
+  thien_co: {
+    period: 4.8, pace: 0.9,
+    pose: { Head: [0.05, -0.08, 0], RightArm: [0.12, 0, 0], RightForeArm: [-1.35, 0.3, 0.6], LeftArm: [0.2, 0, 0.05], LeftForeArm: [-0.25, 0, 0] },
+    breath: { Spine2: [-0.014, 0, 0], RightHand: [0.1, 0, 0] },
+    habit: { every: 10, dur: 3.8, pose: { Spine2: [-0.06, 0, 0], Head: [-0.34, 0.2, 0], RightForeArm: [-0.2, 0, 0] } },
+  },
+  // Nhạc công: hai tay đan hờ trước bụng, người đung đưa nhẹ. Thói quen: nghiêng đầu lắng nghe.
+  bich_thuy: {
+    period: 5.2, pace: 0.85,
+    pose: { Head: [0.03, 0, -0.05], LeftArm: [0.15, 0, 0.04], RightArm: [0.15, 0, -0.04], LeftForeArm: [-1.05, -0.2, -0.6], RightForeArm: [-1.05, 0.2, 0.6] },
+    breath: { Spine1: [0, 0, 0.018], Spine2: [-0.01, 0, 0.012], Head: [0, 0, -0.02] },
+    habit: { every: 12, dur: 3.6, pose: { Spine2: [0, -0.06, 0], Head: [0.02, -0.25, -0.16] } },
+  },
+  // Quỷ tu: vai rũ, đầu cúi, hai tay buông xa thân, thở rất chậm. Thói quen: ngoảnh chậm sang bên.
+  u_minh: {
+    period: 7.2, pace: 0.6,
+    pose: { Spine1: [0.07, 0, 0], Spine2: [0.06, 0, 0], Head: [0.02, 0, 0.05], LeftArm: [-0.12, 0, 0.14], RightArm: [-0.12, 0, -0.14], LeftForeArm: [-0.3, 0, 0], RightForeArm: [-0.3, 0, 0] },
+    breath: { Spine2: [-0.03, 0, 0], LeftShoulder: [0, 0, 0.03], RightShoulder: [0, 0, -0.03] },
+    habit: { every: 13, dur: 5, pose: { Spine2: [0.02, 0.1, 0], Head: [0.04, 0.5, 0.1] } },
+  },
+  // Sát thủ: người hơi đổ trước, hai tay sẵn bên hông, thở nhanh. Thói quen: liếc nhanh ra sau vai.
+  huyet_anh: {
+    period: 3, pace: 1.15,
+    pose: { Spine1: [0.08, 0, 0], Head: [-0.06, 0, 0], LeftArm: [0.25, 0, 0.16], RightArm: [0.25, 0, -0.16], LeftForeArm: [-0.75, 0, 0], RightForeArm: [-0.75, 0, 0] },
+    breath: { Spine2: [-0.012, 0, 0], LeftShoulder: [0, 0, 0.01], RightShoulder: [0, 0, -0.01] },
+    habit: { every: 8, dur: 1.9, pose: { Spine2: [0, -0.16, 0], Head: [0, -0.6, 0] } },
+  },
+};
+/** Độ hiện 0..1 của thói quen sau `t` giây nghỉ; lên, giữ, xuống đều êm. */
+export function habitAt(s: RestStyle, t: number, seed: number): number {
+  const u = ((t + (hash(seed, 3) % 100) * 0.03) % s.habit.every - (s.habit.every - s.habit.dur)) / s.habit.dur;
+  if (u <= 0 || u >= 1) return 0;
+  const edge = Math.min(1, Math.min(u, 1 - u) / 0.35);
+  return edge * edge * (3 - 2 * edge);
+}

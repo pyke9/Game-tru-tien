@@ -45,6 +45,30 @@ export interface HumanSpec {
   npc?: NpcStyle;
 }
 export type HumanModelId = keyof typeof HUMAN_MODELS;
+/** Ngoại hình riêng: phần lớn mỗi file một người; Tố Lam dùng chung file với Ngọc Thảo nhưng khác tóc, nẹp áo, trâm. */
+export type HumanLook = HumanModelId | 'to_lam';
+/** `who` là id NPC. Nhận người theo id, không theo màu áo: đổi màu hay hai người mặc trùng màu vẫn đúng. */
+export const humanLook = (id: HumanModelId, who?: string): HumanLook => (id === 'ngoc_thao' && who === 'to_lam' ? 'to_lam' : id);
+/** Tóc tách riêng cho người dùng chung file: chỉ có lưới, vật liệu mượn của mảnh tóc cùng ảnh. Lỗi file thì ai cũng giữ tóc gốc. */
+export const HAIR_FILES: Readonly<Partial<Record<string, string>>> = { ngoc_thao: '/models/toc_ngoc_thao.glb' };
+/** Nét mặt riêng, đẩy nhẹ da quanh mắt bằng shader (mét), và màu trang điểm. */
+export interface FaceTrait {
+  /** Nở hai bên hàm; cằm dài thêm; đuôi mắt và đuôi mày nhấc lên; má đầy ra. */
+  jaw: number;
+  chin: number;
+  eye: number;
+  cheek: number;
+  lip: number;
+  shadow: number;
+  /** Xóa nốt ruồi vẽ sẵn trong ảnh da dùng chung. */
+  clear?: boolean;
+}
+export const PERSONS: Readonly<Partial<Record<HumanLook, { hair: readonly string[]; face: FaceTrait }>>> = {
+  // Hành thương hoạt bát: búi đôi cài trâm, tóc xõa, mặt tròn, mắt hơi cụp, nốt ruồi cạnh môi, môi và mí tông đào.
+  ngoc_thao: { hair: ['Hair_Bun', 'Hair_Long', 'Hair_Front', 'Pin', 'Crown'], face: { jaw: 0.006, chin: -0.004, eye: -0.0012, cheek: 0.0035, lip: 0xd9604a, shadow: 0xe08a62 } },
+  // Họa sư trầm tĩnh: búi cao, tóc buộc thấp sau gáy, mặt thon, đuôi mắt xếch, mí chàm.
+  to_lam: { hair: ['Hair_Low', 'Hair_Top', 'Hair_Front', 'Crown'], face: { jaw: -0.002, chin: 0.005, eye: 0.003, cheek: -0.0015, lip: 0xa8324a, shadow: 0x5a62a8, clear: true } },
+};
 export const HUMAN_CLIPS_URL = '/models/dong_tac_nguoi.glb';
 export const SWORD_URL = '/models/kiem.glb';
 /** Trang phục tách phần: mỗi dáng người một file, chung bộ xương 65 khớp. */
@@ -52,6 +76,8 @@ export const OUTFIT_FILES: Readonly<Partial<Record<string, string>>> = { nam_lan
 export const OUTFIT_SWORDS_URL = '/models/kiem_bo.glb';
 /** Đe, kìm, phôi và búa của thợ rèn. */
 export const FORGE_URL = '/models/de_ren.glb';
+/** Bản đồ cuộn, nia thuốc (theo `CRAFTS`) và đèn lồng của Lý Tuần Sơn. */
+export const CRAFT_URL = '/models/dao_cu_nghe.glb';
 /** Vũ khí GLB của phái khác kiếm: kiểu dựng trong `shared/data/visuals.ts` → tên mảnh trong file. `worn`: món đeo lưng riêng (đàn), luôn hiện. */
 export const WEAPON_MODELS: readonly { url: string; sect: string; parts: Readonly<Record<string, string>>; worn?: Readonly<Record<string, string>> }[] = [
   { url: '/models/truong.glb', sect: 'huyen_nham', parts: { staffBamboo: 'Staff_T1', staffRings: 'Staff_T2', staffVajra: 'Staff_T3' } },
@@ -78,6 +104,10 @@ export interface HumanSource {
   clips: readonly THREE.AnimationClip[];
   sword: THREE.Object3D | null;
   forge?: THREE.Object3D | null;
+  /** Đạo cụ nghề cầm tay của Tố Lam, Thanh Y. */
+  craft?: THREE.Object3D | null;
+  /** Kiểu tóc tách riêng (`HAIR_FILES`). */
+  hair?: THREE.Object3D | null;
   /** Các bộ trang phục tách phần theo dáng người này, và kiếm đi cùng. */
   outfits?: THREE.Object3D | null;
   outfitSwords?: THREE.Object3D | null;
