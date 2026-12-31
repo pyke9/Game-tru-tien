@@ -13,6 +13,7 @@
     "balance": "tsx server/balanceCli.ts",
     "admin": "tsx server/adminCli.ts",
     "build": "vite build --config client/vite.config.ts",
+    "release": "npm run build && node tools/release.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

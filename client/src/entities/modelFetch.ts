@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OnceCache } from './assetCache';
 import type { LoadedModel } from './gltfMonster';
-import { IMAGE_TINTS } from './imageTints';
+import { assetUrl, imageTint, isPinned } from '../assetCatalog';
 
 /** Số file tải cùng lúc. Trình duyệt cũng chỉ mở chừng này kết nối, giữ hàng ở đây để đồng hồ chờ không tính lúc xếp hàng. */
 const SLOTS = 6;
@@ -43,7 +43,7 @@ export function fetchBytes(url: string, fresh = false, idleMs = IDLE_MS, signal?
       timer = setTimeout(() => stop.abort(), idleMs);
     };
     try {
-      const res = await fetch(url, { signal: stop.signal, cache: fresh ? 'reload' : 'default' });
+      const res = await fetch(url, { signal: stop.signal, cache: fresh ? 'reload' : isPinned(url) ? 'force-cache' : 'default' });
       if (res.status === 404 || res.status === 410) throw new MissingFile(`HTTP ${res.status}`);
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       const parts: Uint8Array[] = [];
@@ -134,7 +134,7 @@ export interface FetchedModel extends LoadedModel {
 export function loadModel(url: string, signal?: AbortSignal): Promise<FetchedModel> {
   const base = url.slice(0, url.lastIndexOf('/') + 1);
   return twice(async (fresh) => {
-    const bytes = await fetchBytes(url, fresh, IDLE_MS, signal);
+    const bytes = await fetchBytes(assetUrl(url), fresh, IDLE_MS, signal);
     const uris = [...new Set((glbJson(bytes).images ?? []).flatMap((i) => (i.uri ? [i.uri] : [])))];
     const missing: string[] = [], at = new Map<string, Source<ImageBitmap>>();
     await Promise.all(uris.map(async (uri) => {
@@ -144,7 +144,7 @@ export function loadModel(url: string, signal?: AbortSignal): Promise<FetchedMod
       } catch (e) {
         missing.push(full);
         console.warn('[model] Thiếu ảnh, dùng màu trung bình', { model: url, url: full, error: String(e) });
-        at.set(full, await decode(flatImage(IMAGE_TINTS[uri.replace('anh/', '')] ?? 0x808080)));
+        at.set(full, await decode(flatImage(imageTint(uri.replace('anh/', '')))));
       }
     }));
     signal?.throwIfAborted();

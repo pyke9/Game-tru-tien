@@ -1,3 +1,4 @@
+import { assetUrl } from '../assetCatalog';
 import { APPEARANCE_FIELD_NAMES, encodeAppearance, sanitizeAppearance, type Appearance } from '../../../shared/appearance';
 import { PROTOCOL_VERSION } from '../../../shared/constants';
 import {
@@ -248,7 +249,7 @@ export class Lobby {
       const show = (delta: number) => {
         index = (index + delta + art.length) % art.length;
         const [file, label] = art[index];
-        img.src = `/portraits/${file}.png`;
+        img.src = assetUrl(`/portraits/${file}.png`);
         img.alt = label;
         dialog.querySelector('span')!.textContent = label;
       };

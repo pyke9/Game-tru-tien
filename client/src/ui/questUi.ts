@@ -1,4 +1,5 @@
 import { PORTRAITS } from '../assets';
+import { assetUrl } from '../assetCatalog';
 import { comfort } from '../comfort';
 import { placeAt } from './places';
 import { GUILD_NPC } from '../../../shared/guild';
@@ -164,7 +165,7 @@ export class NpcDialog extends GameWindow {
       const art = PORTRAITS[npc.id];
       // Chưa có tranh: thẻ tên theo màu áo NPC.
       html += art
-        ? `<img class="npc-portrait" src="${art}" alt="${esc(npc.name)}">`
+        ? `<img class="npc-portrait" src="${assetUrl(art)}" alt="${esc(npc.name)}">`
         : `<div class="npc-portrait blank" aria-hidden="true" style="--npc:#${npc.trim.toString(16).padStart(6, '0')}"><b>${esc(npc.name.split(' ').at(-1)!)}</b></div>`;
       const lv = bondLevelOf(st)(npc.id);
       const taste = TASTES[npc.id];
