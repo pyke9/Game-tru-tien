@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { INTERP_DELAY_TICKS, SIM_DT, SIM_HZ } from '../../shared/constants';
 import { moveModifiers, playersHostile } from '../../shared/combat';
 import { getItem } from '../../shared/data/items';
-import { MONSTERS } from '../../shared/data/monsters';
+import { MONSTERS, attacksOnSight } from '../../shared/data/monsters';
 import { npcPlaces } from './npcPlaces';
 import { alertAt, banterAt } from '../../shared/npcLife';
 import { Residents } from './world/residents';
@@ -39,6 +39,7 @@ import {
   FLAG_FORAGE,
   FLAG_REST,
   FLAG_LEADER,
+  FLAG_DECOY,
   FLAG_STEALTH,
   type CharacterInfo,
   type CombatEvent,
@@ -1826,6 +1827,7 @@ export class Game {
     buildQueue.run();
     if (!this.glLost) {
       this.updateNearShadows();
+      this.env.frame(this.camera, this.selfAvatar.root.position);
       this.post.adapt(dt);
       this.post.render();
     }
@@ -2163,6 +2165,7 @@ export class Game {
         e.view.setStance((sample.flags & FLAG_STANCE) !== 0);
         e.view.setHabit(sample.flags & FLAG_REST ? 'rest' : sample.flags & FLAG_FORAGE ? 'forage' : null);
         e.view.setLeader((sample.flags & FLAG_LEADER) !== 0);
+        e.view.setDecoy((sample.flags & FLAG_DECOY) !== 0);
       }
       e.view.setHp(sample.hp);
       if (e.snapFrom !== null && renderTick > e.snapFrom) {
@@ -2217,7 +2220,8 @@ export class Game {
         hpPct: v.hpPct,
         hostile,
         dead: v.dead,
-        subtitle: v instanceof SummonView ? 'Đơn vị triệu hồi' : v.def.boss ? 'Thủ lĩnh' : v.def.aggressive ? 'Quái chủ động tấn công' : 'Quái bị động',
+        subtitle: v instanceof SummonView ? 'Đơn vị triệu hồi' :
+          `${v.def.boss ? 'Thủ lĩnh' : 'Quái'} · ${attacksOnSight(v.def, v.level) ? 'Chủ động tấn công' : 'Không đánh trước'}`,
       };
     } else {
       const a = v as Avatar;

@@ -7,7 +7,8 @@ import type { GearVis as SharedGearVis } from '../../../shared/data/visuals';
 import { CharacterModel, type AnimInput } from './characterModel';
 import { MonsterModel } from './monsterModel';
 import { humanSource, modelState, monsterFromFile } from './modelLibrary';
-import { MONSTER_MODELS } from '../assets';
+import { MONSTER_MODELS, STAND_IN } from '../assets';
+import { monsterV2 } from './jadeMode';
 import { humanLook, humanModelId, villagerStyle, type NpcStyle } from './humanModels';
 import { GltfCharacter } from './gltfCharacter';
 import { LazyCharacter } from './lazyCharacter';
@@ -134,7 +135,7 @@ export const proceduralFactory: ModelFactory = {
   },
   monster(def) {
     const now = () => monsterFromFile(def) ?? new MonsterModel(def);
-    const state = modelState(`quai:${def.id}`), asset = MONSTER_MODELS[def.id];
+    const state = modelState(`quai:${def.id}`), asset = monsterV2()[def.id] ?? MONSTER_MODELS[def.id] ?? MONSTER_MODELS[STAND_IN[def.id]];
     return state && asset ? new LazyMonster(`quai:${def.id}`, (asset.height + (asset.hover ?? 0)) * def.scale, now, state === 'poor') : now();
   },
 };

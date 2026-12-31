@@ -1,5 +1,6 @@
 import type { DamageType } from '../combat';
 import type { TgShape } from '../telegraph';
+import { NEW_BEASTS } from './newBeasts';
 
 /** Quái vật và vùng xuất hiện. Chỉ số tính từ cấp nhân hệ số, để cân bằng bằng cách chỉnh hệ số. */
 
@@ -18,6 +19,14 @@ export interface MonsterSpecial {
   pose?: BossPose;
   /** Hướng vùng nguy hiểm so với hướng thân (radian): đòn đánh ra sau lưng là π. */
   turn?: number;
+  /** Tâm vùng là chỗ mục tiêu đứng lúc bắt đầu báo đòn; bỏ trống là chỗ con quái. */
+  at?: 'target';
+  /** Mục tiêu trong khoảng này thì ra chiêu; bỏ trống thì lấy `radius`. */
+  reach?: number;
+  /** Đá, tường đứng giữa thì che được đòn. */
+  blocked?: true;
+  /** Trong lúc báo đòn thân bay tới đáp xuống tâm vùng. */
+  dive?: true;
 }
 /** `Sweep` quét đuôi qua sườn trái của nó, `SweepR` qua sườn phải. */
 export type BossPose = 'Slam' | 'Sweep' | 'SweepR' | 'Shift' | 'Web';
@@ -153,9 +162,16 @@ export const MONSTERS: readonly MonsterDef[] = [
   ...ROCK_PACK,
   ...SERPENTS,
   ...SPIDERS,
+  ...NEW_BEASTS,
 ];
 
 const byId = new Map(MONSTERS.map((m) => [m.id, m]));
+/** Chỉ xét việc tự chọn người đi ngang. Đánh trả và giao chiến theo nhiệm vụ dùng bảng thù địch. */
+export const AUTO_AGGRO_LEVEL = 30;
+export function attacksOnSight(def: MonsterDef, level: number): boolean {
+  return def.aggressive && level >= AUTO_AGGRO_LEVEL;
+}
+
 export function getMonster(id: string): MonsterDef | undefined {
   return byId.get(id);
 }

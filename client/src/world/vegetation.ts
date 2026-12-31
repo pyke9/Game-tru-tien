@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/rng';
 import type { Heightfield } from '../../../shared/terrain';
 import { computeVegetationSpots, type VegetationSpecies, type VegetationSpot } from '../../../shared/world/vegetationLayout';
+import type { ViewCull } from './viewCull';
 import { LodInstances } from './lodInstances';
 import { barkTexture, foliageAtlas, LEAF_CUT } from './foliageAtlas';
 import { displace, mergeColored, seeThrough, addWind, treeFade } from './shared';
@@ -97,17 +98,15 @@ const TREE_FAR = 45;
 export class Vegetation {
   readonly group = new THREE.Group();
   private readonly lods: LodInstances[] = [];
-  private lastX = Infinity;
-  private lastZ = Infinity;
+  private stale = true;
   private radius = 240;
   private shadowRadius = 60;
 
-  /** Xếp lại danh sách cây khi camera đã dời đủ xa. */
-  updateVisible(p: THREE.Vector3, player: THREE.Vector3 = p): void {
-    if ((p.x - this.lastX) ** 2 + (p.z - this.lastZ) ** 2 < 64) return;
-    this.lastX = p.x;
-    this.lastZ = p.z;
-    for (const l of this.lods) l.update(p, player, { far: TREE_FAR, radius: this.radius + 8, shadow: this.shadowRadius });
+  /** Xếp lại danh sách cây khi camera đã dời hoặc xoay đủ nhiều. */
+  updateVisible(view: ViewCull, moved: boolean, player: THREE.Vector3): void {
+    if (!moved && !this.stale) return;
+    this.stale = false;
+    for (const l of this.lods) l.update(view.position, player, { far: TREE_FAR, radius: this.radius + 8, shadow: this.shadowRadius }, view);
   }
 
   constructor(hf: Heightfield) {
@@ -210,7 +209,7 @@ export class Vegetation {
     this.radius=radius;
     treeFade.value=radius;
     this.shadowRadius=shadowRadius;
-    this.lastX=Infinity;
+    this.stale = true;
     for (const l of this.lods) for (const m of l.meshes) m.castShadow = shadowRadius > 0;
   }
 }

@@ -21,6 +21,7 @@ import { PARTY_SHARE_RADIUS, partyExpShare } from '../shared/social';
 import { EQUIP_SLOTS, ITEM_TIERS, getItem, weaponFor, type EquipSlot } from '../shared/data/items';
 import { MAX_ENHANCE } from '../shared/forge';
 import { SPAWN_ZONES, getMonster, monsterExp } from '../shared/data/monsters';
+import { NEW_ZONES } from '../shared/data/newBeasts';
 import { BOSS_SCHEDULE } from '../shared/data/worldBosses';
 import { visOf, type GearVis } from '../shared/data/visuals';
 import { addItem, countItem } from '../shared/inventory';
@@ -81,6 +82,7 @@ export interface WorldOptions {
   dev: boolean;
   /** Sinh quái theo vùng khi khởi động (kiểm thử có thể tắt). */
   spawnMonsters?: boolean;
+  newBeasts?: readonly string[];
   rng?: () => number;
   /** Bang hội (SQLite). */
   guilds: GuildStore;
@@ -209,7 +211,7 @@ export class World implements CombatWorld, MonsterWorld, GameServices, SocialWor
       },
     }, opts.environment.tz, now);
     if (this.scheduleEnabled) {
-      this.monsters.spawnZones(SPAWN_ZONES);
+      this.monsters.spawnZones([...SPAWN_ZONES, ...NEW_ZONES.filter((z) => opts.newBeasts?.includes(z.monsterId))]);
       this.bosses.restoreAfterRestart(now);
     }
   }

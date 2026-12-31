@@ -48,7 +48,7 @@ class HelpWindow extends GameWindow {
     const rows = (list: readonly (readonly [string, string])[]) => list.map(([k, v]) => `<div><kbd>${k}</kbd>${v}</div>`).join('');
     this.body.innerHTML =
       KEY_HELP.map(([title, list]) => `<section><h4>${title}</h4>${rows(list)}</section>`).join('') +
-      `<section class="wide"><h4>Cửa sổ</h4><div class="cols">${rows(MENU.map(([, key, name]) => [key, name] as const))}</div></section>`;
+      `<section class="wide"><h4>Cửa sổ</h4><div class="cols">${rows(MENU.map(([, key, name]) => [key, name] as const))}</div><p><a href="/credits.html" target="_blank">Nguồn mô hình và giấy phép</a></p></section>`;
   }
 }
 

@@ -150,6 +150,23 @@ async function posOf(c: TestClient, id: number) {
 const FIELD = { x: 0, z: 60 };
 
 describe('chiến đấu qua mạng', () => {
+  it.each(['thanh_lang', 'xa_vuong'])('%s chỉ tự đuổi từ cấp 30, cấp 29 vẫn đánh trả', async (id) => {
+    const { c, w } = await env.join('ThuCap', 'lang_tieu');
+    await c.dev('level 40');
+    await c.dev(`tp ${FIELD.x} ${FIELD.z}`);
+    const world = env.server.world;
+    const spawnNear = (level: number) => world.monsters.spawnAt(id, level, FIELD.x + 2, FIELD.z)!;
+    const low = spawnNear(29);
+    const high = spawnNear(30);
+    for (let i = 0; i < 30; i++) world.step();
+    expect(high.threat.has(w.selfId)).toBe(true);
+    expect(low.threat.size).toBe(0);
+    expect(low.state).toBe('idle');
+    world.combat.applyDamage(world.sessions.get(w.selfId)!, low, { amount: 10, miss: false, crit: false }, false);
+    for (let i = 0; i < 5; i++) world.step();
+    expect(low.state).toBe('chase');
+  });
+
   it('giết quái nhận kinh nghiệm; quái biến mất khỏi snapshot sau khi chết', async () => {
     const { c, w } = await env.join('Kiếm Khách');
     await c.dev(`tp ${FIELD.x} ${FIELD.z}`);
@@ -179,7 +196,8 @@ describe('chiến đấu qua mạng', () => {
   it('quái chủ động tấn công; người chơi trọng thương rồi hồi sinh sau 5 giây', async () => {
     const { c, w } = await env.join('Tiểu Bạch', 'bich_thuy');
     await c.dev(`tp ${FIELD.x} ${FIELD.z}`);
-    await spawn(c, 'thanh_lang', 3);
+    await c.dev('level 30');
+    await spawn(c, 'thanh_lang', 30);
     const hit = await c.event((e) => e.k === 'hit' && e.d === w.selfId && (e.h === 'dmg' || e.h === 'miss'), 8000);
     expect(hit).toBeDefined();
     await c.dev('hp 1');
@@ -294,7 +312,7 @@ describe('chiến đấu qua mạng', () => {
     await c.dev(`tp ${FIELD.x} ${FIELD.z}`);
     c.send({ t: 'skill', sk: 'hn_kim_cang', d: null });
     await c.snap((s) => s.me.st.some((x) => x.type === 'shield'));
-    await spawn(c, 'thanh_lang', 20);
+    await spawn(c, 'thanh_lang', 30);
     await c.event((e) => e.k === 'hit' && e.d === w.selfId && e.h === 'absorb', 8000);
 
     const { c: d, w: wd } = await env.join('Ám Ảnh', 'huyet_anh');
@@ -302,7 +320,7 @@ describe('chiến đấu qua mạng', () => {
     await d.dev(`tp ${FIELD.x + 60} ${FIELD.z}`);
     d.send({ t: 'skill', sk: 'ha_an_than', d: null });
     await d.snap((s) => s.me.st.some((x) => x.type === 'stealth'));
-    await spawn(d, 'thanh_lang', 5);
+    await spawn(d, 'thanh_lang', 30);
     await sleep(2500);
     const s = await d.snap();
     expect(s.me.hp).toBe(s.me.maxHp);

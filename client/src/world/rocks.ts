@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Heightfield } from '../../../shared/terrain';
 import type { RockSpot } from '../../../shared/world/rockLayout';
 import { ROCK_KINDS } from '../../../shared/world/rockLayout';
+import type { ViewCull } from './viewCull';
 import { LodInstances } from './lodInstances';
 import { WATER_LEVEL } from '../../../shared/constants';
 import { CLIFFS, CLIFF_HEIGHT, shoreRocks } from '../../../shared/world/scenery';
@@ -179,9 +180,8 @@ function rockGeometry(kind: number, low = false): THREE.BufferGeometry {
 /** Đá vẽ ở mọi khoảng cách, xa thì bớt mặt. */
 const ROCK_RANGE = { far: 55, radius: 4000, shadow: 60 } as const;
 
-export function createRocks(hf: Heightfield, spots: readonly RockSpot[], shadowMinHeight: number): { group: THREE.Group; update(cam: THREE.Vector3, player: THREE.Vector3): void } {
+export function createRocks(hf: Heightfield, spots: readonly RockSpot[], shadowMinHeight: number): { group: THREE.Group; update(view: ViewCull, moved: boolean, player: THREE.Vector3): void } {
   const lods: LodInstances[] = [];
-  const last = new THREE.Vector3(Infinity, 0, 0);
   const group = new THREE.Group();
   group.name = 'decorative-rocks';
   const byKind: RockSpot[][] = Array.from({ length: ROCK_KINDS }, () => []);
@@ -248,10 +248,8 @@ export function createRocks(hf: Heightfield, spots: readonly RockSpot[], shadowM
   }
   return {
     group,
-    update(cam, player) {
-      if ((cam.x - last.x) ** 2 + (cam.z - last.z) ** 2 < 64) return;
-      last.copy(cam);
-      for (const l of lods) l.update(cam, player, ROCK_RANGE);
+    update(view, moved, player) {
+      if (moved) for (const l of lods) l.update(view.position, player, ROCK_RANGE, view);
     },
   };
 }

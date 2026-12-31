@@ -1,6 +1,9 @@
 node_modules/
 dist/
 logs/
+/build[0-9]*.txt
+__pycache__/
+*.pyc
 server-data/
 *.tmp
 .env

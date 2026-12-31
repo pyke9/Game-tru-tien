@@ -12,7 +12,8 @@ import { sceneWind } from '../entities/windState';
 import { globalUniforms, groundLight, nightLevel, seeHeight, seeThroughCopy } from './shared';
 import { SKY, SUN_DIR, applySkyState, setMountainStorm, createDistantMountains, createSkyDome } from './sky';
 import type { SkyState } from './skyState';
-import { createTerrain, setTerrainQuality, terrainWeatherUniforms } from './terrain';
+import { ViewCull } from './viewCull';
+import { createTerrain, setTerrainQuality, thinTerrain, terrainWeatherUniforms } from './terrain';
 import { createWater, type WaterRenderer } from './water';
 import { WaterfallRenderer } from './waterfall';
 import { createRocks } from './rocks';
@@ -130,6 +131,8 @@ export class Environment {
     seeHeight.value = this.hf.heightAt(pos.x, pos.z);
   }
 
+  private readonly cull = new ViewCull();
+
   update(time: number, camPos: THREE.Vector3, playerPos: THREE.Vector3, sky?: SkyState): void {
     globalUniforms.uTime.value = time;
     // Cây cỏ dùng chung hướng và sức gió với áo choàng, tóc: trời quang gió nhẹ, mưa gió mạnh.
@@ -169,13 +172,19 @@ export class Environment {
       // Mặt nước phản chiếu màu trời / mặt trăng theo SkyState (7.3); mưa làm tăng độ nhám.
       this.water.setSky(sky, terrainWetness());
     }
-    this.vegetation.updateVisible(camPos, playerPos);
-    this.rocks.update(camPos, playerPos);
     this.waterfalls.update(time);
     this.den.update(playerPos);
     this.pond.update(playerPos, time);
     this.ambient.update(playerPos, time);
     void camPos;
+  }
+
+  /** Gọi ngay trước khi vẽ, sau khi camera đã yên vị: chọn cây, đá và độ dày lưới đất cho khung nhìn này. */
+  frame(camera: THREE.PerspectiveCamera, playerPos: THREE.Vector3): void {
+    const moved = this.cull.follow(camera);
+    this.vegetation.updateVisible(this.cull, moved, playerPos);
+    this.rocks.update(this.cull, moved, playerPos);
+    if (moved) thinTerrain(this.terrain, camera.position);
   }
 
   /** Cỏ rạp quanh chân những con quái gần người chơi nhất; ra xa thì vùng rạp co dần rồi hết. */

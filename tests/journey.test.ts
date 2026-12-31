@@ -9,6 +9,7 @@ import { SECTS } from '../shared/data/sects';
 import { sectSkills } from '../shared/data/skills';
 import { isHostile } from '../server/units';
 import { SIM_HZ } from '../shared/constants';
+import { inSafeZone } from '../shared/combat';
 import { findPath, type Pt } from '../shared/pathfinding';
 
 let env: TestEnv | undefined;
@@ -163,6 +164,21 @@ it('failed defense cleans up, death offers local retry and departure clears the 
   p.state = at(MASTER);
   world.step();
   expect(world.monsters.monsters.size).toBe(0);
+});
+
+it('né về phía làng vẫn là trong thử thách: sói không bỏ cuộc vì vùng an toàn, đi quá 16 m mới thua',async()=>{
+  const {world,p,travel,action,j,view,mob} = await setup();
+  j.stage='gate'; travel(); action('start');
+  const wolf = mob();
+  p.state = at({x:-37,z:8});
+  expect(inSafeZone(p.state)).toBe(true);
+  for(let n=0;n<40;n++) { p.hp=p.maxHp; world.step(); }
+  expect(view().trial).toBe('gate');
+  expect(mob()).toBe(wolf);
+  expect(wolf.evading).toBe(false);
+  p.state = at({x:-28,z:8});
+  world.step();
+  expect(view().trial).toBeUndefined();
 });
 
 it('flight is bounded, expires, survives no logout and can reach the seal by movement inputs',async()=>{

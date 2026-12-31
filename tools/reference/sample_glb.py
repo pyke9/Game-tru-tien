@@ -14,12 +14,23 @@ class Missing(ValueError):
     pass
 
 
-def load(name, skip=None):
-    """Resolve SMD to BON, SKI, STCK and DDS by exact path. `skip` drops one path, to prove that a broken link is reported."""
+def load(name, skip=None, study=None):
+    """Resolve SMD to BON, SKI, STCK and DDS by exact path. `skip` drops one path, to prove that a broken link is reported.
+    `name` may be the full SMD path, needed when two folders hold a model of the same name. `study` is the folder with files.json."""
+    STUDY = study or globals()['STUDY']
     files = {f['path'].casefold(): f for f in json.loads((STUDY/'files.json').read_text('utf8')) if f['path'] != skip}
-    smd = next(f for f in files.values() if Win(f['path']).name == name+'.smd')
+    full = '\\' in name
+    smd = files.get(name.casefold()) if full else next((f for f in files.values() if Win(f['path']).name == name+'.smd'), None)
+    if not smd:
+        raise Missing(f'SMD: {name}')
+    name = Win(smd['path']).stem
     root = Win(smd['path']).parent
     table = motion_table((STUDY/smd['file']).read_bytes())
+    if table is None:
+        raise ValueError(f'bảng SMD: {name}')
+    if not table['skins'] and full:
+        # Some tables leave the mesh to the client; the mesh of the same name lies next to them.
+        table['skins'] = [name+'.ski']
     used = [('SMD', smd)]
 
     def get(kind, path):
@@ -109,12 +120,14 @@ def export(m, out, png=None):
     anims = []
     for c in m['clips']:
         count = int(c['frames'])+1
-        times = put('f', 'SCALAR', [[i/c['fps']] for i in range(count)], 5126, None, True)
+        # `marks`: (second in the new clip, millisecond in the source) for every key, when a clip is cut or stretched.
+        marks = c.get('marks') or [(i/c['fps'], min(c['start']+i*1000/c['fps'], c['start']+c['frames']*1000/c['fps']-.01)) for i in range(count)]
+        times = put('f', 'SCALAR', [[t] for t, _ in marks], 5126, None, True)
         still = put('f', 'SCALAR', [[0.0]], 5126, None, True) if m.get('lean') else None
         ch, sa = [], []
         for t in c['tracks']:
             for key, kind in (('pos', 'translation'), ('rot', 'rotation')):
-                rows = [mox.sample(t[key], min(c['start']+i*1000/c['fps'], c['start']+c['frames']*1000/c['fps']-.01)) for i in range(count)]
+                rows = [mox.sample(t[key], ms) for _, ms in marks]
                 fixed = still is not None and all(abs(x-y) < 1e-5 for r in rows for x, y in zip(r, rows[0]))
                 if fixed:
                     # A bone that never leaves the rest pose needs no track at all.
@@ -129,6 +142,10 @@ def export(m, out, png=None):
     doc = dict(asset=dict(version='2.0', copyright='Local study only. Not for distribution.'), scene=0, scenes=[dict(nodes=[root])], nodes=nodes, meshes=meshes, skins=skins,
                animations=anims, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))], images=images, textures=[dict(source=i) for i in range(len(images))],
                materials=[dict(doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i), metallicFactor=0, roughnessFactor=.8)) for i in range(len(images))])
+    # `tint`: one linear colour per picture, in the order of the skins' texture lists; the picture itself stays as it was.
+    for material, tint in zip(doc['materials'], m.get('tint', ())):
+        if tint:
+            material['pbrMetallicRoughness']['baseColorFactor'] = [*tint, 1]
     if png:
         for material in doc['materials']:
             image = doc['images'][material['pbrMetallicRoughness']['baseColorTexture']['index']]

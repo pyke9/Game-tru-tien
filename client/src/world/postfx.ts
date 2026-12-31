@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ProgramKeeper } from './programKeeper';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -100,6 +101,8 @@ export class PostFx {
     this.composer.addPass(new ShaderPass(GradeShader));
   }
 
+  private readonly programs = new ProgramKeeper();
+
   setQuality(q: GfxPreset): void {
     this.preset = q;
     this.bloom.enabled = GFX[q].bloom;
@@ -139,5 +142,6 @@ export class PostFx {
     this.renderer.info.reset();
     if (!GFX[this.preset].post) this.renderer.render(this.scene,this.camera);
     else this.composer.render();
+    this.programs.hold(this.renderer.info.programs);
   }
 }

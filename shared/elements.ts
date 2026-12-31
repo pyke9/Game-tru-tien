@@ -187,6 +187,7 @@ export const MONSTER_ELEMENTS: Record<string, ElementId> = {
   suong_lang: 'thuy', hong_tru: 'hoa', ngan_linh: 'kim', loi_khoi: 'moc', viem_lang: 'hoa', xich_vuong: 'hoa', ngoc_khoi: 'tho',
   diep_linh: 'moc', kim_tru: 'kim', nguyet_lang: 'thuy', tinh_quan: 'kim', bang_khoi: 'thuy', am_linh: 'thuy', huyet_vuong: 'hoa',
   van_lang: 'moc', vo_cuc_vuong: 'tho', tich_lang: 'kim', tan_linh: 'thuy', co_tru: 'moc', thuc_khoi: 'hoa', quy_khu_chu: 'thuy', bach_nha: 'kim', liet_diem: 'hoa', ngan_ha: 'thuy', tran_thien: 'tho', nham_lang: 'tho', nham_giac_vuong: 'tho', loi_xa: 'moc', xa_vuong: 'moc', ngan_ti_chu: 'kim',
+  cu_chuong_hung: 'tho', long_nhan_ngac: 'thuy', tuyet_ung: 'kim', tuyet_ho: 'thuy', bang_long: 'thuy', bach_ho: 'kim', kinh_yeu: 'kim',
 };
 export const monsterElement = (id: string): ElementId | null => MONSTER_ELEMENTS[id] ?? null;
 

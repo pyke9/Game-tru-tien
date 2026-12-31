@@ -228,6 +228,7 @@ export class Lobby {
         <button class="primary" id="auth-go">Đăng nhập</button>
         <button type="button" id="open-art">Xem tranh nhân vật</button>
         <p class="hint">Mật khẩu được băm (scrypt) trên server; trình duyệt chỉ giữ mã phiên nếu chọn "Ghi nhớ".</p>
+        <p class="hint"><a href="/credits.html" target="_blank">Nguồn mô hình và giấy phép</a></p>
       </div>`;
     const $ = <T extends HTMLElement>(s: string) => this.el.querySelector<T>(s)!;
     const userIn = $<HTMLInputElement>('#auth-user');

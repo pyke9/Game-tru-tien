@@ -324,6 +324,8 @@ describe('S1 · hai người chơi qua mạng', () => {
     const p = world.sessions.get(w.selfId)!, dry = SHELTERS.to_lam, lam = getNpc('to_lam')!;
     const life = world.npcLife as unknown as { legs: Map<string, object> };
     const stand = (x: number, z: number) => void (p.state = spawnState(getHeightfield(), x, z));
+    // Trời của máy chủ chạy theo giờ thật: giữ tạnh, kẻo chạy test đúng lúc đang mưa thì hỏng.
+    vi.spyOn((world.npcLife as unknown as { world: { sense(): unknown } }).world, 'sense').mockReturnValue({ rain: false, bosses: [] });
     for (const [spot, other] of [[dry, lam], [lam, dry]] as const) {
       world.npcLife.pretendRain(spot === dry ? Date.now() + 60_000 : 0);
       world.npcLife.update(Date.now());

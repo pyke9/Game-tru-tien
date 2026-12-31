@@ -1,6 +1,7 @@
 import { attachInRestPose, bindFrame, CLOTH, GarmentWind, GuardPose, grip, type Cloth, type Vec } from './garmentMotion';
 import type { Wind } from '../../../shared/wind';
 import * as THREE from 'three';
+import { sleepHidden } from './sleepHidden';
 import { attachCrest } from './crests';
 import { attachMantle } from './mantle';
 import { bladeFinish } from './surfaceFinish';
@@ -202,7 +203,7 @@ export class GltfCharacter implements CharacterView {
       if (!this.flashing) m.emissive.copy(c);
     });
     this.body.add(model);
-    this.root.add(this.body);
+    this.root.add(sleepHidden(this.body));
     this.root.updateMatrixWorld(true);
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     // Mảnh có biểu cảm dùng bản vật liệu riêng: chung với mảnh thường thì shader phải đổi qua lại mỗi lần vẽ.
@@ -263,7 +264,7 @@ export class GltfCharacter implements CharacterView {
         },
         changed: () => this.showV2(),
       });
-      this.root.add(this.v2.group);
+      this.root.add(sleepHidden(this.v2.group));
     }
     this.setAppearance(this.looks);
     this.dress();

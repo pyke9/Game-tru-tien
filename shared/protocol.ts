@@ -170,6 +170,8 @@ export const FLAG_FORAGE = 1024;
 export const FLAG_REST = 2048;
 /** Quái là đầu đàn của bãi. */
 export const FLAG_LEADER = 4096;
+/** Bóng giả của Kính Yêu. */
+export const FLAG_DECOY = 8192;
 /** Pháp tướng đang hiện: (cờ >> FORM_SHIFT) & 3 là thứ tự trong FORMS, 0 = không. */
 export const FORM_SHIFT = 9;
 

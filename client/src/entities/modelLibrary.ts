@@ -1,12 +1,12 @@
 import type { AnimationClip, Object3D } from 'three';
-import { BEAST_MODELS, MONSTER_MODELS, type BeastModelAsset, type MonsterModelAsset } from '../assets';
+import { BEAST_MODELS, MONSTER_MODELS, STAND_IN, type BeastModelAsset, type MonsterModelAsset } from '../assets';
 import type { MonsterDef } from '../../../shared/data/monsters';
 import { GltfMonster, registerPackArmor, modelProblems, type LoadedModel } from './gltfMonster';
 import { unifyRig } from './rig';
 import { registerWeaponModel } from './handWeapon';
 import { saluteClip } from './motion/salute';
 import { loadModel, imagesReady, type FetchedModel } from './modelFetch';
-import { partKey, partUrl, wardrobeParts } from './jadeMode';
+import { monsterV2, partKey, partUrl, wardrobeParts } from './jadeMode';
 import { ModelQueue, type Hold, type ModelHealth, type ModelState } from './modelQueue';
 import { HUMAN_CLIPS_URL, HUMAN_MODELS, SWORD_URL, FORGE_URL, CRAFT_URL, HAIR_FILES, OUTFIT_FILES, OUTFIT_SWORDS_URL, WEAPON_MODELS, type HumanModelId, type HumanSource, type HumanSpec } from './humanModels';
 
@@ -58,7 +58,7 @@ export const retryModels = (): void => queue.retry();
  * Khai báo mọi model; file chỉ tải khi có ai trong cảnh cần (`holdModel`), gần camera trước.
  * Lỗi một file không ảnh hưởng file khác, file lỗi được thử lại ngầm.
  */
-export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = MONSTER_MODELS, load: (url: string, signal?: AbortSignal) => Promise<FetchedModel> = loadModel): ModelQueue {
+export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = MONSTER_MODELS, load: (url: string, signal?: AbortSignal) => Promise<FetchedModel> = loadModel, v2: Readonly<Record<string, MonsterModelAsset>> = monsterV2()): ModelQueue {
   queue.stop();
   humans.clear();
   beasts.clear();
@@ -118,9 +118,32 @@ export function startModels(list: Readonly<Record<string, MonsterModelAsset>> = 
   })]);
   for (const n of wardrobeParts()) q.need(partKey(n), [file(partUrl(n), (m) => void wardrobe.set(n, m))]);
   for (const [id, url] of Object.entries(PACK_ARMOR)) q.need(`giap:${id}`, [file(url, ({ scene }) => registerPackArmor(id, scene))]);
-  for (const [id, asset] of Object.entries(list)) q.need(`quai:${id}`, [file(asset.url, (model) => {
-    if (!registerMonsterModel(id, asset, model)) throw new Error('model quái không đạt');
-  })]);
+  const borrowed = Object.entries(STAND_IN).flatMap(([id, from]) => (list[from] ? [[id, list[from]] as const] : []));
+  for (const [id, asset] of [...Object.entries(list), ...borrowed]) {
+    const next = v2[id];
+    if (!next) {
+      q.need(`quai:${id}`, [file(asset.url, (model) => {
+        if (!registerMonsterModel(id, asset, model)) throw new Error('model quái không đạt');
+      })]);
+      continue;
+    }
+    // Có bản V2 thì thử trước; thiếu file, thiếu ảnh hoặc hỏng clip thì dùng ngay mẫu cũ trong cùng lượt tải.
+    q.add(next.url, {
+      async run(signal) {
+        try {
+          const m = await load(next.url, signal);
+          if (!m.missing.length && registerMonsterModel(id, next, m)) return 'full';
+        } catch (e) {
+          if (signal?.aborted) throw e;
+          console.warn('[model] Không đọc được quái V2, dùng mẫu cũ', { id, url: next.url, error: String(e) });
+        }
+        const m = await load(asset.url, signal);
+        if (!registerMonsterModel(id, asset, m)) throw new Error('model quái không đạt');
+        return 'full';
+      },
+    });
+    q.need(`quai:${id}`, [next.url]);
+  }
 
   compose = (key) => {
     if (!key.startsWith('nguoi:')) return;

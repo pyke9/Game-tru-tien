@@ -9,6 +9,8 @@ import { SectResourceSystem } from './sectResource';
 import { DeployableManager } from './deployables';
 import { SIM_HZ } from '../shared/constants';
 import { PERFECT_TICKS } from '../shared/movement';
+import { sightDistance } from '../shared/structures';
+import { getHeightfield } from '../shared/terrain';
 import { wolfCover } from '../shared/world/rockLayout';
 import {
   GLOBAL_COOLDOWN,
@@ -740,14 +742,17 @@ export class CombatSystem {
     this.strike(m, t, 1, m.def.damageType);
   }
 
-  monsterSpecial(m: Monster, sp = m.def.special): void {
+  /** `target` cần cho chiêu có tâm ở chỗ mục tiêu. */
+  monsterSpecial(m: Monster, sp = m.def.special, target?: Unit): void {
     if (!sp || m.pendingSpecial) return;
     const windup = sp === m.def.special ? telegraphWindup(m.def) : sp.windup ?? 1;
     const shape = sp.shape ?? 'circle';
     const atTick = this.tick + secToTicks(windup);
-    const cx = m.x;
-    const cz = m.z;
-    const yaw = m.yaw() + (sp.turn ?? 0);
+    const on = sp.at === 'target' && target ? target.pos() : m;
+    const cx = on.x;
+    const cz = on.z;
+    // Vòng quanh mục tiêu: lối hở lúc bên trái, lúc bên phải đường nối tới con quái.
+    const yaw = m.yaw() + (sp.turn ?? (sp.at === 'target' ? (this.tick & 1 ? 1 : -1) * Math.PI / 2 : 0));
     m.pendingSpecial = { atTick, cx, cz, yaw, skill: sp };
     this.emit(
       {
@@ -792,9 +797,16 @@ export class CombatSystem {
     for (const u of this.world.unitsNear({ x: pending.cx, y: m.y, z: pending.cz }, sp.radius + 3)) {
       if (u.alive && effectiveSide(u).kind === 'player' && inTelegraph(tg, pending.cx, pending.cz, pending.yaw, u.pos().x, u.pos().z, u.bodyRadius)) {
         if (m.phase === 3 && sp !== m.def.special && !u.flying() && wolfCover(m, u.pos())) continue;
+        if (sp.blocked && this.behindCover(m, u.pos())) continue;
         this.strike(m, u, sp.coef, m.def.damageType);
       }
     }
+  }
+
+  /** Có đá hay tường đứng giữa con quái và chỗ này. */
+  private behindCover(m: Monster, p: Vec3): boolean {
+    const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz);
+    return d > 0.1 && sightDistance(getHeightfield(), m.x, m.y + 1, m.z, dx / d, 0, dz / d, d) < d;
   }
 
   sweepCharge(m: Monster, length: number): void {

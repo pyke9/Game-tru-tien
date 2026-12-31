@@ -1,7 +1,8 @@
 import { ALTAR } from '../../../shared/world/altar';
 import { CAVE_ARCH, LANDING } from '../../../shared/world/buildings';
 import { episodes } from '../../../shared/journey';
-import { getMonster, HUNTING_GROUNDS, SPAWN_ZONES } from '../../../shared/data/monsters';
+import { getMonster, HUNTING_GROUNDS, SPAWN_ZONES, type SpawnZone } from '../../../shared/data/monsters';
+import { newZones } from '../entities/jadeMode';
 import type { Glyph } from './icons';
 
 /** Tên, biểu tượng và chỗ đứng của từng nơi: bản đồ, dòng tọa độ và mô tả nhiệm vụ đều đọc từ đây. */
@@ -18,7 +19,9 @@ export interface Place {
   levels?: [number, number];
 }
 
-const zone = (id: string) => SPAWN_ZONES.find((z) => z.id === id)!;
+/** Mọi bãi đang mở, kể cả bãi loài mới ở bản dev và LAN. */
+export const ZONES: readonly SpawnZone[] = [...SPAWN_ZONES, ...newZones()];
+const zone = (id: string) => ZONES.find((z) => z.id === id)!;
 const cave = episodes.seal[2];
 
 const near: Place[] = [
@@ -42,10 +45,20 @@ const STARTER: Record<string, [string, string]> = {
   khe_loi_xa: ['Khe Lôi Xà', 'Lối phụ phía tây, chếch trên Nham Ải, rắn sét nằm phơi mình.'],
   hac_phong_coc: ['Hắc Phong Cốc', 'Khe núi tối phía tây bắc, hang ổ của Lang Vương.'],
 };
+/** Bãi của loài mới. */
+export const NEW_PLACES: Record<string, [string, string]> = {
+  bia_co_moc: ['Bìa Cổ Mộc', 'Khoảng trống rìa rừng già, có tảng đá in vết vuốt.'],
+  ben_nhan_ngac: ['Bến Nhãn Ngạc', 'Bờ thoải phía tây Đầm Bạc, cá sấu gai lửa nằm phơi mình.'],
+  vach_tuyet_ung: ['Vách Tuyết Ưng', 'Sườn thoáng phía nam Đèo Vân Phong, bóng chim lớn lượn trên cỏ.'],
+  doi_tuyet_ho: ['Đồi Tuyết Hồ', 'Đồi thoải dưới chân Núi Hàn Sương, cáo trắng bờm xanh nằm nghỉ.'],
+  dai_bang_long: ['Bãi Băng Long', 'Bãi phẳng phía đông nam, con rồng xanh xòe cánh pha lê.'],
+  bai_bach_ho: ['Bãi Bạch Hổ', 'Bãi trống phía đông Ải Huyết Ảnh, hổ trắng sừng ngọc đi tuần.'],
+  san_kinh_anh: ['Sân Kính Ảnh', 'Bãi cỏ gần Cầu Thiên Tinh, có tấm gương lơ lửng.'],
+};
 
 export const PLACES: readonly Place[] = [
   ...near,
-  ...Object.entries(STARTER).map(([id, [name, sign]]): Place => {
+  ...[...Object.entries(STARTER), ...newZones().map((z) => [z.id, NEW_PLACES[z.id]] as const)].map(([id, [name, sign]]): Place => {
     const z = zone(id);
     return { id, name, icon: getMonster(z.monsterId)?.boss ? 'horns' : 'fang', x: z.x, z: z.z, radius: Math.max(14, z.radius + 6), sign, levels: [z.minLevel, z.maxLevel] };
   }),

@@ -38,6 +38,10 @@ describe('Nham Giác Vương: màn xuất hiện', () => {
       expect([boss.x, boss.z, boss.tuple()[5]]).toEqual([home.x, home.z, FLAG_REST]);
       const emit = vi.spyOn(world.combat, 'emit');
       put(p.id, boss.x + 4, boss.z);
+      step(2);
+      expect(boss.tuple()[5]).toBe(FLAG_REST);
+      const strike = () => world.combat.applyDamage(p, boss, { amount: 1, miss: false, crit: false }, false);
+      strike();
       const seen: { k: string; at: number }[] = [];
       const from = world.tick;
       step(rule.rise + 4, () => {
@@ -54,6 +58,9 @@ describe('Nham Giác Vương: màn xuất hiện', () => {
       expect([boss.state, boss.hp, boss.tuple()[5]]).toEqual(['idle', boss.maxHp, FLAG_REST]);
       emit.mockClear();
       put(p.id, boss.x + 4, boss.z);
+      step(1);
+      expect(boss.threat.size).toBe(0);
+      strike();
       step(0.2);
       expect(emit.mock.calls.filter(([e]) => e.k === 'rise'), 'trận mới thì dậy lại').toHaveLength(1);
     } finally { await env.close(); }

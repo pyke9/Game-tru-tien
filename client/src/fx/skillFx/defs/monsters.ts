@@ -11,6 +11,23 @@ const NO_HIT: Readonly<Partial<Record<ImpactKind, readonly FxLayer[]>>> = {
 /** Tơ vẽ dài và rộng đúng bằng vùng trúng. */
 const WEB = getMonster('ngan_ti_chu')!.special!;
 
+/** Loài mới: vùng nguy hiểm đã vẽ trên đất, lúc ra đòn chỉ tung bụi và lóe màu của nó. */
+const NEW_FX: readonly SkillFxDef[] = Object.entries({
+  cu_chuong_hung: [0x7a6248, 0xe0a04a], tuyet_ung: [0xcfe6f2, 0xbfe8ff], tuyet_ho: [0xdff2ff, 0x8fd8ff],
+  bang_long: [0xbfeaff, 0x4fc8ff], bach_ho: [0xb8ab92, 0xfff0c0], kinh_yeu: [0xd9c8ff, 0xb884ff],
+}).map(([id, [dust, light]]): SkillFxDef => ({
+  id: `mon:${id}:special`,
+  phases: {
+    windup: { dur: 0.08, body: 'monster:roar', sound: 'monster:roar', layers: [] },
+    release: { dur: 0.12, body: 'monster:strike', sound: 'monster:release', layers: [
+      { builder: 'motes', particles: 30, color: dust, params: { radius: 1, dir: 'out', size: 0.3, life: 0.75 } },
+      { builder: 'releaseFlash', particles: 20, color: light },
+    ] },
+    impact: { layers: [{ builder: 'impactBurst', particles: 40, color: light }] },
+  },
+  impactVariants: NO_HIT,
+}));
+
 export const MONSTER_FX: readonly SkillFxDef[] = [
   {
     id: 'mon_melee',
@@ -98,6 +115,7 @@ export const MONSTER_FX: readonly SkillFxDef[] = [
     },
     impactVariants: { ...NO_HIT, heal: [{ builder: 'healBloom', particles: 28 }] },
   },
+  ...NEW_FX,
 ];
 
 /** Alias cho event runtime cũ; resolver đổi sang special theo MonsterDef khi có thể. */
